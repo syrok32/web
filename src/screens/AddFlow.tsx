@@ -105,6 +105,7 @@ export function AppAddName() {
   const [credAccess, setCredAccess] = useState(true)
   const [inviteAccess, setInviteAccess] = useState(true)
   // Сбор контента
+  const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'manual'>('daily')
   const [tagInput, setTagInput] = useState('')
   const [tagSuggestions] = useState<string[]>(() => store.allTags())
   const [backfillEnabled, setBackfillEnabled] = useState(false)
@@ -206,6 +207,17 @@ export function AppAddName() {
                     ))}
                   </div>
                 )}
+              </div>
+              <div>
+                <div style={{ fontSize: 12, color: 'var(--ink-3)', marginBottom: 8 }}>Частота обновления</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {([['daily', 'Ежедневно'], ['weekly', 'Еженедельно'], ['manual', 'Вручную']] as const).map(([val, label]) => (
+                    <label key={val} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: `1px solid ${frequency === val ? 'var(--accent-2)' : 'var(--line-2)'}`, cursor: 'pointer', fontSize: 13, background: frequency === val ? 'var(--accent-soft)' : undefined, color: frequency === val ? 'var(--accent-2)' : 'var(--ink-3)', transition: 'all .15s' }}>
+                      <input type="radio" name="add-frequency" value={val} checked={frequency === val} onChange={() => setFrequency(val)} style={{ display: 'none' }} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)' }}>
