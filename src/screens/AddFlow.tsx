@@ -330,6 +330,17 @@ export function AppAddName() {
             Поддержка: TikTok · YouTube · Instagram · VK · Threads · Pinterest
           </div>
         )}
+        {recognized.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 10, background: 'var(--accent-soft)', color: 'var(--accent-2)', fontSize: 12, marginTop: 12 }}>
+            <Ic n="sparkle" size={13} />
+            <span>
+              ~{recognized.length * 2} кред. на профили · ~30–60 кред. на видео
+              <span className="muted" style={{ marginLeft: 6, color: 'var(--ink-4)' }}>
+                (1 видео = 1 кред.)
+              </span>
+            </span>
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
