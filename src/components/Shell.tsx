@@ -10,6 +10,7 @@ import { useToast } from '@/lib/toast'
 import { useSettings } from '@/lib/settings'
 import { FEATURES } from '@/lib/flags'
 import { Av, Ic, SmipLogo, SmipWord } from './ui'
+import { QuotaGauge } from './Mvp'
 
 interface NavItem {
   id: string
@@ -121,6 +122,7 @@ export function Shell({
   mainClass?: string
 }) {
   const { values } = useSettings()
+  const { user } = useAuth()
   return (
     <div className="dk">
       <div className="app">
@@ -172,6 +174,7 @@ export function Shell({
               <span className="soon">soon</span>
             </div>
           </div>
+          {user?.role === 'team' && <QuotaGauge />}
           <div className="sb-foot">
             <UserMenu fallback={{ name: 'Анна Краснова', email: 'anna@seasilk.ru', role: 'team', teamRole: 'owner', workspace: 'SeaSilk Content', title: 'Владелец' }} />
           </div>
