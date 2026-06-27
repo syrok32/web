@@ -14,6 +14,14 @@ import type { Platform } from '@/data/types'
 const DL_TABS = ['Сводка', 'Когорты', 'Площадки', 'Креаторы']
 const CHART_TYPES = ['Линия', 'Бары', 'Накопит.']
 
+const CONTACTS_SEED = [
+  { name: 'Марина Лебедева', role: 'SMM-директор', reach: '11М', er: '5,9%', pl: 'TT' as const },
+  { name: 'Игорь Соколов', role: 'Контент-менеджер', reach: '4,1М', er: '4,2%', pl: 'YT' as const },
+  { name: 'Алина Веденеева', role: 'Куратор', reach: '2,6М', er: '6,1%', pl: 'IG' as const },
+  { name: 'Дима Лосев', role: 'Топ-креатор', reach: '8,4М', er: '7,8%', pl: 'TT' as const },
+  { name: 'Соня Туркина', role: 'Криэтор', reach: '2,1М', er: '5,2%', pl: 'IG' as const },
+]
+
 export function AppDataLens() {
   const toast = useToast()
   const [activeTab, setActiveTab] = useState(0)
@@ -165,6 +173,26 @@ export function AppDataLens() {
               </span>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div className="glass" style={{ padding: 28 }}>
+        <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>Контакты по медиа-эффективности</div>
+        <div className="muted" style={{ fontSize: 12, marginBottom: 18 }}>
+          Топ-креаторы по reach и engagement rate
+        </div>
+        <div style={{ display: 'grid', gap: 0 }}>
+          {CONTACTS_SEED.map((contact, i) => (
+            <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 150px 100px 80px 60px', gap: 16, padding: '12px 0', alignItems: 'center', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>{contact.name}</div>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{contact.role}</div>
+              </div>
+              <span style={{ fontSize: 13 }}>{contact.reach}</span>
+              <span className="num" style={{ fontWeight: 600, fontSize: 13 }}>{contact.er}</span>
+              <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--accent)' }}>{PLAT_MAP[contact.pl].name}</span>
+            </div>
+          ))}
         </div>
       </div>
     </Shell>
