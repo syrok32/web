@@ -4,7 +4,7 @@
 // and is recreated on full page reload (persistence variant C). The api/ layer
 // reads/writes this store; swapping it for a real backend stays localized.
 
-import type { Article, Creator, Invite, InviteRole, Platform, Schedule, Tier, TierKey, Video, WbMode } from './types'
+import type { Article, Creator, Invite, InviteRole, Platform, QuotaAction, Schedule, Tier, TierKey, Video, WbMode } from './types'
 import { CREATORS, TIERS, VIDEOS } from './mock'
 
 type Listener = () => void
@@ -119,7 +119,7 @@ const SEED_BILLING: Billing = {
 }
 
 // Quota cost per action
-const QUOTA_COST: Record<string, number> = { video: 1, profile: 2, reparse: 1 }
+const QUOTA_COST: Record<QuotaAction, number> = { video: 1, profile: 2, reparse: 1 }
 let billing: Billing = clone(SEED_BILLING)
 
 // pending selection while the user moves through the Pay flow (select → checkout
@@ -360,7 +360,7 @@ export const store = {
     const { quotaUsed: used, quotaLimit: limit } = billing
     return { used, limit, pct: limit > 0 ? Math.round((used / limit) * 100) : 0 }
   },
-  consumeQuota(action: 'video' | 'profile' | 'reparse', count = 1): boolean {
+  consumeQuota(action: QuotaAction, count = 1): boolean {
     const cost = (QUOTA_COST[action] ?? 1) * count
     if (billing.quotaUsed + cost > billing.quotaLimit) return false
     billing = { ...billing, quotaUsed: billing.quotaUsed + cost }
