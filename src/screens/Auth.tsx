@@ -188,6 +188,7 @@ function deriveWorkspace(email: string): string {
 export function AppSignup() {
   const navigate = useNavigate()
   const { login } = useAuth()
+  const toast = useToast()
   const [workspace, setWorkspace] = useState('SeaSilk Content')
   const [email, setEmail] = useState('anna@seasilk.ru')
   const [password, setPassword] = useState('')
@@ -228,6 +229,22 @@ export function AppSignup() {
               7 дней бесплатно · без карты · до 3 креаторов
             </div>
           </div>
+
+          <button
+            type="button"
+            className="btn lg"
+            style={{ width: '100%', justifyContent: 'center', marginTop: 28 }}
+            onClick={() => toast.info('Яндекс ID — в разработке')}
+          >
+            <TgIcon size={15} />
+            Продолжить с Яндекс ID
+          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '18px 0', color: 'var(--ink-4)', fontSize: 12 }}>
+            <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
+            или
+            <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
+          </div>
+
           <form style={{ marginTop: 36 }} onSubmit={submit}>
             <div className="field">
               <label>Рабочий email</label>
