@@ -179,6 +179,12 @@ function pwStrength(pw: string): number {
   return Math.max(pw.length >= 4 ? 1 : 0, s)
 }
 
+function deriveWorkspace(email: string): string {
+  const domain = email.split('@')[1] ?? ''
+  const name = domain.split('.')[0] ?? ''
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
 export function AppSignup() {
   const navigate = useNavigate()
   const { login } = useAuth()
@@ -224,17 +230,25 @@ export function AppSignup() {
           </div>
           <form style={{ marginTop: 36 }} onSubmit={submit}>
             <div className="field">
-              <label>Название компании / команды</label>
-              <div className={'input' + (workspace ? ' filled' : '')}>
-                <Ic n="folder" size={15} />
-                <input value={workspace} onChange={(e) => setWorkspace(e.target.value)} placeholder="Название команды" />
-              </div>
-            </div>
-            <div className="field">
               <label>Рабочий email</label>
               <div className={'input' + (email ? ' filled' : '')}>
                 <Ic n="mail" size={15} />
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.ru" autoComplete="email" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => { if (!workspace && email) setWorkspace(deriveWorkspace(email)) }}
+                  placeholder="you@company.ru"
+                  autoComplete="email"
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>Название компании / команды</label>
+              {!workspace && <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>(заполнится автоматически)</div>}
+              <div className={'input' + (workspace ? ' filled' : '')}>
+                <Ic n="folder" size={15} />
+                <input value={workspace} onChange={(e) => setWorkspace(e.target.value)} placeholder="Название команды" />
               </div>
             </div>
             <div className="field">
