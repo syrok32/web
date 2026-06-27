@@ -381,8 +381,7 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
 
 // ── Quota gauge ────────────────────────────────────────────────────────────────
 export function QuotaGauge() {
-  const billing = useStore(() => store.getBilling())
-  const { used, limit, pct } = store.getQuota()
+  const { used, limit, pct } = useStore(() => store.getQuota())
   const color = pct >= 90 ? 'var(--red, #ff6b6b)' : pct >= 70 ? '#f2c94c' : 'var(--accent-2)'
   const fmt2 = (n: number) => n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K' : String(n)
   return (
