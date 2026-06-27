@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import type { Creator, TgAccess } from '@/data/types'
 import { store } from '@/data/store'
+import { useStore } from '@/lib/useStore'
 import { useToast } from '@/lib/toast'
 import { copy } from '@/lib/clipboard'
 import { Ic } from './ui'
@@ -374,6 +375,32 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
         </div>
       </div>
       <button className="btn sm ghost" onClick={() => setOpen(true)}>Подключить</button>
+    </div>
+  )
+}
+
+// ── Quota gauge ────────────────────────────────────────────────────────────────
+export function QuotaGauge() {
+  const billing = useStore(() => store.getBilling())
+  const { used, limit, pct } = store.getQuota()
+  const color = pct >= 90 ? 'var(--red, #ff6b6b)' : pct >= 70 ? '#f2c94c' : 'var(--accent-2)'
+  const fmt2 = (n: number) => n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K' : String(n)
+  return (
+    <div style={{ padding: '10px 16px 12px', borderTop: '1px solid var(--line)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+        <span style={{ fontSize: 11, color: 'var(--ink-4)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Квота</span>
+        <span className="num" style={{ fontSize: 11, color: pct >= 70 ? color : 'var(--ink-3)' }}>
+          {fmt2(used)} / {fmt2(limit)}
+        </span>
+      </div>
+      <div style={{ height: 5, borderRadius: 999, background: 'var(--line-2)', overflow: 'hidden' }}>
+        <div style={{ height: '100%', width: `${Math.min(pct, 100)}%`, borderRadius: 999, background: color, transition: 'width 0.4s' }} />
+      </div>
+      {pct >= 90 && (
+        <div style={{ fontSize: 10, color: color, marginTop: 5 }}>
+          Квота почти исчерпана — обновите тариф
+        </div>
+      )}
     </div>
   )
 }
