@@ -186,6 +186,8 @@ export interface WbSale {
 
 export type TierKey = 'free' | 'start' | 'pro' | 'business'
 
+export type QuotaAction = 'video' | 'profile' | 'reparse'
+
 export interface Tier {
   k: TierKey
   n: string
@@ -202,6 +204,8 @@ export interface Tier {
   videosPerMonth: number
   /** monthly AI requests; null = unlimited */
   aiPerMonth: number | null
+  /** Monthly parse credits. Replaces the old videosPerMonth field in UI. */
+  quotaLimit: number
   /** [label, value][] */
   q: Array<[string, string]>
 }

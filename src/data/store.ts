@@ -107,8 +107,19 @@ export interface Billing {
   tier: TierKey
   dataLens: boolean
   payment: PaymentMethod
+  quotaUsed: number      // credits consumed this month
+  quotaLimit: number     // credits allowed this month (from tier)
 }
-const SEED_BILLING: Billing = { tier: 'pro', dataLens: true, payment: { kind: 'card', label: '4402' } }
+const SEED_BILLING: Billing = {
+  tier: 'pro',
+  dataLens: true,
+  payment: { kind: 'card', label: '4402' },
+  quotaUsed: 1_847,
+  quotaLimit: 5_000,
+}
+
+// Quota cost per action
+const QUOTA_COST: Record<string, number> = { video: 1, profile: 2, reparse: 1 }
 let billing: Billing = clone(SEED_BILLING)
 
 // pending selection while the user moves through the Pay flow (select → checkout
@@ -341,6 +352,23 @@ export const store = {
   /** Commit the Pay-flow selection to the active billing state (called on success). */
   applyPay(): void {
     billing = { ...billing, tier: payDraft.tier, dataLens: payDraft.dataLens }
+    emit()
+  },
+
+  // ── quota tracking ────────────────────────────────────────────────────────
+  getQuota(): { used: number; limit: number; pct: number } {
+    const { quotaUsed: used, quotaLimit: limit } = billing
+    return { used, limit, pct: limit > 0 ? Math.round((used / limit) * 100) : 0 }
+  },
+  consumeQuota(action: 'video' | 'profile' | 'reparse', count = 1): boolean {
+    const cost = (QUOTA_COST[action] ?? 1) * count
+    if (billing.quotaUsed + cost > billing.quotaLimit) return false
+    billing = { ...billing, quotaUsed: billing.quotaUsed + cost }
+    emit()
+    return true
+  },
+  resetQuota(): void {
+    billing = { ...billing, quotaUsed: 0 }
     emit()
   },
 }

@@ -189,22 +189,22 @@ export const WB_SALES: WbSale[] = [
 export const TIERS: Tier[] = [
   {
     k: 'free', n: 'Free', pr: '0 ₽', sub: 'Личный старт', cta: 'Начать бесплатно', tone: 'ghost',
-    videosPerMonth: 50, aiPerMonth: 10,
+    videosPerMonth: 50, aiPerMonth: 10, quotaLimit: 50,
     q: [['Видео / мес', '50'], ['AI-запросы', '10'], ['Площадки', 'все 6'], ['Обновление', '1× в сутки']],
   },
   {
     k: 'start', n: 'Старт', pr: '2 900 ₽', m: '/мес', sub: 'Небольшая команда', cta: 'Перейти на Старт', tone: 'ghost',
-    videosPerMonth: 1000, aiPerMonth: 200,
+    videosPerMonth: 1000, aiPerMonth: 200, quotaLimit: 1000,
     q: [['Видео / мес', '1 000'], ['AI-запросы', '200'], ['Площадки', 'все 6'], ['Обновление', 'каждые 12 ч']],
   },
   {
     k: 'pro', n: 'Pro', pr: '7 900 ₽', m: '/мес', sub: 'Для контент-команд', cta: 'Перейти на Pro', tone: 'primary', featured: true,
-    videosPerMonth: 5000, aiPerMonth: 1000,
+    videosPerMonth: 5000, aiPerMonth: 1000, quotaLimit: 5000,
     q: [['Видео / мес', '5 000'], ['AI-запросы', '1 000'], ['Экспорт', 'CSV / PDF'], ['Парсинг', 'приоритет · 4 ч']],
   },
   {
     k: 'business', n: 'Business', pr: '19 900 ₽', m: '/мес', sub: 'Фермы и агентства', cta: 'Перейти на Business', tone: 'ghost', badge: 'Макс',
-    videosPerMonth: 20000, aiPerMonth: null,
+    videosPerMonth: 20000, aiPerMonth: null, quotaLimit: 20000,
     q: [['Видео / мес', '20 000'], ['AI-запросы', 'безлимит'], ['Менеджер', 'персональный'], ['Обновление', 'каждый час']],
   },
 ]
