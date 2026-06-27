@@ -28,7 +28,7 @@ const SEED_ARTICLES: Record<string, Article[]> = {
 }
 
 // global auto-collect schedule (one per workspace, not per creator)
-const DEFAULT_SCHEDULE: Schedule = { enabled: true, time: '06:00', perDay: 30, days: [0, 1, 2, 3, 4] }
+const DEFAULT_SCHEDULE: Schedule = { enabled: true, time: '06:00', perDay: 30, days: [0, 1, 2, 3, 4], frequency: 'daily' }
 
 let creators: Creator[] = clone(CREATORS)
 let videos: Video[] = clone(VIDEOS)

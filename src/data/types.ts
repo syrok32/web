@@ -50,6 +50,7 @@ export interface Schedule {
   perDay: number
   /** active weekdays, 0=Пн … 6=Вс */
   days: number[]
+  frequency: 'daily' | 'weekly' | 'manual'
 }
 
 /** WB substitute article bound to a creator (moat: content → Wildberries sales). */
