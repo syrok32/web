@@ -205,7 +205,7 @@ export function AppSignup() {
     setBusy(true)
     try {
       login(await apiSignup(workspace.trim(), email, password))
-      navigate('/onboarding')
+      navigate('/verify-email', { state: { email, workspace } })
     } catch {
       setError('Не удалось создать пространство. Попробуйте ещё раз.')
     } finally {
@@ -513,6 +513,71 @@ export function AppCreatorLogin() {
                   <div className="disp" style={{ fontSize: 30, marginTop: 10, letterSpacing: '-0.03em' }}>{v}</div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Verify email — holding screen after signup ───────────────────────────────
+export function AppVerifyEmail() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { email = 'ваш email' } = (location.state as { email?: string } | null) ?? {}
+  const [cooldown, setCooldown] = useState(0)
+
+  const resend = () => {
+    setCooldown(60)
+    const t = setInterval(() => setCooldown((c) => { if (c <= 1) { clearInterval(t); return 0 } return c - 1 }), 1000)
+  }
+
+  return (
+    <div className="dk">
+      <div className="auth">
+        <div className="pane form-side" style={{ justifyContent: 'center' }}>
+          <ChromeSmip size={30} />
+          <div style={{ marginTop: 64, textAlign: 'center' }}>
+            <div style={{ width: 64, height: 64, borderRadius: 20, background: 'var(--accent-soft)', display: 'grid', placeItems: 'center', margin: '0 auto 24px', color: 'var(--accent-2)' }}>
+              <Ic n="mail" size={28} />
+            </div>
+            <h1 className="disp" style={{ fontSize: 36 }}>Проверьте почту</h1>
+            <div className="muted" style={{ fontSize: 14, marginTop: 12, maxWidth: '34ch', margin: '12px auto 0' }}>
+              Письмо со ссылкой для подтверждения отправлено на <strong style={{ color: 'var(--ink)' }}>{email}</strong>
+            </div>
+          </div>
+          <div style={{ marginTop: 40, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <button
+              type="button"
+              className="btn lg"
+              style={{ justifyContent: 'center' }}
+              disabled={cooldown > 0}
+              onClick={resend}
+            >
+              {cooldown > 0 ? `Отправить повторно через ${cooldown} сек` : 'Отправить повторно'}
+            </button>
+            <button
+              type="button"
+              className="btn primary lg"
+              style={{ justifyContent: 'center' }}
+              onClick={() => navigate('/onboarding')}
+            >
+              Пропустить (демо) <Ic n="arrow" size={14} />
+            </button>
+          </div>
+          <div style={{ marginTop: 'auto', paddingTop: 36, fontSize: 13, color: 'var(--ink-3)', textAlign: 'center' }}>
+            Не пришло? Проверьте папку «Спам»
+          </div>
+        </div>
+        <div className="pane brand-side">
+          <BrandBackdrop />
+          <div style={{ position: 'relative', zIndex: 1, margin: 'auto 0' }}>
+            <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
+              Почти готово — <span className="chrome" style={{ fontSize: 48 }}>один клик</span> в письме
+            </h2>
+            <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
+              После подтверждения вы сразу начнёте добавлять своих первых креаторов.
             </div>
           </div>
         </div>

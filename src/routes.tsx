@@ -5,7 +5,7 @@ import type { ReactElement } from 'react'
 import { FEATURES } from './lib/flags'
 import { Landing } from './screens/Landing'
 import { DesignKit } from './screens/DesignKit'
-import { AppLogin, AppSignup, AppOnboarding, AppCreatorLogin, AppManagerJoin } from './screens/Auth'
+import { AppLogin, AppSignup, AppOnboarding, AppCreatorLogin, AppManagerJoin, AppVerifyEmail } from './screens/Auth'
 import { AppDashboard } from './screens/Dashboard'
 import { AppCreators } from './screens/Creators'
 import { AppProfile } from './screens/Profile'
@@ -34,6 +34,7 @@ export const ROUTES: RouteDef[] = [
 
   { path: '/login', label: 'Вход', section: '02 · Вход', element: <AppLogin /> },
   { path: '/signup', label: 'Регистрация', section: '02 · Вход', element: <AppSignup /> },
+  { path: '/verify-email', label: 'Подтверждение email', section: '02 · Вход', element: <AppVerifyEmail /> },
   { path: '/onboarding', label: 'Онбординг', section: '02 · Вход', element: <AppOnboarding /> },
   { path: '/creator-login', label: 'Вход креатора', section: '02 · Вход', element: <AppCreatorLogin /> },
   { path: '/join', label: 'Присоединиться · менеджер', section: '02 · Вход', element: <AppManagerJoin /> },
