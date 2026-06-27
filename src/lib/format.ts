@@ -1,0 +1,45 @@
+// format.ts — shared number formatting helpers.
+
+export type ParseState = 'ok' | 'parsing' | 'partial' | 'error' | 'queued'
+
+/** Parse a price string to a number: "7 900 ₽" → 7900, "0 ₽" → 0. */
+export function priceNum(s: string): number {
+  return Number(String(s).replace(/[^\d]/g, '')) || 0
+}
+
+/** Compact number: 1 234 → "1234", 8.4M → "8,4M" (RU decimal comma). */
+export function fmt(n: number): string {
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + 'M'
+  if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace('.', ',') + 'K'
+  return String(n)
+}
+
+/** Full number, no rounding, RU thousands separators: 38400000 → "38 400 000". */
+export function fmtFull(n: number): string {
+  return Math.round(n).toLocaleString('ru-RU').replace(/ /g, ' ')
+}
+
+/**
+ * Split a formatted stat into its numeric head and unit tail so the unit can be
+ * rendered quieter/smaller: "38,4M" → ["38,4", "M"], "7,2%" → ["7,2", "%"],
+ * "+0,3 пп" → ["+0,3", " пп"], "1 248" → ["1 248", ""].
+ * The head keeps digits, RU/EN decimal separators, spaces and a leading sign.
+ */
+export function splitUnit(s: string): [head: string, unit: string] {
+  const m = String(s).match(/^([+\-−]?[\d\s .,]+)(.*)$/)
+  if (!m) return [String(s), '']
+  return [m[1], m[2]]
+}
+
+/**
+ * Reach formatter — keeps reference precision (30,7M · 6,66M · 980K),
+ * unlike fmt() which rounds 10M+.
+ */
+export function fmtR(n: number): string {
+  if (n >= 1e6) {
+    const m = n / 1e6
+    return (m >= 10 ? m.toFixed(1) : m.toFixed(2)).replace('.', ',') + 'M'
+  }
+  if (n >= 1e3) return Math.round(n / 1e3) + 'K'
+  return String(n)
+}

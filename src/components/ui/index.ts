@@ -1,0 +1,11 @@
+// ui/index.ts — barrel for the primitive component library.
+export { Ic } from './Icon'
+export type { IconProps } from './Icon'
+export { Plat, PLAT_MAP, PLAT_GLYPH } from './Platform'
+export type { PlatProps } from './Platform'
+export { Av } from './Avatar'
+export type { AvProps } from './Avatar'
+export { SmipLogo, SmipWord, ChromeSmip } from './Brand'
+export { Spark, AreaChart, DonutGauge, Stat, PLAT_SHARE_COLOR, PLAT_SHARE_DOT } from './Charts'
+export type { SparkProps, AreaChartProps, DonutGaugeProps, DonutSlice } from './Charts'
+export { ParseStatus, statusChip, VideoMini } from './Status'

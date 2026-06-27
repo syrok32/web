@@ -1,0 +1,180 @@
+/* ==========================================================================
+   dark-cabinet.css — менеджерский кабинет: лавандовый второй акцент,
+   мягкие пилюли-селекторы (как на референсе), единый ритм плотности,
+   без серив-курсива. Скоупится на .app (Shell). Грузится ПОСЛЕ dark2.css.
+   ========================================================================== */
+
+/* ── Лаванда как второй акцент (бирюза остаётся брендовой) ─────────────────── */
+.app {
+  --lav: #AEA0F6;
+  --lav-2: #C3B8FB;
+  --lav-soft: rgba(174, 160, 246, 0.16);
+  --lav-line: rgba(174, 160, 246, 0.42);
+}
+.theme-light .app {
+  --lav: #6B57D6;
+  --lav-2: #5A46C8;
+  --lav-soft: rgba(122, 102, 224, 0.13);
+  --lav-line: rgba(122, 102, 224, 0.40);
+}
+
+/* мягкая лавандовая дымка в фоне рабочей области (как на скрине 2) */
+.app main::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(820px 460px at 100% -6%, var(--lav-soft), transparent 62%),
+    radial-gradient(720px 420px at -6% 4%, var(--accent-soft), transparent 60%);
+  opacity: 0.9;
+}
+.app main > * { position: relative; z-index: 1; }
+
+/* ── Шрифт: убираем «печатный» серив-курсив в кабинете ────────────────────── */
+.app .it {
+  font-family: var(--ff-sans);
+  font-style: normal;
+  font-weight: 500;
+  color: var(--ink);
+}
+.app .disp { letter-spacing: -0.03em; }
+
+/* ── Единый ритм плотности ────────────────────────────────────────────────── */
+.app main { gap: 22px; padding: 24px 32px 40px; }
+
+/* карточки: единый padding 18px, единый радиус */
+.app .glass { border-radius: 16px; }
+
+/* единый muted для мелких подписей */
+.app .muted { color: var(--ink-3); }
+.app .upper { color: var(--ink-4); letter-spacing: 0.14em; font-size: 11px; }
+
+/* таблицы: ровная высота строки 58px, выверенные паддинги */
+.app .tbl td { height: 58px; padding-top: 0; padding-bottom: 0; }
+.app .tbl th { padding-top: 14px; padding-bottom: 14px; }
+.app .dtable td { height: 58px; }
+.app .vrow { min-height: 60px; }
+
+/* заголовки экранов — компактнее, без огромных кеглей */
+.app .screen-head h1.disp { font-size: 30px; line-height: 1.05; }
+.app .screen-head .upper { margin-bottom: 9px; }
+
+/* ── Кнопки в кабинете: минт-свечение на primary ────────────────────────────── */
+.app .btn.primary:hover {
+  box-shadow: 0 8px 24px -8px rgba(0,0,0,0.55),
+              0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent),
+              inset 0 1px 0 rgba(255,255,255,0.12);
+}
+.app .btn.primary:not(:active) { transition-duration: .22s; }
+
+/* ── Мягкая пилюля-селектор (референс: иконка + лейбл + шеврон) ─────────────── */
+.fpill {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 14px; cursor: pointer; white-space: nowrap;
+  border-radius: 999px; font: inherit; font-size: 12px;
+  border: 1px solid var(--line-2); background: var(--fill-1); color: var(--ink-2);
+  transition: border-color .15s, background .15s, box-shadow .15s, transform .1s;
+}
+.fpill:hover { border-color: var(--line-3); background: var(--fill-2); }
+.fpill:active { transform: scale(0.96); transition-duration: .06s; }
+.fpill .fp-ic { color: var(--ink-3); display: inline-flex; }
+.fpill .fp-label { color: var(--ink-3); }
+.fpill .fp-val { font-weight: 600; color: var(--ink); }
+.fpill .fp-chev { color: var(--ink-4); margin-left: 1px; }
+.fpill .fp-count {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: var(--fill-3); color: var(--ink-2);
+  font-family: var(--ff-mono); font-size: 11px; font-weight: 600;
+}
+
+/* активный селектор — лавандовая заливка (UI-акцент) */
+.fpill.on {
+  border-color: var(--lav-line); background: var(--lav-soft);
+  box-shadow: 0 0 0 3px var(--lav-soft);
+}
+.fpill.on .fp-ic, .fpill.on .fp-label, .fpill.on .fp-chev { color: var(--lav-2); }
+.fpill.on .fp-val { color: var(--lav-2); }
+.fpill.on .fp-count { background: color-mix(in oklab, var(--lav) 30%, transparent); color: var(--lav-2); }
+
+/* popover */
+.fpop {
+  position: absolute; top: calc(100% + 7px); left: 0; z-index: 40; min-width: 210px;
+  background: var(--surface-solid); border: 1px solid var(--line-2); border-radius: 14px;
+  box-shadow: var(--shadow-pop); padding: 6px; max-height: 340px; overflow-y: auto;
+}
+.fpop.right { left: auto; right: 0; }
+.fopt {
+  display: flex; align-items: center; gap: 11px; width: 100%;
+  height: 36px; padding: 0 11px; cursor: pointer; border: 0; border-radius: 8px;
+  font: inherit; font-size: 12px; text-align: left; color: var(--ink-2); background: transparent;
+}
+.fopt:hover { background: var(--fill-2); }
+.fopt:active { transform: scale(0.96); transition: transform .06s; }
+.fopt.sel { background: var(--lav-soft); color: var(--lav-2); }
+.fopt .fo-check { margin-left: auto; color: var(--lav-2); display: inline-flex; }
+.fopt .fo-dot { width: 8px; height: 8px; border-radius: 999px; flex: 0 0 auto; }
+
+/* секция-заголовок в popover */
+.fpop-sec { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-4); padding: 8px 11px 5px; }
+
+/* ── Тонкая строка фильтров (вместо тяжёлого блока) ───────────────────────── */
+.filterrow {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  position: relative; z-index: 6;
+}
+.filterrow .frow-sep { width: 1px; height: 24px; background: var(--line-2); margin: 0 3px; }
+.filterrow .spacer { flex: 1; }
+
+/* ── KPI-группы: лид-метрика + спарклайн + акцентное свечение ──────────────── */
+.kgroups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.kgroup {
+  position: relative; overflow: hidden; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--line-2);
+  backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: inset 0 1px 0 var(--glass-sheen), var(--shadow-soft);
+  transition: border-color .18s, transform .12s, box-shadow .18s;
+}
+.kgroup:hover { transform: translateY(-2px); border-color: var(--kg-line, var(--line-3)); box-shadow: inset 0 1px 0 var(--glass-sheen), var(--shadow-card); }
+.kgroup::before {
+  content: ""; position: absolute; right: -54px; top: -64px; width: 200px; height: 200px; border-radius: 999px;
+  background: radial-gradient(circle, var(--kg-soft), transparent 70%); pointer-events: none;
+}
+/* акцентная полоска слева */
+.kgroup::after {
+  content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--kg); opacity: 0.85;
+}
+
+.kg-top { display: flex; align-items: center; gap: 9px; padding: 15px 18px 0; position: relative; z-index: 1; }
+.kg-top .kg-ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto; background: var(--kg-soft); color: var(--kg); }
+.kg-top .kg-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.13em; font-weight: 600; color: var(--ink-3); }
+.kg-top .kg-pill {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--ff-mono); font-size: 11px; font-weight: 600; padding: 3px 9px;
+  border-radius: 999px; background: var(--kg-soft); color: var(--kg);
+}
+
+.kg-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 13px 18px 15px; position: relative; z-index: 1; }
+.kg-hero .kh-lab { font-size: 11px; color: var(--ink-4); margin-bottom: 6px; }
+.kg-hero .kh-v { font-family: var(--ff-mono); font-size: 32px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
+.kg-hero .kh-d { font-family: var(--ff-mono); font-size: 11px; font-weight: 600; margin-top: 7px; }
+.kg-hero .kh-spark { width: 92px; flex: 0 0 auto; margin-bottom: 2px; }
+
+.kg-sub { border-top: 1px solid var(--line); position: relative; z-index: 1; }
+.kg-srow { display: flex; align-items: center; gap: 10px; padding: 9px 18px; }
+.kg-srow + .kg-srow { border-top: 1px solid var(--line); }
+.kg-srow .ks-l { font-size: 12px; color: var(--ink-3); }
+.kg-srow .ks-l .ks-acc { display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: var(--kg); margin-right: 7px; vertical-align: middle; }
+.kg-srow .ks-v { margin-left: auto; font-family: var(--ff-mono); font-size: 14px; font-weight: 600; color: var(--ink); }
+.kg-srow .ks-d { font-family: var(--ff-mono); font-size: 11px; font-weight: 600; min-width: 50px; text-align: right; }
+
+.km-d.up, .ks-d.up, .kh-d.up { color: var(--good); }
+.km-d.dn, .ks-d.dn, .kh-d.dn { color: var(--bad); }
+.km-d.warn, .ks-d.warn, .kh-d.warn { color: var(--warn); }
+.km-d.flat, .ks-d.flat, .kh-d.flat { color: var(--ink-4); }
+
+/* метка plan/fact — моно, как и цифры (фирменный «технический» лейбл) */
+.app .pflab {
+  font-family: var(--ff-mono); text-transform: uppercase;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-3);
+}
+
+@media (max-width: 1100px) { .kgroups { grid-template-columns: 1fr; } }

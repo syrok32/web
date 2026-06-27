@@ -1,0 +1,212 @@
+/* ==========================================================================
+   refine.css — SMIP final-polish layer (v2)
+   Loaded LAST, after dark.css · dark2.css · dark-cabinet.css.
+   Goal: pull the whole product toward the premium reference —
+     · editorial serif display on marketing/landing/auth (cabinet stays sans)
+     · warmer cream light-theme neutrals
+     · complete, "expensive" button + control states (hover/active/focus/disabled/loading)
+     · unified focus-visible accessibility ring
+   Purely additive — nothing here is destructive to the existing system.
+   ========================================================================== */
+
+/* ── 1 · Editorial serif display (reference signature) ───────────────────────
+   The reference leads with a refined serif headline. We adopt Instrument Serif
+   for large display text on marketing surfaces. The cabinet (.app) and creator
+   portal (.portal) intentionally keep the grotesque sans — overridden below. */
+.dk .disp {
+  font-family: var(--ff-italic);   /* Instrument Serif */
+  font-weight: 400;
+  letter-spacing: -0.018em;
+  line-height: 1.0;
+  /* lining + proportional figures so serif prices/stats sit on the cap line */
+  font-variant-numeric: lining-nums proportional-nums;
+  font-feature-settings: "lnum" 1, "pnum" 1;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+/* Italic accent spans inside serif headlines stay italic — roman+italic serif
+   is a classic editorial pairing and still reads as an accent. */
+.dk .disp .it { letter-spacing: 0; }
+
+/* FAQ question rows + step-card titles get a touch more leading at small sizes */
+.dk .disp { text-wrap: balance; }
+
+/* Cabinet & portal keep the engineered sans display (must win on specificity
+   and source order — these load after the .dk rule above).
+   Weight 600 gives headings more authority without a separate typeface.
+   Negative tracking only applies at these sizes (≥ 20px in practice) — safe. */
+.app .disp,
+.portal .disp {
+  font-family: var(--ff-display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+/* Big in-product numbers → Geist Mono + tabular figures so KPI columns
+   align. Previously mixed --ff-display (landing .kpi) with --ff-mono
+   (cabinet .kgroup) — unified here to mono everywhere. */
+.dk .kpi-cell .v,
+.dk .mcell .v,
+.dk .kg-hero .kh-v {
+  font-family: var(--ff-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* ── KPI hero numbers — professional "big figure · quiet unit" treatment ─────
+   Circled in review: the unit letter was as loud as the number and figures
+   didn't align. Now: larger tabular figure, smaller muted unit on the baseline. */
+.dk .kg-hero .kh-v {
+  font-size: 37px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+.dk .kg-hero .kh-v .kh-u {
+  font-size: 0.55em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  margin-left: 2px;
+  transform: translateY(-0.04em);
+}
+/* sub-row figures: align as a column with tabular figures too */
+.dk .kg-srow .ks-v { font-variant-numeric: tabular-nums lining-nums; min-width: 56px; text-align: right; }
+.dk .num { font-family: var(--ff-mono); }
+
+/* Marketing display NUMBERS — never serif. Instrument Serif has NO tabular
+   figures (measured: 45.9% glyph-width spread, unfixable by tabular-nums), so
+   stacked sums jump. Numbers use the engineered sans with tabular figures;
+   serif is reserved for word-headlines only. */
+.dk .dispn {
+  font-family: var(--ff-display);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1, "ss01", "cv11";
+}
+
+/* The oversized watermark behind the pricing grid is a graphic device — keep
+   it sans so it reads as texture, not a headline. */
+.dk .behind-text { font-family: var(--ff-display); letter-spacing: -0.05em; }
+
+/* ── 2 · Warm the light theme toward the reference cream ─────────────────────
+   Subtle: nudges paper/ivory warmth without touching the tuned contrast. */
+.theme-light {
+  --bg:   #F3F0E7;
+  --bg-2: #FBF9F3;
+  --surface:   rgba(255, 253, 249, 0.70);
+  --surface-2: rgba(255, 253, 249, 0.82);
+  --surface-solid:   #FFFEFB;
+  --surface-solid-2: #F4F0E8;
+  --bg-grad-1: rgba(150, 132, 96, 0.08);
+  --bg-grad-2: rgba(120, 138, 170, 0.07);
+  --glass-strong: rgba(255, 253, 249, 0.66);
+  --navpill-bg:   rgba(255, 253, 249, 0.86);
+  /* warmer, softer shadows (less blue, more ambient) */
+  --shadow-card: 0 22px 48px -28px rgba(60, 50, 35, 0.22);
+  --shadow-soft: 0 10px 28px -18px rgba(60, 50, 35, 0.14);
+  --shadow-pop:  0 30px 62px -26px rgba(60, 50, 35, 0.26);
+}
+
+/* ── 3 · Buttons — full state model, refined for a "premium" feel ────────────
+   The base system had hover only on a couple variants. Here every variant gets
+   a consistent hover-lift, active-press, focus ring, and disabled treatment. */
+.dk .btn {
+  cursor: pointer;
+  transition: transform .18s cubic-bezier(.2,.7,.2,1),
+              box-shadow .22s cubic-bezier(.2,.7,.2,1),
+              background .18s, border-color .18s, color .18s, opacity .18s;
+  will-change: transform;
+}
+.dk .btn:hover            { transform: translateY(-1.5px); }
+.dk .btn:active           { transform: scale(0.96); transition-duration: .06s; }
+
+.dk .btn.primary          { box-shadow: 0 1px 0 rgba(255,255,255,0.10) inset, 0 8px 22px -12px rgba(0,0,0,0.55); }
+.dk .btn.primary:hover    { box-shadow: 0 1px 0 rgba(255,255,255,0.14) inset, 0 14px 32px -12px rgba(0,0,0,0.62); }
+.theme-light .btn.primary { box-shadow: 0 1px 0 rgba(255,255,255,0.12) inset, 0 10px 24px -14px rgba(40,30,20,0.45); }
+.theme-light .btn.primary:hover { box-shadow: 0 1px 0 rgba(255,255,255,0.16) inset, 0 16px 34px -14px rgba(40,30,20,0.5); }
+
+.dk .btn.accent           { box-shadow: 0 8px 24px -12px var(--accent-soft), 0 1px 0 rgba(255,255,255,0.25) inset; }
+.dk .btn.accent:hover     { filter: brightness(1.04); box-shadow: 0 16px 34px -12px var(--accent-soft), 0 1px 0 rgba(255,255,255,0.3) inset; }
+
+.dk .btn.ghost            { border-color: var(--line-2); }
+.dk .btn.ghost:hover      { background: var(--fill-1); border-color: var(--line-3); }
+
+/* default (surface) button */
+.dk .btn:not(.primary):not(.accent):not(.ghost):hover {
+  border-color: var(--line-3); background: var(--surface-solid-2);
+}
+
+/* disabled / loading */
+.dk .btn[aria-disabled="true"],
+.dk .btn.is-disabled,
+.dk .btn:disabled {
+  opacity: 0.45; pointer-events: none; transform: none !important; box-shadow: none;
+}
+.dk .btn.is-loading { pointer-events: none; color: transparent !important; position: relative; }
+.dk .btn.is-loading::after {
+  content: ""; position: absolute; inset: 0; margin: auto;
+  width: 16px; height: 16px; border-radius: 999px;
+  border: 2px solid rgba(127,127,127,0.4); border-top-color: currentColor;
+  animation: spin .7s linear infinite; color: var(--ink);
+}
+.dk .btn.primary.is-loading::after { color: var(--bg); border-color: rgba(255,255,255,0.35); border-top-color: var(--bg); }
+
+/* nav-pill CTA + secondary lift to match */
+.dk .navpill .cta { transition: transform .18s, box-shadow .22s, background .18s; cursor: pointer; }
+.dk .navpill .cta:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -12px rgba(0,0,0,0.5); }
+.dk .navpill .item { cursor: pointer; transition: color .15s; }
+.dk .navpill .item:hover { color: var(--ink); }
+
+/* ── 4 · Unified focus-visible ring (accessibility + polish) ─────────────────*/
+.dk .btn:focus-visible,
+.dk .navpill .cta:focus-visible,
+.dk .fpill:focus-visible,
+.dk .pc:focus-visible,
+.dk .input:focus-within,
+.dk .vsearch:focus-within,
+.dk a:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent-soft),
+              0 0 0 6px color-mix(in oklab, var(--accent) 55%, transparent);
+}
+
+/* ── 5 · Micro-consistency nudges ────────────────────────────────────────────*/
+/* Pricing cards: warm the featured glow a touch in light theme */
+.theme-light .dk .chip.accent { color: var(--accent-2); }
+/* Slightly tighter, more confident hero leading for the serif headline */
+.dk section h1.disp { line-height: 0.98; }
+
+/* ── 6 · Data-table number readability ────────────────────────────────
+   Make the metric figures read as primary data: full-contrast ink, medium
+   weight, lining + tabular figures so columns align, and roomier tracking
+   than the tight display setting. */
+.dk .tbl td.num {
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 14px;
+  letter-spacing: -0.005em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+/* the small grey deltas/handles stay quiet, but with normal tracking for legibility */
+.dk .tbl .handle { letter-spacing: 0; }
+/* the Просмотры column is the headline metric of the row — nudge it up */
+.dk .tbl td.num.right { padding-left: 14px; }
+
+/* same readability treatment for the .dtable surfaces («Кто отработал»,
+   «Все ролики», DataLens) so number rendering is consistent site-wide */
+.dk .dtable td.num,
+.dk .dtable td.r.num {
+  color: var(--ink);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}

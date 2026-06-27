@@ -1,0 +1,338 @@
+// Filters.tsx — soft-pill filter bar + dropdowns + filtering helpers.
+// Ported from dark-filters.jsx.
+
+import { useState } from 'react'
+import type { Creator, Platform, Video } from '@/data/types'
+import { CREATORS } from '@/data/mock'
+import { Ic, Plat, PLAT_MAP } from './ui'
+
+export type Opt = [string, string]
+
+// ── option sets ─────────────────────────────────────────────────────────────
+export const FB_PLATFORM: Opt[] = [
+  ['all', 'Все площадки'], ['TT', 'TikTok'], ['YT', 'YouTube'], ['IG', 'Instagram'], ['VK', 'VK Видео'], ['TH', 'Threads'], ['PI', 'Pinterest'],
+]
+export const FB_PARSE: Opt[] = [
+  ['all', 'Любой статус'], ['ok', 'Активен'], ['parsing', 'Парсинг'], ['partial', 'Частично'], ['error', 'Ошибка'],
+]
+export const FB_PERIOD: Opt[] = [
+  ['today', 'Сегодня'], ['7', '7 дней'], ['30', '30 дней'], ['90', '90 дней'], ['custom', 'Произвольный'],
+]
+
+const FB_DOT: Record<string, string> = {
+  ok: 'var(--good)', parsing: 'var(--accent-2)', partial: 'var(--warn)', error: 'var(--bad)',
+}
+const FB_ICON: Record<string, string> = {
+  Период: 'calendar', Площадка: 'grid', Площадки: 'grid', Статус: 'filter',
+  Теги: 'bookmark', Куратор: 'users', Креатор: 'user', Сортировка: 'sort',
+}
+
+export function fbCuratorOpts(): Opt[] {
+  const set: string[] = []
+  CREATORS.forEach((c) => {
+    if (c.curator && !set.includes(c.curator)) set.push(c.curator)
+  })
+  return [['all', 'Все кураторы'], ...set.map((n): Opt => [n, n])]
+}
+export function fbCreatorOpts(): Opt[] {
+  return [['all', 'Все креаторы'], ...CREATORS.map((c): Opt => [c.name, c.name])]
+}
+
+/** Unique tags across all creators for the tags filter dropdown. */
+export function fbTagOpts(): Opt[] {
+  const set: string[] = []
+  CREATORS.forEach((c) => c.tags.forEach((t) => { if (!set.includes(t)) set.push(t) }))
+  return [['all', 'Все теги'], ...set.sort().map((t): Opt => [t, t])]
+}
+
+const fbCreator = (v: Video) => CREATORS.find((c) => c.name === v.a)
+const fbER = (s: string) => parseFloat(String(s).replace('%', '').replace(',', '.')) || 0
+
+// ── filter records ──────────────────────────────────────────────────────────
+export interface VideoFilter {
+  platform?: string
+  creator?: string
+  parse?: string
+  curator?: string
+  tag?: string
+  q?: string
+}
+export interface CreatorFilter {
+  platform?: string
+  curator?: string
+  parse?: string
+  tag?: string
+  q?: string
+}
+
+export function filterVideos(list: Video[], f: VideoFilter, sort?: string): Video[] {
+  let r = list.filter((v) => {
+    if (f.platform && f.platform !== 'all' && v.pl !== f.platform) return false
+    if (f.creator && f.creator !== 'all' && v.a !== f.creator) return false
+    if (f.parse && f.parse !== 'all' && v.status !== f.parse) return false
+    const cr = fbCreator(v)
+    if (f.curator && f.curator !== 'all' && (!cr || cr.curator !== f.curator)) return false
+    if (f.tag && f.tag !== 'all' && (!cr || !cr.tags.includes(f.tag))) return false
+    if (f.q) {
+      const n = f.q.toLowerCase().trim()
+      if (!(
+        v.ti.toLowerCase().includes(n) ||
+        v.a.toLowerCase().includes(n) ||
+        PLAT_MAP[v.pl].name.toLowerCase().includes(n) ||
+        (v.description?.toLowerCase().includes(n) ?? false) ||
+        (v.art?.toLowerCase().includes(n) ?? false)
+      )) return false
+    }
+    return true
+  })
+  const by: Record<string, (a: Video, b: Video) => number> = {
+    views: (a, b) => b.views - a.views,
+    likes: (a, b) => b.likes - a.likes,
+    reposts: (a, b) => b.reposts - a.reposts,
+    comments: (a, b) => b.comments - a.comments,
+    er: (a, b) => fbER(b.er) - fbER(a.er),
+  }
+  if (sort && by[sort]) r = [...r].sort(by[sort])
+  return r
+}
+
+export function filterCreators(list: Creator[], f: CreatorFilter, sort?: string): Creator[] {
+  let r = list.filter((c) => {
+    if (f.platform && f.platform !== 'all' && !c.plats.includes(f.platform as Platform)) return false
+    if (f.curator && f.curator !== 'all' && c.curator !== f.curator) return false
+    if (f.parse && f.parse !== 'all' && c.status !== f.parse) return false
+    if (f.tag && f.tag !== 'all' && !c.tags.includes(f.tag)) return false
+    if (f.q) {
+      const n = f.q.toLowerCase().trim()
+      const tagStr = c.tags.join(' ').toLowerCase()
+      if (!(c.name.toLowerCase().includes(n) || c.h.toLowerCase().includes(n) || tagStr.includes(n)))
+        return false
+    }
+    return true
+  })
+  const by: Record<string, (a: Creator, b: Creator) => number> = {
+    followers: (a, b) => b.followers - a.followers,
+    views: (a, b) => b.views - a.views,
+    videos: (a, b) => b.videos - a.videos,
+    er: (a, b) => fbER(b.er) - fbER(a.er),
+    today: (a, b) => b.today - a.today,
+  }
+  if (sort && by[sort]) r = [...r].sort(by[sort])
+  return r
+}
+
+// ── one dropdown filter ─────────────────────────────────────────────────────
+export interface FilterControl {
+  label: string
+  value: string
+  options: Opt[]
+  onChange: (v: string) => void
+  icon?: string
+  alignRight?: boolean
+}
+interface FilterDropProps extends FilterControl {
+  open: string | null
+  setOpen: (v: string | null) => void
+}
+
+export function FilterDrop({ label, value, options, onChange, open, setOpen, icon, alignRight }: FilterDropProps) {
+  const cur = options.find((o) => o[0] === value)
+  const active = value != null && value !== 'all'
+  const id = label || icon + ':drop'
+  const ic = icon || FB_ICON[label] || 'filter'
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className={'fpill' + (active ? ' on' : '')} onClick={() => setOpen(open === id ? null : id)}>
+        <span className="fp-ic">
+          <Ic n={ic} size={13} />
+        </span>
+        {label && <span className="fp-label">{label}</span>}
+        {active && cur && <span className="fp-val">{cur[1]}</span>}
+        <span className="fp-chev">
+          <Ic n="chevDn" size={11} />
+        </span>
+      </button>
+      {open === id && (
+        <div className={'fpop' + (alignRight ? ' right' : '')}>
+          {options.map(([v, l]) => (
+            <button
+              key={v}
+              className={'fopt' + (v === value ? ' sel' : '')}
+              onClick={() => {
+                onChange(v)
+                setOpen(null)
+              }}
+            >
+              {FB_DOT[v] && <span className="fo-dot" style={{ background: FB_DOT[v] }} />}
+              <span>{l}</span>
+              {v === value && (
+                <span className="fo-check">
+                  <Ic n="check" size={13} />
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── multi-select platform pill ──────────────────────────────────────────────
+export function PlatformPill({
+  value,
+  onChange,
+  open,
+  setOpen,
+  alignRight,
+}: {
+  value: Platform[]
+  onChange: (v: Platform[]) => void
+  open: string | null
+  setOpen: (v: string | null) => void
+  alignRight?: boolean
+}) {
+  const id = 'platmulti'
+  const all: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH', 'PI']
+  const sel = value && value.length ? value : all
+  const isAll = sel.length === all.length
+  const toggle = (p: Platform) => {
+    if (isAll) {
+      onChange([p])
+      return
+    }
+    const next = sel.includes(p) ? sel.filter((x) => x !== p) : [...sel, p]
+    onChange(next.length === 0 ? all : next)
+  }
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className={'fpill' + (!isAll ? ' on' : '')} onClick={() => setOpen(open === id ? null : id)}>
+        <span className="fp-ic">
+          <Ic n="grid" size={13} />
+        </span>
+        <span className="fp-label">Площадки</span>
+        <span className="fp-count">{isAll ? 'все' : sel.length}</span>
+        <span className="fp-chev">
+          <Ic n="chevDn" size={11} />
+        </span>
+      </button>
+      {open === id && (
+        <div className={'fpop' + (alignRight ? ' right' : '')} style={{ minWidth: 220 }}>
+          <button className={'fopt' + (isAll ? ' sel' : '')} onClick={() => onChange(all)}>
+            <span style={{ display: 'inline-flex', width: 16 }}>
+              <Ic n="grid" size={13} />
+            </span>
+            <span>Все площадки</span>
+            {isAll && (
+              <span className="fo-check">
+                <Ic n="check" size={13} />
+              </span>
+            )}
+          </button>
+          <div className="fpop-sec">Выбрать площадки</div>
+          {all.map((p) => {
+            const on = !isAll && sel.includes(p)
+            return (
+              <button key={p} className={'fopt' + (on ? ' sel' : '')} onClick={() => toggle(p)}>
+                <Plat p={p} />
+                <span>{PLAT_MAP[p].name}</span>
+                <span className="fo-check" style={{ opacity: on ? 1 : 0.18 }}>
+                  <Ic n="check" size={13} />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── filter bar ──────────────────────────────────────────────────────────────
+export function FilterBar({
+  q,
+  onQ,
+  placeholder,
+  controls = [],
+  sort,
+  sortOptions,
+  onSort,
+  count,
+  total,
+  onReset,
+}: {
+  q?: string
+  onQ?: (v: string) => void
+  placeholder?: string
+  controls?: FilterControl[]
+  sort?: string
+  sortOptions?: Opt[]
+  onSort?: (v: string) => void
+  count?: number
+  total?: number
+  onReset?: () => void
+}) {
+  const [open, setOpen] = useState<string | null>(null)
+  const anyActive =
+    (q && q.length) ||
+    controls.some((c) => c.value && c.value !== 'all') ||
+    (sort && sortOptions && sort !== sortOptions[0][0])
+  return (
+    <div className="filterrow">
+      {open != null && <div onClick={() => setOpen(null)} style={{ position: 'fixed', inset: 0, zIndex: 20 }} />}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 9,
+          flexWrap: 'wrap',
+          position: 'relative',
+          zIndex: 30,
+          width: '100%',
+        }}
+      >
+        {onQ && (
+          <label className="vsearch" style={{ flex: '1 1 220px', minWidth: 190, height: 38, borderRadius: 999 }}>
+            <Ic n="search" size={14} />
+            <input value={q} onChange={(e) => onQ(e.target.value)} placeholder={placeholder || 'Поиск…'} />
+            {q && (
+              <button className="vsearch-clear" onClick={() => onQ('')}>
+                ×
+              </button>
+            )}
+          </label>
+        )}
+        {controls.map((ctl) => (
+          <FilterDrop key={ctl.label} {...ctl} open={open} setOpen={setOpen} />
+        ))}
+        <div style={{ flex: 1 }} />
+        {count != null && (
+          <span className="num muted" style={{ fontSize: 12 }}>
+            {count}
+            {total != null ? ' из ' + total : ''}
+          </span>
+        )}
+        {sortOptions && onSort && (
+          <FilterDrop
+            label="Сортировка"
+            value={sort ?? sortOptions[0][0]}
+            options={sortOptions}
+            onChange={onSort}
+            open={open}
+            setOpen={setOpen}
+            icon="sort"
+            alignRight
+          />
+        )}
+        {anyActive && onReset && (
+          <button className="fpill" onClick={onReset}>
+            <span className="fp-ic">
+              <Ic n="cross" size={11} />
+            </span>
+            <span className="fp-label">Сбросить</span>
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
