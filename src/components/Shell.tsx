@@ -27,6 +27,7 @@ export const NAV: NavGroup[] = [
   {
     gp: 'Рабочая область',
     items: [
+      { id: 'welcome', ic: 'sparkle', l: 'Начало работы' },
       { id: 'dashboard', ic: 'home', l: 'Дашборд' },
       { id: 'creators', ic: 'users', l: 'Креаторы', c: '142' },
       { id: 'videos', ic: 'video', l: 'Ролики', c: '1.2k' },
@@ -52,6 +53,7 @@ export const NAV: NavGroup[] = [
 ]
 
 const NAV_ROUTES: Record<string, string> = {
+  welcome: '/app/welcome',
   dashboard: '/app/dashboard',
   creators: '/app/creators',
   videos: '/app/videos',

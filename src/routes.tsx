@@ -16,6 +16,7 @@ import { AppCreatorAccess } from './screens/CreatorAccess'
 import { AppDataLens, AppDataLensStates, AppStates } from './screens/DataLens'
 import { AppCreatorAnalytics } from './screens/CreatorAnalytics'
 import { AppCuratorAnalytics } from './screens/CuratorAnalytics'
+import { AppWelcome } from './screens/Welcome'
 import { AppTeam, AppBilling, AppSettings } from './screens/Account'
 import { AppPaySelect, AppPayCheckout, AppPaySuccess, AppPayError, AppTrialEnding } from './screens/Pay'
 import { CreatorPortal } from './screens/Portal'
@@ -39,6 +40,7 @@ export const ROUTES: RouteDef[] = [
   { path: '/creator-login', label: 'Вход креатора', section: '02 · Вход', element: <AppCreatorLogin /> },
   { path: '/join', label: 'Присоединиться · менеджер', section: '02 · Вход', element: <AppManagerJoin /> },
 
+  { path: '/app/welcome', label: 'Начало работы', section: '03 · Кабинет', element: <AppWelcome /> },
   { path: '/app/dashboard', label: 'Дашборд', section: '03 · Кабинет', element: <AppDashboard /> },
   { path: '/app/creators', label: 'Креаторы', section: '03 · Кабинет', element: <AppCreators /> },
   { path: '/app/profile', label: 'Страница креатора', section: '03 · Кабинет', element: <AppProfile /> },
