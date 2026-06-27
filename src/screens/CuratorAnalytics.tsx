@@ -155,7 +155,11 @@ export function AppCuratorAnalytics() {
             {/* Trend */}
             <div className="glass" style={{ padding: 20 }}>
               <div className="upper" style={{ fontSize: 11, marginBottom: 12 }}>Тренд просмотров</div>
-              <Spark data={detail.trend} h={48} color="var(--accent-2)" />
+              {(() => {
+                const max = Math.max(...detail.trend, 1)
+                const normalized = detail.trend.map(v => Math.round((v / max) * 100))
+                return <Spark data={normalized} h={52} color="var(--accent-2)" />
+              })()}
             </div>
 
             {/* Creator list */}
