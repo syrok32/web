@@ -410,6 +410,8 @@ export function AppBilling() {
   // the parse-cadence row from the active tier (label is "Обновление" or "Парсинг")
   const cadence = tier.q.find(([l]) => l === 'Обновление' || l === 'Парсинг')?.[1] ?? '—'
   const aiLimit = tier.aiPerMonth === null ? 'безлимит' : tier.aiPerMonth.toLocaleString('ru-RU')
+  const quota = store.getQuota()
+  const quotaColor = quota.pct >= 90 ? 'var(--red, #ff6b6b)' : quota.pct >= 70 ? '#f2c94c' : 'var(--accent-2)'
   return (
     <Shell active="billing">
       {payOpen && <PaymentModal current={billing.payment} onClose={() => setPayOpen(false)} onSave={(pm) => { store.setPayment(pm); setPayOpen(false); toast.success('Способ оплаты обновлён') }} />}
@@ -536,6 +538,37 @@ export function AppBilling() {
           <div className="muted" style={{ fontSize: 12, lineHeight: 1.6, marginTop: 16 }}>
             Чеки уходят на anna@seasilk.ru. Оплата по счёту для юрлиц — в один клик из истории.
           </div>
+        </div>
+      </div>
+
+      <div className="glass" style={{ padding: 24, marginBottom: 24 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+          <div>
+            <div className="upper" style={{ fontSize: 11, marginBottom: 6 }}>Квота этого месяца</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+              <span className="disp" style={{ fontSize: 32 }}>{quota.used.toLocaleString('ru')}</span>
+              <span className="muted" style={{ fontSize: 14 }}>/ {quota.limit.toLocaleString('ru')} кредитов</span>
+            </div>
+          </div>
+          <span style={{ padding: '3px 10px', borderRadius: 999, background: quota.pct >= 70 ? quotaColor + '22' : 'var(--accent-soft)', color: quota.pct >= 70 ? quotaColor : 'var(--accent-2)', fontSize: 12, fontWeight: 600 }}>
+            {quota.pct}%
+          </span>
+        </div>
+        <div style={{ height: 8, borderRadius: 999, background: 'var(--line-2)', overflow: 'hidden', marginBottom: 20 }}>
+          <div style={{ height: '100%', width: `${Math.min(quota.pct, 100)}%`, borderRadius: 999, background: quotaColor, transition: 'width 0.4s' }} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          {([
+            ['Видео', '1 кред. × 1 847', quota.used],
+            ['Профили', '2 кред. × 0', 0],
+            ['Осталось', String(quota.limit - quota.used) + ' кред.', quota.limit - quota.used],
+          ] as [string, string, number][]).map(([l, sub, v]) => (
+            <div key={l} style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '12px 14px' }}>
+              <div className="muted" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{l}</div>
+              <div className="num" style={{ fontSize: 20, fontWeight: 700 }}>{v.toLocaleString('ru')}</div>
+              <div className="muted" style={{ fontSize: 10, marginTop: 3 }}>{sub}</div>
+            </div>
+          ))}
         </div>
       </div>
 
