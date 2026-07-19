@@ -81,7 +81,7 @@ export function VideoMini({ v }: { v: Video }) {
           <Ic n="heart" size={11} /> {fmt(v.likes)}
         </span>
         <span className="num">
-          <Ic n="repost" size={11} /> {fmt(v.reposts)}
+          <Ic n="share" size={11} /> {fmt(v.shares)}
         </span>
         <span className="chip accent" style={{ height: 18, fontSize: 10, marginLeft: 'auto' }}>
           {v.er}

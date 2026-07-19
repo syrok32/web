@@ -12,7 +12,6 @@ export type PlatformOrChannel = Platform | Channel
 
 export type Role = 'owner' | 'manager' | 'creator'
 export type TgAccess = 'active' | 'sent' | 'none'
-export type AccessStatus = 'active' | 'pending'
 export type WbMode = 'relevant' | 'all'
 
 /** Invite link a manager generates for a manager or creator to join the workspace. */
@@ -20,6 +19,11 @@ export type InviteRole = 'manager' | 'creator'
 export interface Invite {
   token: string
   role: InviteRole
+  /**
+   * Full invite URL (OpenAPI v1.1.1: InviteCreated.url). Known only at creation
+   * time — the backend does not echo it back on subsequent list calls.
+   */
+  url?: string
   /** dd.mm.yyyy */
   createdAt: string
   /** dd.mm.yyyy */
@@ -29,16 +33,45 @@ export interface Invite {
   revoked?: boolean
 }
 
+/** Account health (OpenAPI v1.1.1: SocialAccount.status). */
 export type AccountStatus = 'active' | 'error' | 'banned'
+/** Per-account parsing lifecycle (OpenAPI v1.1.1: SocialAccount.parsing_status). */
+export type ParsingStatus = 'pending' | 'parsing' | 'done' | 'error'
 
-/** Per-platform social account with health status (replaces bare plats[]). */
+/**
+ * Per-platform social account owned by a Creator (OpenAPI v1.1.1: SocialAccount).
+ * A creator is a *person* who may own many accounts, including two on the same
+ * platform. Creator-level aggregate metrics are derived from these accounts.
+ */
 export interface SocialAccount {
+  /** uuid — primary key (OpenAPI: SocialAccount.id) */
+  id: string
+  /** parsed-blogger id (OpenAPI: SocialAccount.blogger_id) — target of /bloggers/{id}/reparse */
+  bloggerId?: string
+  /** owning Creator.id (OpenAPI: SocialAccount.creator_id) */
+  creatorId: string
   platform: Platform
-  url: string
-  handle: string
+  /** @handle / login on the platform (OpenAPI: SocialAccount.username) */
+  username: string
+  /** display name on the platform (OpenAPI: SocialAccount.full_name) */
+  fullName: string
   status: AccountStatus
-  parseStatus?: ParseState
-  updatedAt?: string
+  /** OpenAPI: SocialAccount.is_active — collection enabled/paused */
+  isActive: boolean
+  followers: number
+  parsingStatus: ParsingStatus
+  /** ISO or display date of the last successful parse (OpenAPI: last_parsing_date) */
+  lastParsingDate?: string
+  /** per-account rollup (OpenAPI: SocialAccount.stats) */
+  stats: {
+    views: number
+    videos: number
+    likes: number
+    comments: number
+    shares: number
+    er: string
+    trend: number[]
+  }
 }
 
 /** Per-creator auto-collect schedule (when/how often parsing runs). */
@@ -56,22 +89,30 @@ export interface Schedule {
 /** WB substitute article bound to a creator (moat: content → Wildberries sales). */
 export interface Article {
   id: string
-  /** WB nomenclature id */
+  /** WB nomenclature id (OpenAPI create takes only `art`) */
   art: string
+  /** display-only / Phase-2 — the API has no product name on the Article DTO */
   product: string
 }
 
 export interface Creator {
+  /** uuid — primary key (OpenAPI v1.1.1: Creator.id). Identity is id-based, not handle. */
+  id: string
   name: string
-  /** @handle */
+  /** @handle — display/legacy convenience; NOT the identity key */
   h: string
   /** free-form tags (replaces niche); workspace-level shared vocabulary */
   tags: string[]
+  /** display curator name (OpenAPI: Creator.curator_name) */
   curator: string
+  /** owning curator id (OpenAPI: Creator.curator_id) */
+  curatorId?: string
   plats: Platform[]
-  accounts?: SocialAccount[]
+  /** the creator's social accounts; creator-level metrics are derived from these */
+  accounts: SocialAccount[]
   wbKeywords?: string[]
   wbMode?: WbMode
+  // ── denormalized aggregate display fields (derived from accounts on the API) ──
   followers: number
   growth: string
   growthPct: string
@@ -79,7 +120,7 @@ export interface Creator {
   views: number
   likes: number
   comments: number
-  reposts: number
+  shares: number
   er: string
   today: number
   status: ParseState
@@ -89,12 +130,15 @@ export interface Creator {
   // ── derived workflow fields ──
   role: Role
   tg: { connected: boolean; access: TgAccess; notify: boolean }
-  access: { login: string; status: AccessStatus; issued: string }
-  /** Token-URL + PIN access for the creator portal. Generated on demand, revocable. */
-  portalAccess?: { token: string; pin: string; issued: string; revoked?: boolean }
+  /**
+   * Creator-portal invite (OpenAPI v1.1.1: PortalAccess). Token-URL only, no PIN.
+   * Generated on demand, revocable. `url` is known only at creation time.
+   */
+  portalAccess?: { token: string; url?: string; issued: string; revoked?: boolean }
 }
 
 export interface Video {
+  /** UI-only/derived: the API VideoFeed DTO has no title field — kept for the mock. */
   ti: string
   /** author name */
   a: string
@@ -102,13 +146,15 @@ export interface Video {
   views: number
   likes: number
   comments: number
-  reposts: number
+  shares: number
   er: string
+  /** UI-only/derived: no API source — optional presentation field. */
   dur: string
   d: string
   status: ParseState
   checked: string
   hue: number
+  /** UI-only/derived: display product name (API create takes only `art`). */
   prod: string
   art: string
   description?: string
@@ -123,7 +169,7 @@ export interface Worker {
   views: number
   er: string
   comments: number
-  reposts: number
+  shares: number
   best: string
   trend: number
   status: ParseState
@@ -143,7 +189,7 @@ export interface AllVideoRow {
   views: number
   likes: number
   com: number
-  rep: number
+  shares: number
   er: string
   status: ParseState
 }

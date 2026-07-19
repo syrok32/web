@@ -1,5 +1,8 @@
-// AddFlow.tsx — add-creator flow (name → platforms → team → check → parsing).
-// Modal overlays over the blurred creators list. From dark-app3.jsx.
+// AddFlow.tsx — add-creator flow (links → preview → settings → parsing).
+// Перевёрстан по дизайн-файлу «Добавить креатора.dc.html» (Claude Design):
+// шаг 1 = форма + живой предпросмотр, шаг 2 = карточки-секции, sticky-футер.
+// Вся логика (draft-стор, сабмит с обработкой 402, WB-валидация, теги,
+// бэкфилл, частота) сохранена как была.
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -9,100 +12,136 @@ import { BackfillRow } from '@/components/Mvp'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { AppCreators } from './Creators'
 import { store, parseLinks } from '@/data/store'
+import { createCreatorFromDraft } from '@/api/client'
 import { useStore } from '@/lib/useStore'
 import { fbCuratorOpts } from '@/components/Filters'
 import { useToast } from '@/lib/toast'
+import { plural } from '@/lib/format'
 import { parseWbArticles } from '@/lib/wb'
 import type { WbMode } from '@/data/types'
-
-function AddModalFrame({ width = 720, children }: { width?: number; children: ReactNode }) {
-  return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      <div style={{ filter: 'brightness(0.35) blur(2px)', position: 'absolute', inset: 0 }}>
-        <AppCreators />
-      </div>
-      <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(18px)' }} />
-      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40 }}>
-        <div className="glass" style={{ width, padding: 36, display: 'flex', flexDirection: 'column', gap: 22 }}>
-          {children}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function AddHead({ step, title, sub, onClose }: { step: string; title: ReactNode; sub: string; onClose: () => void }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-      <div>
-        <div className="upper" style={{ marginBottom: 10 }}>
-          {step}
-        </div>
-        <h2 className="disp" style={{ fontSize: 34 }}>
-          {title}
-        </h2>
-        <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-          {sub}
-        </div>
-      </div>
-      <button className="iconbtn" style={{ width: 36, height: 36 }} onClick={onClose} aria-label="Закрыть">
-        <Ic n="cross" size={14} />
-      </button>
-    </div>
-  )
-}
 
 const INPUT_STYLE = {
   width: '100%',
   boxSizing: 'border-box' as const,
   padding: '13px 16px',
-  borderRadius: 12,
-  border: '1px solid var(--line-3)',
+  borderRadius: 14,
+  border: '1.5px solid var(--line-3)',
   background: 'var(--fill-1)',
   fontSize: 14,
   color: 'var(--ink)',
   outline: 'none',
 }
 
-function SubSection({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+const SECTION_STYLE = {
+  border: '1.5px solid var(--line)',
+  borderRadius: 18,
+  background: 'var(--fill-1)',
+  padding: '20px 24px',
+}
+
+/** Заголовок поля: «Имя · необязательно» */
+function LabelRow({ children, optional, required }: { children: ReactNode; optional?: boolean; required?: boolean }) {
   return (
-    <div>
-      <button
-        type="button"
-        onClick={onToggle}
-        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '11px 0', background: 'none', border: 'none', borderTop: '1px solid var(--line)', cursor: 'pointer', color: 'var(--ink-3)' }}
-      >
-        <span className="upper" style={{ fontSize: 9, letterSpacing: '0.1em', flex: 1, textAlign: 'left' as const }}>{label}</span>
-        <span style={{ display: 'inline-flex', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s cubic-bezier(.2,.7,.2,1)' }}>
-          <Ic n="chevDn" size={11} />
-        </span>
-      </button>
-      {open && <div style={{ paddingBottom: 16 }}>{children}</div>}
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>{children}</span>
+      {optional && <span style={{ fontSize: 12.5, color: 'var(--ink-4)' }}>необязательно</span>}
+      {required && <span className="chip accent" style={{ height: 18, fontSize: 9 }}>обязательно</span>}
     </div>
   )
 }
 
-function FieldLabel({ children, optional }: { children: ReactNode; optional?: boolean }) {
+/** Заголовок секции шага 2: иконка в квадрате + капс-титул */
+function SectionHead({ icon, title, right }: { icon: string; title: string; right?: ReactNode }) {
   return (
-    <div className="upper" style={{ fontSize: 10, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-      {children}
-      {optional && <span style={{ color: 'var(--ink-4)', textTransform: 'none', letterSpacing: 0, fontSize: 10 }}>· необязательно</span>}
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
+      <span style={{ width: 26, height: 26, borderRadius: 8, background: 'var(--fill-2)', color: 'var(--ink-3)', display: 'grid', placeItems: 'center', flex: '0 0 auto' }}>
+        <Ic n={icon} size={13} />
+      </span>
+      <span className="upper" style={{ fontSize: 11, flex: 1 }}>{title}</span>
+      {right}
     </div>
   )
 }
 
+/** Тумблер в стиле дизайна (трек 44×26, тёмная шайба) */
+function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={onClick}
+      style={{ position: 'relative', width: 44, height: 26, borderRadius: 999, border: 'none', padding: 0, cursor: 'pointer', flex: '0 0 auto', background: on ? 'var(--accent)' : 'var(--fill-3)', transition: 'background .18s' }}
+    >
+      <span style={{ position: 'absolute', top: 3, left: 3, width: 20, height: 20, borderRadius: 999, background: on ? '#06231D' : 'var(--ink-3)', transition: 'transform .18s cubic-bezier(.3,.9,.3,1)', transform: on ? 'translateX(18px)' : 'none' }} />
+    </button>
+  )
+}
+
+/** Кастомная радио-точка из дизайна */
+function RadioDot({ on }: { on: boolean }) {
+  return (
+    <span style={{ width: 18, height: 18, borderRadius: 999, flex: '0 0 auto', display: 'grid', placeItems: 'center', border: `2px solid ${on ? 'var(--accent)' : 'var(--line-3)'}`, background: 'var(--fill-1)', transition: 'border-color .15s' }}>
+      <span style={{ width: 8, height: 8, borderRadius: 999, background: on ? 'var(--accent)' : 'transparent', transition: 'background .15s' }} />
+    </span>
+  )
+}
+
+/** Оболочка модалки: блюр-фон + карточка (header / скролл-тело / sticky-футер) */
+function AddModalFrame({
+  step,
+  title,
+  sub,
+  onClose,
+  footer,
+  children,
+}: {
+  step: string
+  title: ReactNode
+  sub: string
+  onClose: () => void
+  footer: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      <div style={{ filter: 'brightness(0.35) blur(2px)', position: 'absolute', inset: 0 }}>
+        <AppCreators />
+      </div>
+      <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(18px)' }} />
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 32 }}>
+        <div className="glass acc-modal-in" style={{ width: 860, maxWidth: '94vw', maxHeight: '88vh', padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', borderRadius: 26 }}>
+          {/* header */}
+          <div style={{ padding: '30px 38px 14px', position: 'relative', flex: 'none' }}>
+            <button className="iconbtn" style={{ position: 'absolute', top: 26, right: 32, width: 36, height: 36 }} onClick={onClose} aria-label="Закрыть">
+              <Ic n="cross" size={14} />
+            </button>
+            <div className="upper" style={{ marginBottom: 12 }}>{step}</div>
+            <h2 className="disp" style={{ fontSize: 38, letterSpacing: '-0.02em' }}>{title}</h2>
+            <div className="muted" style={{ fontSize: 14, marginTop: 8, maxWidth: 560 }}>{sub}</div>
+          </div>
+          {/* body (скроллится) */}
+          <div className="om-body" style={{ flex: 1, overflowY: 'auto', padding: '8px 38px 12px' }}>
+            {children}
+          </div>
+          {/* footer (sticky) */}
+          <div style={{ flex: 'none', borderTop: '1px solid var(--line)', padding: '16px 38px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+            {footer}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function AppAddName() {
   const navigate = useNavigate()
   const toast = useToast()
   const draft = useStore(() => store.getDraft())
   const [step, setStep] = useState<1 | 2>(1)
-  // Sub-section collapse (step 2)
-  const [teamOpen, setTeamOpen] = useState(true)
-  const [contentOpen, setContentOpen] = useState(true)
+  // Шаг 2: WB-секция сворачиваемая (Команда/Сбор всегда открыты — по дизайну)
   const [wbOpen, setWbOpen] = useState(false)
   // Команда
-  const [credAccess, setCredAccess] = useState(true)
   const [inviteAccess, setInviteAccess] = useState(true)
   // Сбор контента
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'manual'>('daily')
@@ -125,37 +164,75 @@ export function AppAddName() {
   const curatorOpts = fbCuratorOpts().filter(([v]) => v !== 'all')
   const { valid: wbValid, invalid: wbInvalid } = parseWbArticles(wbRaw)
 
-  const submit = () => {
+  // Предпросмотр: имя из поля или из @handle первой ссылки (реальное поведение сабмита)
+  const firstHandle = parsed.find((p) => p.handle)?.handle
+  const previewName = draft.name.trim() || (firstHandle ? firstHandle.replace(/^@/, '') : '')
+  const wbHint = wbValid.length > 0
+    ? `${wbValid.length} ${plural(wbValid.length, 'артикул', 'артикула', 'артикулов')}`
+    : wbKeywords.trim() ? 'настроено' : 'Не настроено'
+
+  const submit = async () => {
     if (!canSubmit) return
     const parsedKws = wbKeywords.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
     store.setDraft({ wbKeywords: parsedKws, wbMode })
-    const newCreator = store.createFromDraft()
-    if (wbValid.length > 0) store.setArticles(newCreator.h, wbValid)
-    navigate('/app/creators/add/parsing')
+    try {
+      const { creator: newCreator, attached, errors } = await createCreatorFromDraft(store.getDraft(), {
+        isSearchArticles: wbMode === 'all' || wbValid.length > 0,
+      })
+      if (wbValid.length > 0) store.setArticles(newCreator.h, wbValid)
+      store.resetDraft()
+      if (errors.length > 0) {
+        const msg = /credit/i.test(errors[0])
+          ? 'Недостаточно кредитов — площадки не привязаны. Пополните квоту в разделе «Оплата».'
+          : `Часть площадок не привязалась: ${errors[0]}`
+        toast.error(msg)
+      }
+      // Ни одна площадка не привязалась — парсинг не стартовал, экран
+      // «идёт парсинг» был бы враньём; ведём в список к созданному креатору.
+      if (attached === 0) {
+        navigate('/app/creators')
+        return
+      }
+      navigate('/app/creators/add/parsing')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Не удалось добавить креатора')
+    }
   }
 
   // ── Шаг 2 ────────────────────────────────────────────────────────────────────
   if (step === 2) {
     return (
-      <AddModalFrame width={700}>
-        <AddHead
-          step="Шаг 2 из 2"
-          title="Настройки"
-          sub="Всё опционально — пропустите то, что не нужно сейчас."
-          onClose={() => navigate('/app/creators')}
-        />
+      <AddModalFrame
+        step="Новый креатор · Шаг 2 из 2"
+        title="Настройки"
+        sub="Всё опционально — пропустите то, что не нужно сейчас."
+        onClose={() => navigate('/app/creators')}
+        footer={
+          <>
+            <button className="btn ghost" onClick={() => setStep(1)}>
+              <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><Ic n="chevron" size={13} /></span>
+              Назад
+            </button>
+            <button className="btn primary" disabled={!canSubmit} aria-disabled={!canSubmit} onClick={submit}>
+              Добавить <span className="acc-nudge"><Ic n="arrow" size={14} /></span>
+            </button>
+          </>
+        }
+      >
+        <div className="acc-fade-swap" style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 6 }}>
 
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <SubSection label="Команда" open={teamOpen} onToggle={() => setTeamOpen((v) => !v)}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, paddingTop: 10 }}>
+          {/* ── Команда ── */}
+          <section style={SECTION_STYLE}>
+            <SectionHead icon="users" title="Команда" />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 22, alignItems: 'start' }}>
               <div>
-                <FieldLabel>Куратор</FieldLabel>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)' }}>
-                  <Av name={draft.curator || curatorOpts[0]?.[1] || ''} size={24} />
+                <LabelRow>Куратор</LabelRow>
+                <div className="add-inp" style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 14px', borderRadius: 14, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
+                  <Av name={draft.curator || curatorOpts[0]?.[1] || '?'} size={28} />
                   <select
                     value={draft.curator || curatorOpts[0]?.[1] || ''}
                     onChange={(e) => store.setDraft({ curator: e.target.value })}
-                    style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', fontSize: 13, color: 'var(--ink)', cursor: 'pointer', appearance: 'none' as const }}
+                    style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', fontSize: 14, color: 'var(--ink)', cursor: 'pointer', appearance: 'none' as const }}
                   >
                     {curatorOpts.length === 0 && <option value="">Не назначен</option>}
                     {curatorOpts.map(([, label]) => <option key={label} value={label}>{label}</option>)}
@@ -164,146 +241,180 @@ export function AppAddName() {
                 </div>
               </div>
               <div>
-                <FieldLabel>Доступ креатора</FieldLabel>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 9, paddingTop: 3 }}>
-                  {([
-                    { key: 'creds', label: 'Логин и пароль', checked: credAccess, set: setCredAccess },
-                    { key: 'invite', label: 'Инвайт-ссылка', checked: inviteAccess, set: setInviteAccess },
-                  ] as const).map(({ key, label, checked, set }) => (
-                    <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', minHeight: 20 }}>
-                      <button type="button" role="switch" aria-checked={checked} onClick={() => set((v) => !v)}
-                        style={{ position: 'relative', width: 32, height: 18, borderRadius: 999, border: 'none', padding: 0, cursor: 'pointer', flex: '0 0 auto', background: checked ? 'var(--accent)' : 'var(--fill-3)', transition: 'background .18s' }}>
-                        <span style={{ position: 'absolute', top: 2, left: checked ? 15 : 2, width: 14, height: 14, borderRadius: 999, background: checked ? '#06231D' : 'var(--ink-3)', transition: 'left .18s' }} />
-                      </button>
-                      <span style={{ fontSize: 12, color: checked ? 'var(--ink-2)' : 'var(--ink-4)' }}>{label}</span>
-                    </label>
-                  ))}
-                  <div style={{ fontSize: 10, color: 'var(--ink-4)', marginTop: 2 }}>Данные появятся в карточке после создания</div>
+                <LabelRow>Доступ креатора</LabelRow>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 14, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
+                  <Toggle on={inviteAccess} onClick={() => setInviteAccess((v) => !v)} />
+                  <span style={{ fontSize: 14, color: inviteAccess ? 'var(--ink)' : 'var(--ink-4)' }}>Инвайт-ссылка</span>
                 </div>
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 7 }}>Данные появятся в карточке после создания.</div>
               </div>
             </div>
-          </SubSection>
+          </section>
 
-          <SubSection label="Сбор контента" open={contentOpen} onToggle={() => setContentOpen((v) => !v)}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 10 }}>
+          {/* ── Сбор контента ── */}
+          <section style={SECTION_STYLE}>
+            <SectionHead icon="video" title="Сбор контента" />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              {/* теги */}
               <div>
-                <FieldLabel optional>Теги</FieldLabel>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '8px 11px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)', minHeight: 42, alignItems: 'center' }}>
+                <LabelRow optional>Теги</LabelRow>
+                <div className="add-inp" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 12px', borderRadius: 14, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)', minHeight: 44, alignItems: 'center', boxSizing: 'border-box' }}>
                   {(draft.tags ?? []).map((t) => (
-                    <span key={t} className="chip" style={{ height: 22, fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '5px 7px 5px 12px', borderRadius: 999, background: 'var(--fill-2)', fontSize: 12.5, color: 'var(--ink)' }}>
                       {t}
-                      <button type="button" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--ink-4)', lineHeight: 1, fontSize: 13 }} onClick={() => store.setDraft({ tags: (draft.tags ?? []).filter((x) => x !== t) })}>×</button>
+                      <button
+                        type="button"
+                        aria-label={`Убрать тег ${t}`}
+                        style={{ border: 'none', background: 'var(--fill-3)', width: 17, height: 17, borderRadius: 999, cursor: 'pointer', fontSize: 10, color: 'var(--ink-3)', display: 'grid', placeItems: 'center', lineHeight: 1, padding: 0 }}
+                        onClick={() => store.setDraft({ tags: (draft.tags ?? []).filter((x) => x !== t) })}
+                      >
+                        ✕
+                      </button>
                     </span>
                   ))}
-                  <input value={tagInput} onChange={(e) => setTagInput(e.target.value)}
-                    onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && tagInput.trim()) { e.preventDefault(); const tag = tagInput.trim().replace(/,+$/, ''); if (tag && !(draft.tags ?? []).includes(tag)) store.setDraft({ tags: [...(draft.tags ?? []), tag] }); setTagInput('') } }}
+                  <input
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ',') && tagInput.trim()) {
+                        e.preventDefault()
+                        const tag = tagInput.trim().replace(/,+$/, '')
+                        if (tag && !(draft.tags ?? []).includes(tag)) store.setDraft({ tags: [...(draft.tags ?? []), tag] })
+                        setTagInput('')
+                      } else if (e.key === 'Backspace' && !tagInput && (draft.tags ?? []).length > 0) {
+                        store.setDraft({ tags: (draft.tags ?? []).slice(0, -1) })
+                      }
+                    }}
                     placeholder={(draft.tags ?? []).length === 0 ? 'Тег, Enter для добавления…' : ''}
-                    style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 12, minWidth: 120, flex: 1, color: 'var(--ink)', padding: '2px 0' }} />
+                    style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 13, minWidth: 140, flex: 1, color: 'var(--ink)', padding: '2px 0' }}
+                  />
                 </div>
                 {tagInput.length > 0 && tagSuggestions.filter((s) => s.toLowerCase().includes(tagInput.toLowerCase()) && !(draft.tags ?? []).includes(s)).length > 0 && (
-                  <div style={{ marginTop: 3, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', position: 'relative', zIndex: 10 }}>
+                  <div style={{ marginTop: 4, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden', position: 'relative', zIndex: 10 }}>
                     {tagSuggestions.filter((s) => s.toLowerCase().includes(tagInput.toLowerCase()) && !(draft.tags ?? []).includes(s)).slice(0, 5).map((s) => (
-                      <button key={s} type="button" style={{ width: '100%', textAlign: 'left' as const, padding: '8px 12px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--ink-2)' }} onClick={() => { store.setDraft({ tags: [...(draft.tags ?? []), s] }); setTagInput('') }}>{s}</button>
+                      <button key={s} type="button" style={{ width: '100%', textAlign: 'left' as const, padding: '8px 12px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12.5, color: 'var(--ink-2)' }} onClick={() => { store.setDraft({ tags: [...(draft.tags ?? []), s] }); setTagInput('') }}>{s}</button>
                     ))}
                   </div>
                 )}
               </div>
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--ink-3)', marginBottom: 8 }}>Частота обновления</div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {([['daily', 'Ежедневно'], ['weekly', 'Еженедельно'], ['manual', 'Вручную']] as const).map(([val, label]) => (
-                    <label key={val} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: `1px solid ${frequency === val ? 'var(--accent-2)' : 'var(--line-2)'}`, cursor: 'pointer', fontSize: 13, background: frequency === val ? 'var(--accent-soft)' : undefined, color: frequency === val ? 'var(--accent-2)' : 'var(--ink-3)', transition: 'all .15s' }}>
-                      <input type="radio" name="add-frequency" value={val} checked={frequency === val} onChange={() => setFrequency(val)} style={{ display: 'none' }} />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)' }}>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 500 }}>Собрать старый контент</div>
-                    <div className="muted" style={{ fontSize: 11, marginTop: 1 }}>Бэкфилл за прошлые периоды</div>
-                  </div>
-                  <button type="button" role="switch" aria-checked={backfillEnabled} onClick={() => setBackfillEnabled((v) => !v)}
-                    style={{ position: 'relative', width: 36, height: 20, borderRadius: 999, border: 'none', padding: 0, cursor: 'pointer', flex: '0 0 auto', background: backfillEnabled ? 'var(--accent)' : 'var(--fill-3)', transition: 'background .18s' }}>
-                    <span style={{ position: 'absolute', top: 2.5, left: backfillEnabled ? 18 : 2.5, width: 15, height: 15, borderRadius: 999, background: backfillEnabled ? '#06231D' : 'var(--ink-3)', transition: 'left .18s' }} />
-                  </button>
-                </div>
-                {backfillEnabled && (
-                  <div style={{ marginTop: 8, padding: '10px 14px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-2)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {(['date', 'count', 'all'] as const).map((mode) => (
-                      <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13 }}>
-                        <input type="radio" name="backfill-mode" checked={backfillMode === mode} onChange={() => setBackfillMode(mode)} style={{ accentColor: 'var(--accent)', flexShrink: 0 }} />
-                        <span style={{ flex: 1 }}>{mode === 'date' ? 'По дате' : mode === 'count' ? 'N последних публикаций' : 'Весь архив'}</span>
-                        {mode === 'date' && backfillMode === 'date' && <input type="date" value={backfillDate} onChange={(e) => setBackfillDate(e.target.value)} style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', outline: 'none' }} />}
-                        {mode === 'count' && backfillMode === 'count' && <input type="number" min={10} max={500} value={backfillCount} onChange={(e) => setBackfillCount(Number(e.target.value))} style={{ width: 70, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', outline: 'none', textAlign: 'right' as const, fontVariantNumeric: 'tabular-nums' }} />}
-                      </label>
-                    ))}
-                    {backfillMode === 'all' && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,180,0,0.08)', border: '1px solid rgba(255,180,0,0.22)', fontSize: 12, color: 'var(--warn)' }}>
-                        <Ic n="alert" size={13} />
-                        Превышает лимит тарифа Trial · Подключите Pro для сбора всего архива
-                      </div>
-                    )}
-                    <BackfillRow plan="trial" used={14} />
-                  </div>
-                )}
-              </div>
-            </div>
-          </SubSection>
 
-          <SubSection label="WB-аналитика" open={wbOpen} onToggle={() => setWbOpen((v) => !v)}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 10 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <FieldLabel>Артикулы WB</FieldLabel>
-                  <textarea rows={3} value={wbRaw} onChange={(e) => setWbRaw(e.target.value)} placeholder={'ww12345\n1234567890\nww98765'} style={{ ...INPUT_STYLE, resize: 'none' as const, fontFamily: 'monospace', fontSize: 12, padding: '10px 12px', lineHeight: 1.6 }} />
-                  {wbRaw.trim().length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6, alignItems: 'center' }}>
-                      {wbValid.map((a) => <span key={a} className="chip accent" style={{ height: 19, fontSize: 10 }}>{a}</span>)}
-                      {wbInvalid.map((a) => <span key={a} className="chip" style={{ height: 19, fontSize: 10, borderColor: 'var(--bad,#f44)', color: 'var(--bad,#f44)' }}>✕ {a}</span>)}
-                      {wbValid.length > 0 && <span className="muted" style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>{wbValid.length} распознано</span>}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <FieldLabel>Ключевые слова</FieldLabel>
-                  <textarea rows={3} value={wbKeywords} onChange={(e) => setWbKeywords(e.target.value)} placeholder={'крем для лица\nуход за кожей\nбьюти'} style={{ ...INPUT_STYLE, resize: 'none' as const, fontSize: 12, padding: '10px 12px', lineHeight: 1.6 }} />
-                </div>
-              </div>
+              {/* частота — сегмент-контрол */}
               <div>
-                <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  Режим сборки
-                  <span title='«Все + разметка» позволяет сравнить видео с упоминанием WB-артикула и без' style={{ display: 'inline-flex', cursor: 'help', color: 'var(--ink-4)' }}><Ic n="alert" size={11} /></span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  {(['relevant', 'all'] as const).map((m) => {
-                    const active = wbMode === m
+                <LabelRow>Частота обновления</LabelRow>
+                <div style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 999, background: 'var(--fill-2)' }}>
+                  {([['daily', 'Ежедневно'], ['weekly', 'Еженедельно'], ['manual', 'Вручную']] as const).map(([val, label]) => {
+                    const on = frequency === val
                     return (
-                      <label key={m} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 13px', borderRadius: 10, border: `1px solid ${active ? 'var(--accent)' : 'var(--line-3)'}`, background: active ? 'var(--accent-soft)' : 'var(--fill-1)', cursor: 'pointer' }}>
-                        <input type="radio" name="wb-mode" checked={active} onChange={() => setWbMode(m)} style={{ accentColor: 'var(--accent)', flexShrink: 0 }} />
-                        <div>
-                          <div style={{ fontSize: 12, fontWeight: 500 }}>{m === 'relevant' ? 'Только релевантные' : 'Все + разметка'}</div>
-                          <div className="muted" style={{ fontSize: 10, marginTop: 1 }}>{m === 'relevant' ? 'Видео с упоминанием' : 'A/B — всё + маркировка'}</div>
-                        </div>
-                      </label>
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setFrequency(val)}
+                        style={{ padding: '8px 16px', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: on ? 600 : 500, fontFamily: 'inherit', background: on ? 'var(--surface-solid)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink-3)', boxShadow: on ? '0 1px 4px rgba(0,0,0,.18)' : 'none', transition: 'all .15s' }}
+                      >
+                        {label}
+                      </button>
                     )
                   })}
                 </div>
               </div>
-            </div>
-          </SubSection>
-        </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
-          <button className="btn ghost" onClick={() => setStep(1)}>
-            <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><Ic n="chevron" size={13} /></span>
-            Назад
-          </button>
-          <button className="btn primary" disabled={!canSubmit} aria-disabled={!canSubmit} onClick={submit}>
-            Добавить <Ic n="arrow" size={14} />
-          </button>
+              {/* бэкфилл */}
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 16px', borderRadius: 16, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}>Собрать старый контент</div>
+                    <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Бэкфилл за прошлые периоды</div>
+                  </div>
+                  <Toggle on={backfillEnabled} onClick={() => setBackfillEnabled((v) => !v)} />
+                </div>
+                {backfillEnabled && (
+                  <div className="acc-fade-swap" style={{ marginTop: 8, border: '1.5px solid var(--line-3)', borderRadius: 16, background: 'var(--fill-1)', padding: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {(['date', 'count', 'all'] as const).map((mode) => {
+                      const on = backfillMode === mode
+                      return (
+                        <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, cursor: 'pointer', fontSize: 13.5, background: on ? 'var(--accent-soft)' : 'transparent', transition: 'background .15s' }}>
+                          <input type="radio" name="backfill-mode" checked={on} onChange={() => setBackfillMode(mode)} style={{ display: 'none' }} />
+                          <RadioDot on={on} />
+                          <span style={{ flex: 1 }}>{mode === 'date' ? 'По дате' : mode === 'count' ? 'N последних публикаций' : 'Весь архив'}</span>
+                          {mode === 'date' && on && <input type="date" value={backfillDate} onChange={(e) => setBackfillDate(e.target.value)} onClick={(e) => e.stopPropagation()} style={{ fontSize: 12, padding: '5px 9px', borderRadius: 8, border: '1.5px solid var(--line-3)', background: 'var(--fill-2)', color: 'var(--ink)', outline: 'none', fontFamily: 'var(--ff-mono)' }} />}
+                          {mode === 'count' && on && <input type="number" min={10} max={500} value={backfillCount} onChange={(e) => setBackfillCount(Number(e.target.value))} onClick={(e) => e.stopPropagation()} style={{ width: 72, fontSize: 12, padding: '5px 9px', borderRadius: 8, border: '1.5px solid var(--line-3)', background: 'var(--fill-2)', color: 'var(--ink)', outline: 'none', textAlign: 'right' as const, fontVariantNumeric: 'tabular-nums' }} />}
+                        </label>
+                      )
+                    })}
+                    {backfillMode === 'all' && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 6, padding: '9px 12px', borderRadius: 10, background: 'rgba(255,180,0,0.08)', border: '1px solid rgba(255,180,0,0.22)', fontSize: 12, color: 'var(--warn)' }}>
+                        <Ic n="alert" size={13} />
+                        Превышает лимит тарифа Trial · Подключите Pro для сбора всего архива
+                      </div>
+                    )}
+                    <div style={{ margin: 6 }}>
+                      <BackfillRow plan="trial" used={14} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* ── WB-аналитика (сворачиваемая) ── */}
+          <section style={{ ...SECTION_STYLE, padding: 0, overflow: 'hidden' }}>
+            <button
+              type="button"
+              onClick={() => setWbOpen((v) => !v)}
+              style={{ width: '100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 10, padding: '20px 24px', border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}
+            >
+              <span style={{ width: 26, height: 26, borderRadius: 8, background: 'var(--fill-2)', color: 'var(--ink-3)', display: 'grid', placeItems: 'center', flex: '0 0 auto' }}>
+                <Ic n="chart" size={13} />
+              </span>
+              <span className="upper" style={{ fontSize: 11, flex: 1 }}>WB-аналитика</span>
+              <span className="muted" style={{ fontSize: 12.5 }}>{wbHint}</span>
+              <span style={{ display: 'inline-flex', color: 'var(--ink-4)', transform: wbOpen ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}>
+                <Ic n="chevDn" size={12} />
+              </span>
+            </button>
+            {wbOpen && (
+              <div className="acc-fade-swap" style={{ padding: '0 24px 22px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <div>
+                    <LabelRow>Артикулы WB</LabelRow>
+                    <textarea rows={3} className="add-inp" value={wbRaw} onChange={(e) => setWbRaw(e.target.value)} placeholder={'ww12345\n1234567890\nww98765'} style={{ ...INPUT_STYLE, resize: 'none' as const, fontFamily: 'var(--ff-mono)', fontSize: 12.5, padding: '11px 13px', lineHeight: 1.6 }} />
+                    {wbRaw.trim().length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 7, alignItems: 'center' }}>
+                        {wbValid.map((a) => <span key={a} className="chip accent" style={{ height: 19, fontSize: 10 }}>{a}</span>)}
+                        {wbInvalid.map((a) => <span key={a} className="chip" style={{ height: 19, fontSize: 10, borderColor: 'var(--bad,#f44)', color: 'var(--bad,#f44)' }}>✕ {a}</span>)}
+                        {wbValid.length > 0 && <span className="muted" style={{ fontSize: 11, fontVariantNumeric: 'tabular-nums' }}>{wbValid.length} распознано</span>}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <LabelRow>Ключевые слова</LabelRow>
+                    <textarea rows={3} className="add-inp" value={wbKeywords} onChange={(e) => setWbKeywords(e.target.value)} placeholder={'крем для лица\nуход за кожей\nбьюти'} style={{ ...INPUT_STYLE, resize: 'none' as const, fontSize: 12.5, padding: '11px 13px', lineHeight: 1.6 }} />
+                  </div>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>Режим сборки</span>
+                    <span title="«Все + разметка» позволяет сравнить видео с упоминанием WB-артикула и без" style={{ display: 'inline-flex', cursor: 'help', color: 'var(--ink-4)' }}><Ic n="alert" size={11} /></span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    {(['relevant', 'all'] as const).map((m) => {
+                      const active = wbMode === m
+                      return (
+                        <label key={m} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '11px 14px', borderRadius: 14, border: `1.5px solid ${active ? 'var(--accent)' : 'var(--line-3)'}`, background: active ? 'var(--accent-soft)' : 'var(--fill-1)', cursor: 'pointer', transition: 'all .15s' }}>
+                          <input type="radio" name="wb-mode" checked={active} onChange={() => setWbMode(m)} style={{ display: 'none' }} />
+                          <RadioDot on={active} />
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: 600 }}>{m === 'relevant' ? 'Только релевантные' : 'Все + разметка'}</div>
+                            <div className="muted" style={{ fontSize: 10.5, marginTop: 1 }}>{m === 'relevant' ? 'Видео с упоминанием' : 'A/B — всё + маркировка'}</div>
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
       </AddModalFrame>
     )
@@ -311,63 +422,96 @@ export function AppAddName() {
 
   // ── Шаг 1 ────────────────────────────────────────────────────────────────────
   return (
-    <AddModalFrame width={700}>
-      <AddHead
-        step="Новый креатор · Шаг 1 из 2"
-        title="Добавить креатора"
-        sub="Вставьте ссылки на площадки — это всё, что нужно. Имя подтянем из профиля."
-        onClose={() => navigate('/app/creators')}
-      />
-
-      <div>
-        <div className="upper" style={{ marginBottom: 10 }}>
-          Имя <span style={{ color: 'var(--ink-4)', textTransform: 'none', letterSpacing: 0 }}>· необязательно</span>
-        </div>
-        <input
-          value={draft.name}
-          onChange={(e) => store.setDraft({ name: e.target.value })}
-          placeholder="Оставьте пустым — возьмём из профиля"
-          style={INPUT_STYLE}
-        />
-      </div>
-
-      <div>
-        <div className="upper" style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
-          Ссылки на площадки
-          <span className="chip accent" style={{ height: 18, fontSize: 9 }}>обязательно</span>
-        </div>
-        <MultiLinkInput value={draft.url} onChange={(v) => store.setDraft({ url: v })} autoFocus />
-        {parsed.length === 0 && (
-          <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
-            Поддержка: TikTok · YouTube · Instagram · VK · Threads · Pinterest
+    <AddModalFrame
+      step="Новый креатор · Шаг 1 из 2"
+      title="Добавить креатора"
+      sub="Вставьте ссылки на площадки — это всё, что нужно. Имя подтянем из профиля."
+      onClose={() => navigate('/app/creators')}
+      footer={
+        <>
+          <button className="btn ghost" onClick={() => navigate('/app/creators')}>
+            Отмена
+          </button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button className="btn ghost" disabled={!canSubmit} aria-disabled={!canSubmit} onClick={() => setStep(2)}>
+              Настроить детали
+              <Ic n="arrow" size={13} />
+            </button>
+            <button className="btn primary" disabled={!canSubmit} aria-disabled={!canSubmit} onClick={submit}>
+              Добавить и запустить парсинг
+              <span className="acc-nudge"><Ic n="arrow" size={14} /></span>
+            </button>
           </div>
-        )}
-        {recognized.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 10, background: 'var(--accent-soft)', color: 'var(--accent-2)', fontSize: 12, marginTop: 12 }}>
-            <Ic n="sparkle" size={13} />
-            <span>
-              ~{recognized.length * 2} кред. на профили · ~30–60 кред. на видео
-              <span className="muted" style={{ marginLeft: 6, color: 'var(--ink-4)' }}>
-                (1 видео = 1 кред.)
-              </span>
+        </>
+      }
+    >
+      <div className="acc-fade-swap" style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 28, alignItems: 'start', paddingBottom: 8 }}>
+        {/* левая колонка — форма */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div>
+            <LabelRow optional>Имя</LabelRow>
+            <input
+              className="add-inp"
+              value={draft.name}
+              onChange={(e) => store.setDraft({ name: e.target.value })}
+              placeholder="Оставьте пустым — возьмём из профиля"
+              style={INPUT_STYLE}
+            />
+          </div>
+
+          <div>
+            <LabelRow required>Ссылки на площадки</LabelRow>
+            <MultiLinkInput value={draft.url} onChange={(v) => store.setDraft({ url: v })} autoFocus />
+            {parsed.length === 0 && (
+              <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
+                Поддержка: TikTok · YouTube · Instagram · VK · Threads · Pinterest
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* правая колонка — живой предпросмотр */}
+        <div style={{ position: 'sticky', top: 0, border: '1.5px solid var(--line)', borderRadius: 20, background: 'var(--fill-1)', padding: '18px 18px 20px' }}>
+          <div className="upper" style={{ fontSize: 10, marginBottom: 16 }}>Предпросмотр</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ width: 48, height: 48, borderRadius: 999, background: 'var(--accent-soft)', color: 'var(--accent-2)', display: 'grid', placeItems: 'center', fontSize: 20, fontWeight: 700, flex: '0 0 auto' }}>
+              {previewName ? previewName[0].toUpperCase() : '?'}
             </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: previewName ? 'var(--ink)' : 'var(--ink-4)' }}>
+                {previewName || 'Имя подтянется из профиля'}
+              </div>
+              <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
+                {recognized.length > 0
+                  ? `${recognized.length} ${plural(recognized.length, 'площадка', 'площадки', 'площадок')}`
+                  : 'Пока нет площадок'}
+              </div>
+            </div>
           </div>
-        )}
-      </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-        <button className="btn ghost" onClick={() => navigate('/app/creators')}>
-          Отмена
-        </button>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn ghost" disabled={!canSubmit} aria-disabled={!canSubmit} onClick={() => setStep(2)}>
-            Настроить детали
-            <Ic n="arrow" size={13} />
-          </button>
-          <button className="btn primary" disabled={!canSubmit} aria-disabled={!canSubmit} onClick={submit}>
-            Добавить и запустить парсинг
-            <Ic n="arrow" size={14} />
-          </button>
+          <div style={{ height: 1, background: 'var(--line)', margin: '16px 0 14px' }} />
+
+          {recognized.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {recognized.map((p, i) => (
+                <div key={p.url + i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 12, background: 'var(--fill-2)', border: '1px solid var(--line)' }}>
+                  {p.platform && <Plat p={p.platform} />}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.15 }}>{p.platform ? PLAT_MAP[p.platform].name : '—'}</div>
+                    <div className="muted num" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.handle || p.url}</div>
+                  </div>
+                </div>
+              ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, padding: '9px 12px', borderRadius: 10, background: 'var(--accent-soft)', color: 'var(--accent-2)', fontSize: 11.5 }}>
+                <Ic n="sparkle" size={12} />
+                <span>~{recognized.length * 2} кред. профили · ~30–60 кред. видео</span>
+              </div>
+            </div>
+          ) : (
+            <div className="muted" style={{ padding: '14px 6px', textAlign: 'center', fontSize: 12.5, lineHeight: 1.5 }}>
+              Добавьте ссылку — площадки появятся здесь.
+            </div>
+          )}
         </div>
       </div>
     </AddModalFrame>
@@ -387,7 +531,7 @@ export function AppAddParsing() {
       </div>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(18px)' }} />
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40 }}>
-        <div className="glass" style={{ width: 620, padding: 36, display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <div className="glass acc-modal-in" style={{ width: 620, padding: 36, display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
             <Av name={c.name} size={56} />
             <div style={{ flex: 1 }}>
@@ -438,8 +582,8 @@ export function AppAddParsing() {
             <span className="muted" style={{ fontSize: 11 }}>
               Можно закрыть — продолжим в фоне
             </span>
-            <button className="btn primary" onClick={() => navigate('/app/profile/' + c.h.replace('@', ''))}>
-              Перейти к креатору <Ic n="arrow" size={14} />
+            <button className="btn primary" onClick={() => navigate('/app/profile/' + ('id' in c ? c.id : c.h.replace('@', '')))}>
+              Перейти к креатору <span className="acc-nudge"><Ic n="arrow" size={14} /></span>
             </button>
           </div>
         </div>

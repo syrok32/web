@@ -5,11 +5,10 @@
 import { Fragment, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { fmt } from '@/lib/format'
 import { useAuth } from '@/lib/auth'
-import { apiCreatorLoginByPin, apiLogin, apiManagerJoin, apiSignup } from '@/api/client'
-import { CREATORS, PARSE_PLATFORMS } from '@/data'
-import { Av, ChromeSmip, Ic, Plat, PLAT_MAP, SmipLogo, Spark } from '@/components/ui'
+import { apiCreatorLoginByToken, apiLogin, apiManagerJoin, apiSignup } from '@/api/client'
+import { PARSE_PLATFORMS } from '@/data'
+import { ChromeSmip, Ic, Plat, PLAT_MAP, SmipLogo } from '@/components/ui'
 import { BrandBackdrop, PixelStar, PuzzleScene } from '@/components/Illustration'
 import { SheetsImport, TgIcon } from '@/components/Mvp'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
@@ -144,22 +143,6 @@ export function AppLogin() {
             </h2>
             <div className="muted" style={{ fontSize: 15, marginTop: 20, maxWidth: '40ch' }}>
               Креаторы, ролики, метрики и статусы обновления — в одном кабинете.
-            </div>
-            <div style={{ display: 'flex', gap: 12, marginTop: 36 }}>
-              {CREATORS.slice(0, 3).map((c) => (
-                <div key={c.h} className="glass" style={{ padding: 14, flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <Av name={c.name} size={30} />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap' }}>{c.name.split(' ')[0]}</div>
-                      <div className="num" style={{ fontSize: 10, color: 'var(--ink-4)' }}>
-                        {fmt(c.followers)}
-                      </div>
-                    </div>
-                  </div>
-                  <Spark data={c.trend} h={28} color="var(--accent)" />
-                </div>
-              ))}
             </div>
           </div>
         </div>
@@ -408,26 +391,27 @@ export function AppOnboarding() {
   )
 }
 
-// ── Creator login — PIN entry (token auto-login handled in Portal.tsx) ────────
+// ── Creator login — access code / link entry (token auto-login handled in Portal.tsx) ──
 export function AppCreatorLogin() {
   const navigate = useNavigate()
   const { login } = useAuth()
   const toast = useToast()
-  const [pin, setPin] = useState('')
+  const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
-    const cleaned = pin.replace(/\D/g, '')
-    if (cleaned.length !== 6) return setError('PIN-код — 6 цифр')
+    // Accept either a raw access code or a full portal link — take the last path segment.
+    const token = code.trim().split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop() ?? ''
+    if (!token) return setError('Вставьте код или ссылку из приглашения')
     setError('')
     setBusy(true)
     try {
-      login(await apiCreatorLoginByPin(cleaned))
+      login(await apiCreatorLoginByToken(token))
       navigate('/portal', { replace: true })
     } catch {
-      setError('Неверный PIN. Запросите новый у менеджера.')
+      setError('Ссылка недействительна или отозвана. Запросите новую у менеджера.')
     } finally {
       setBusy(false)
     }
@@ -447,22 +431,21 @@ export function AppCreatorLogin() {
               Ваш кабинет<span className="it muted"> креатора</span>
             </h1>
             <div className="muted" style={{ fontSize: 14, marginTop: 10 }}>
-              Введите PIN из приглашения — или откройте ссылку, которую прислал менеджер
+              Вставьте код или ссылку из приглашения — либо просто откройте ссылку, которую прислал менеджер
             </div>
           </div>
 
           <form style={{ marginTop: 38 }} onSubmit={submit}>
             <div className="field">
-              <label>PIN-код</label>
-              <div className={'input' + (pin ? ' filled' : '')}>
+              <label>Код доступа или ссылка</label>
+              <div className={'input' + (code ? ' filled' : '')}>
                 <Ic n="lock" size={15} />
                 <input
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="6 цифр из приглашения"
-                  inputMode="numeric"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="Код или ссылка из приглашения"
                   autoComplete="one-time-code"
-                  style={{ fontFamily: pin ? 'var(--ff-mono)' : undefined, letterSpacing: pin ? '0.28em' : undefined, fontSize: pin ? 24 : undefined, fontVariantNumeric: pin ? 'tabular-nums' : undefined }}
+                  style={{ fontFamily: code ? 'var(--ff-mono)' : undefined }}
                 />
               </div>
             </div>
@@ -472,7 +455,7 @@ export function AppCreatorLogin() {
                 {error}
               </div>
             )}
-            <button type="submit" className={'btn primary lg' + (busy ? ' is-loading' : '')} disabled={busy || pin.length < 6} style={{ width: '100%', justifyContent: 'center' }}>
+            <button type="submit" className={'btn primary lg' + (busy ? ' is-loading' : '')} disabled={busy || !code.trim()} style={{ width: '100%', justifyContent: 'center' }}>
               Войти в кабинет <Ic n="arrow" size={14} />
             </button>
           </form>

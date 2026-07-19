@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMIP API — Swagger UI</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #0f1117;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    /* Top bar */
+    #topbar {
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    #topbar .logo {
+      font-size: 17px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.3px;
+    }
+
+    #topbar .badge {
+      background: #7c6af7;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 20px;
+      letter-spacing: 0.3px;
+    }
+
+    #topbar .version {
+      color: #6b7280;
+      font-size: 13px;
+      margin-left: auto;
+    }
+
+    /* Swagger UI overrides for dark theme */
+    .swagger-ui {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 24px 60px;
+    }
+
+    .swagger-ui .topbar { display: none; }
+
+    .swagger-ui .info { margin: 32px 0 24px; }
+    .swagger-ui .info .title { color: #f3f4f6 !important; font-size: 26px; }
+    .swagger-ui .info p,
+    .swagger-ui .info li,
+    .swagger-ui .info code { color: #9ca3af !important; }
+    .swagger-ui .info a { color: #7c6af7 !important; }
+
+    .swagger-ui .scheme-container {
+      background: #1a1d27 !important;
+      border: 1px solid #2a2d3a !important;
+      box-shadow: none !important;
+      padding: 16px 20px !important;
+      border-radius: 8px !important;
+    }
+
+    .swagger-ui .scheme-container .schemes label { color: #9ca3af !important; }
+    .swagger-ui .scheme-container .schemes select {
+      background: #0f1117 !important;
+      color: #f3f4f6 !important;
+      border: 1px solid #2a2d3a !important;
+    }
+
+    /* Tag sections */
+    .swagger-ui .opblock-tag {
+      color: #f3f4f6 !important;
+      border-bottom: 1px solid #2a2d3a !important;
+      font-size: 16px !important;
+      margin: 0 !important;
+      padding: 12px 0 !important;
+    }
+    .swagger-ui .opblock-tag:hover { background: transparent !important; }
+    .swagger-ui .opblock-tag svg { fill: #6b7280 !important; }
+
+    /* Operation blocks */
+    .swagger-ui .opblock {
+      background: #1a1d27 !important;
+      border: 1px solid #2a2d3a !important;
+      border-radius: 8px !important;
+      box-shadow: none !important;
+      margin: 6px 0 !important;
+    }
+    .swagger-ui .opblock:hover { border-color: #3a3d4a !important; }
+
+    .swagger-ui .opblock.opblock-get    { border-left: 3px solid #22c55e !important; }
+    .swagger-ui .opblock.opblock-post   { border-left: 3px solid #7c6af7 !important; }
+    .swagger-ui .opblock.opblock-put    { border-left: 3px solid #f59e0b !important; }
+    .swagger-ui .opblock.opblock-patch  { border-left: 3px solid #3b82f6 !important; }
+    .swagger-ui .opblock.opblock-delete { border-left: 3px solid #ef4444 !important; }
+
+    .swagger-ui .opblock .opblock-summary {
+      padding: 10px 16px !important;
+      border-radius: 0 !important;
+    }
+    .swagger-ui .opblock .opblock-summary:hover { background: #20243a !important; }
+
+    .swagger-ui .opblock-summary-method {
+      border-radius: 4px !important;
+      min-width: 68px !important;
+      font-size: 11px !important;
+      font-weight: 700 !important;
+    }
+
+    .swagger-ui .opblock.opblock-get    .opblock-summary-method { background: #16a34a !important; }
+    .swagger-ui .opblock.opblock-post   .opblock-summary-method { background: #7c6af7 !important; }
+    .swagger-ui .opblock.opblock-put    .opblock-summary-method { background: #d97706 !important; }
+    .swagger-ui .opblock.opblock-patch  .opblock-summary-method { background: #2563eb !important; }
+    .swagger-ui .opblock.opblock-delete .opblock-summary-method { background: #dc2626 !important; }
+
+    .swagger-ui .opblock-summary-path,
+    .swagger-ui .opblock-summary-path__deprecated {
+      color: #e5e7eb !important;
+      font-size: 14px !important;
+      font-weight: 500 !important;
+    }
+
+    .swagger-ui .opblock-summary-description {
+      color: #6b7280 !important;
+      font-size: 13px !important;
+    }
+
+    /* Expanded content */
+    .swagger-ui .opblock-body { background: #141720 !important; }
+    .swagger-ui .opblock-section-header {
+      background: #1a1d27 !important;
+      border-top: 1px solid #2a2d3a !important;
+    }
+    .swagger-ui .opblock-section-header h4 { color: #9ca3af !important; }
+    .swagger-ui .opblock-description-wrapper p { color: #9ca3af !important; }
+
+    .swagger-ui table thead tr th { color: #9ca3af !important; border-bottom: 1px solid #2a2d3a !important; }
+    .swagger-ui table tbody tr td { color: #e5e7eb !important; border-bottom: 1px solid #1e2130 !important; }
+    .swagger-ui .parameter__name { color: #f3f4f6 !important; }
+    .swagger-ui .parameter__type { color: #7c6af7 !important; }
+    .swagger-ui .parameter__deprecated { color: #6b7280 !important; }
+    .swagger-ui .parameter__in { color: #f59e0b !important; }
+
+    /* Schema / model */
+    .swagger-ui .model-box { background: #141720 !important; border: 1px solid #2a2d3a !important; border-radius: 6px !important; }
+    .swagger-ui .model .property { color: #9ca3af !important; }
+    .swagger-ui .model .property.primitive { color: #22d3ee !important; }
+    .swagger-ui .prop-name { color: #e5e7eb !important; }
+    .swagger-ui .prop-type { color: #7c6af7 !important; }
+    .swagger-ui .prop-format { color: #6b7280 !important; }
+    .swagger-ui section.models { background: #141720 !important; border: 1px solid #2a2d3a !important; border-radius: 8px !important; }
+    .swagger-ui section.models h4 { color: #f3f4f6 !important; }
+    .swagger-ui section.models .model-container { background: #1a1d27 !important; border: 1px solid #2a2d3a !important; border-radius: 6px !important; }
+
+    /* Code / JSON */
+    .swagger-ui .highlight-code { background: #0f1117 !important; border-radius: 6px !important; }
+    .swagger-ui .microlight { background: #0f1117 !important; color: #e5e7eb !important; }
+
+    /* Buttons */
+    .swagger-ui .btn.execute {
+      background: #7c6af7 !important;
+      border-color: #7c6af7 !important;
+      color: #fff !important;
+      border-radius: 6px !important;
+    }
+    .swagger-ui .btn.execute:hover { background: #6b5ce7 !important; }
+    .swagger-ui .btn.cancel {
+      border-color: #2a2d3a !important;
+      color: #9ca3af !important;
+    }
+    .swagger-ui .btn { border-radius: 6px !important; }
+
+    /* Auth */
+    .swagger-ui .authorization__btn svg { fill: #7c6af7 !important; }
+    .swagger-ui .auth-container { background: #1a1d27 !important; border: 1px solid #2a2d3a !important; }
+    .swagger-ui .auth-container h4, .swagger-ui .auth-container label { color: #f3f4f6 !important; }
+    .swagger-ui .auth-container input {
+      background: #0f1117 !important;
+      border: 1px solid #2a2d3a !important;
+      color: #f3f4f6 !important;
+      border-radius: 6px !important;
+    }
+
+    /* Responses */
+    .swagger-ui .response-col_status { color: #22c55e !important; }
+    .swagger-ui .response-col_description { color: #9ca3af !important; }
+    .swagger-ui .responses-inner { background: #141720 !important; }
+    .swagger-ui .response { border: 1px solid #2a2d3a !important; background: #1a1d27 !important; border-radius: 6px !important; }
+
+    /* Request body */
+    .swagger-ui .body-param textarea {
+      background: #0f1117 !important;
+      color: #e5e7eb !important;
+      border: 1px solid #2a2d3a !important;
+      border-radius: 6px !important;
+    }
+
+    /* Select */
+    .swagger-ui select {
+      background: #1a1d27 !important;
+      color: #f3f4f6 !important;
+      border: 1px solid #2a2d3a !important;
+    }
+
+    /* Labels */
+    .swagger-ui label { color: #9ca3af !important; }
+
+    /* Loading */
+    #loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 200px;
+      color: #6b7280;
+      font-size: 14px;
+      gap: 10px;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid #2a2d3a;
+      border-top-color: #7c6af7;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="logo">SMIP</span>
+  <span class="badge">API v1.0</span>
+  <span class="version">OpenAPI 3.0.3</span>
+</div>
+
+<div id="loading">
+  <div class="spinner"></div>
+  Загружаем спецификацию…
+</div>
+
+<div id="swagger-ui"></div>
+
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>
+  window.onload = () => {
+    document.getElementById('loading').style.display = 'none'
+
+    SwaggerUIBundle({
+      url: './openapi.yaml',
+      dom_id: '#swagger-ui',
+      presets: [
+        SwaggerUIBundle.presets.apis,
+        SwaggerUIBundle.SwaggerUIStandalonePreset,
+      ],
+      layout: 'BaseLayout',
+      deepLinking: true,
+      displayRequestDuration: true,
+      defaultModelsExpandDepth: 1,
+      defaultModelExpandDepth: 2,
+      docExpansion: 'list',
+      filter: true,
+      tryItOutEnabled: false,
+      syntaxHighlight: {
+        activated: true,
+        theme: 'agate',
+      },
+    })
+  }
+</script>
+</body>
+</html>

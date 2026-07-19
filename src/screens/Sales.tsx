@@ -88,9 +88,9 @@ export function AppSales() {
         <div>
           <div className="upper" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
             Wildberries{' '}
-            <span className="ps ok">
-              <span className="dot" />
-              Подключено
+            <span className="chip" title="Демо-данные — атрибуция продаж WB подключается в Фазе 2" style={{ height: 22, fontSize: 10.5 }}>
+              <span className="dot" style={{ background: 'var(--ink-4)' }} />
+              Фаза 2 · demo
             </span>
           </div>
           <h1 className="disp" style={{ fontSize: 30 }}>

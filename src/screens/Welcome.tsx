@@ -1,7 +1,8 @@
 // Welcome.tsx — Getting Started guide for new workspaces.
 
 import { useNavigate } from 'react-router-dom'
-import { CREATORS } from '@/data'
+import { store } from '@/data/store'
+import { useStore } from '@/lib/useStore'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Ic } from '@/components/ui'
 
@@ -17,7 +18,8 @@ interface Step {
 
 export function AppWelcome() {
   const navigate = useNavigate()
-  const hasCreator = CREATORS.length > 0
+  const creators = useStore(() => store.getCreators())
+  const hasCreator = creators.length > 0
 
   const steps: Step[] = [
     {
@@ -32,7 +34,7 @@ export function AppWelcome() {
     {
       id: 'team',
       title: 'Пригласите команду',
-      desc: 'Создайте пригласительную ссылку для менеджера или отправьте инвайт креатору — он получит PIN для входа в свой портал.',
+      desc: 'Создайте пригласительную ссылку для менеджера или отправьте инвайт креатору — он получит ссылку для входа в свой портал одним кликом.',
       cta: 'Перейти в Команду',
       href: '/app/team',
       done: false,
@@ -96,7 +98,7 @@ export function AppWelcome() {
                     style={{ fontSize: 13 }}
                     onClick={() => navigate(step.href)}
                   >
-                    {step.cta} <Ic n="arrow" size={13} />
+                    {step.cta} <span className="acc-nudge"><Ic n="arrow" size={13} /></span>
                   </button>
                 )}
               </div>

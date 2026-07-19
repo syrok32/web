@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import type { Creator, Platform, Video } from '@/data/types'
-import { CREATORS } from '@/data/mock'
+import { store } from '@/data/store'
 import { Ic, Plat, PLAT_MAP } from './ui'
 
 export type Opt = [string, string]
@@ -16,7 +16,7 @@ export const FB_PARSE: Opt[] = [
   ['all', 'Любой статус'], ['ok', 'Активен'], ['parsing', 'Парсинг'], ['partial', 'Частично'], ['error', 'Ошибка'],
 ]
 export const FB_PERIOD: Opt[] = [
-  ['today', 'Сегодня'], ['7', '7 дней'], ['30', '30 дней'], ['90', '90 дней'], ['custom', 'Произвольный'],
+  ['today', 'Сегодня'], ['yesterday', 'Вчера'], ['7', '7 дней'], ['30', '30 дней'], ['prev-month', 'Прошлый месяц'],
 ]
 
 const FB_DOT: Record<string, string> = {
@@ -29,23 +29,23 @@ const FB_ICON: Record<string, string> = {
 
 export function fbCuratorOpts(): Opt[] {
   const set: string[] = []
-  CREATORS.forEach((c) => {
+  store.getCreators().forEach((c) => {
     if (c.curator && !set.includes(c.curator)) set.push(c.curator)
   })
   return [['all', 'Все кураторы'], ...set.map((n): Opt => [n, n])]
 }
 export function fbCreatorOpts(): Opt[] {
-  return [['all', 'Все креаторы'], ...CREATORS.map((c): Opt => [c.name, c.name])]
+  return [['all', 'Все креаторы'], ...store.getCreators().map((c): Opt => [c.name, c.name])]
 }
 
 /** Unique tags across all creators for the tags filter dropdown. */
 export function fbTagOpts(): Opt[] {
   const set: string[] = []
-  CREATORS.forEach((c) => c.tags.forEach((t) => { if (!set.includes(t)) set.push(t) }))
+  store.getCreators().forEach((c) => c.tags.forEach((t) => { if (!set.includes(t)) set.push(t) }))
   return [['all', 'Все теги'], ...set.sort().map((t): Opt => [t, t])]
 }
 
-const fbCreator = (v: Video) => CREATORS.find((c) => c.name === v.a)
+const fbCreator = (v: Video) => store.getCreators().find((c) => c.name === v.a)
 const fbER = (s: string) => parseFloat(String(s).replace('%', '').replace(',', '.')) || 0
 
 // ── filter records ──────────────────────────────────────────────────────────
@@ -88,7 +88,7 @@ export function filterVideos(list: Video[], f: VideoFilter, sort?: string): Vide
   const by: Record<string, (a: Video, b: Video) => number> = {
     views: (a, b) => b.views - a.views,
     likes: (a, b) => b.likes - a.likes,
-    reposts: (a, b) => b.reposts - a.reposts,
+    shares: (a, b) => b.shares - a.shares,
     comments: (a, b) => b.comments - a.comments,
     er: (a, b) => fbER(b.er) - fbER(a.er),
   }
@@ -236,6 +236,250 @@ export function PlatformPill({
               <button key={p} className={'fopt' + (on ? ' sel' : '')} onClick={() => toggle(p)}>
                 <Plat p={p} />
                 <span>{PLAT_MAP[p].name}</span>
+                <span className="fo-check" style={{ opacity: on ? 1 : 0.18 }}>
+                  <Ic n="check" size={13} />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── date-range picker (по образцу Метрики: режимы + пресеты + календарь) ────
+export interface DateRange {
+  /** ISO yyyy-mm-dd */
+  from: string
+  /** ISO yyyy-mm-dd */
+  to: string
+  /** подпись в пилле: «30 дней», «1 июл – 12 июл», «июль 2026» */
+  label: string
+  /** длина диапазона в днях */
+  days: number
+}
+
+const isoDay = (d: Date) => {
+  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+  return z.toISOString().slice(0, 10)
+}
+const fmtDay = (d: Date) => d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace(/\./g, '')
+
+/** Диапазон «последние N дней», заканчивается сегодня. */
+export function makeRange(days: number, label?: string): DateRange {
+  const to = new Date()
+  const from = new Date()
+  from.setDate(to.getDate() - (days - 1))
+  return { from: isoDay(from), to: isoDay(to), label: label ?? `${days} дней`, days }
+}
+
+const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+const RANGE_PRESETS: Array<[number, string]> = [[7, '7 дней'], [30, '30 дней'], [90, '90 дней'], [365, '365 дней']]
+
+export function DateRangePill({
+  value,
+  onChange,
+  open,
+  setOpen,
+  alignRight,
+}: {
+  value: DateRange
+  onChange: (r: DateRange) => void
+  open: string | null
+  setOpen: (v: string | null) => void
+  alignRight?: boolean
+}) {
+  const id = 'daterange'
+  const [mode, setMode] = useState<'day' | 'week' | 'month'>('day')
+  // первый день отображаемого месяца
+  const [view, setView] = useState(() => { const d = new Date(); d.setDate(1); return d })
+  // первая граница диапазона (режим «День»)
+  const [pending, setPending] = useState<string | null>(null)
+  const todayIso = isoDay(new Date())
+
+  const apply = (a: Date, b: Date, label: string) => {
+    const days = Math.round((b.getTime() - a.getTime()) / 864e5) + 1
+    onChange({ from: isoDay(a), to: isoDay(b), label, days })
+    setPending(null)
+    setOpen(null)
+  }
+  const pick = (d: Date) => {
+    if (mode === 'week') {
+      const start = new Date(d); start.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+      const end = new Date(start); end.setDate(start.getDate() + 6)
+      apply(start, end, `${fmtDay(start)} – ${fmtDay(end)}`)
+    } else if (mode === 'month') {
+      const start = new Date(d.getFullYear(), d.getMonth(), 1)
+      const end = new Date(d.getFullYear(), d.getMonth() + 1, 0)
+      apply(start, end, start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', ''))
+    } else if (!pending) {
+      setPending(isoDay(d))
+    } else {
+      let a = new Date(pending)
+      let b = d
+      if (b.getTime() < a.getTime()) [a, b] = [b, a]
+      apply(a, b, `${fmtDay(a)} – ${fmtDay(b)}`)
+    }
+  }
+
+  // сетка месяца: понедельник — первый день недели
+  const first = new Date(view.getFullYear(), view.getMonth(), 1)
+  const lead = (first.getDay() + 6) % 7
+  const daysInMonth = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate()
+  const cells: Array<Date | null> = [
+    ...Array.from({ length: lead }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => new Date(view.getFullYear(), view.getMonth(), i + 1)),
+  ]
+  const inRange = (d: Date) => {
+    const i = isoDay(d)
+    return pending ? i === pending : i >= value.from && i <= value.to
+  }
+  const monthTitle = view.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', '')
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className={'fpill on'} onClick={() => setOpen(open === id ? null : id)}>
+        <span className="fp-ic">
+          <Ic n="calendar" size={13} />
+        </span>
+        <span className="fp-label">Период</span>
+        <span className="fp-val">{value.label}</span>
+        <span className="fp-chev">
+          <Ic n="chevDn" size={11} />
+        </span>
+      </button>
+      {open === id && (
+        <div className={'fpop' + (alignRight ? ' right' : '')} style={{ minWidth: 292, padding: 14 }}>
+          <div className="tabs" style={{ marginBottom: 10 }}>
+            {([['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц']] as const).map(([m, l]) => (
+              <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setPending(null) }}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+            {RANGE_PRESETS.map(([n, l]) => (
+              <button
+                key={n}
+                className="chip"
+                style={{ height: 26, fontSize: 11, cursor: 'pointer', borderColor: value.label === l ? 'var(--accent)' : undefined }}
+                onClick={() => { onChange(makeRange(n, l)); setPending(null); setOpen(null) }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <button type="button" className="iconbtn" style={{ width: 26, height: 26, transform: 'rotate(180deg)' }} aria-label="Предыдущий месяц"
+              onClick={() => setView(new Date(view.getFullYear(), view.getMonth() - 1, 1))}>
+              <Ic n="chevron" size={12} />
+            </button>
+            <span style={{ fontSize: 13, fontWeight: 600, textTransform: 'capitalize' }}>{monthTitle}</span>
+            <button type="button" className="iconbtn" style={{ width: 26, height: 26 }} aria-label="Следующий месяц"
+              onClick={() => setView(new Date(view.getFullYear(), view.getMonth() + 1, 1))}>
+              <Ic n="chevron" size={12} />
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2, marginBottom: 4 }}>
+            {WEEKDAYS.map((w, i) => (
+              <span key={w} style={{ fontSize: 10, textAlign: 'center', color: i >= 5 ? 'var(--bad)' : 'var(--ink-4)', padding: '2px 0' }}>{w}</span>
+            ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
+            {cells.map((d, i) => {
+              if (!d) return <span key={'e' + i} />
+              const wd = (d.getDay() + 6) % 7
+              const sel = inRange(d)
+              const today = isoDay(d) === todayIso
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => pick(d)}
+                  style={{
+                    padding: '5px 0', fontSize: 12, borderRadius: 8, cursor: 'pointer',
+                    border: today ? '1px solid var(--accent)' : '1px solid transparent',
+                    background: sel ? 'var(--accent-soft)' : 'none',
+                    color: sel ? 'var(--accent-2)' : wd >= 5 ? 'var(--bad)' : 'var(--ink-2)',
+                    fontWeight: sel || today ? 600 : 400,
+                  }}
+                >
+                  {d.getDate()}
+                </button>
+              )
+            })}
+          </div>
+          {mode === 'day' && (
+            <div className="muted" style={{ fontSize: 10.5, marginTop: 8 }}>
+              {pending ? 'Теперь выберите конец диапазона' : 'Клик — начало диапазона, второй клик — конец'}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── multi-select tags pill (теги из реальной базы: store.getCreators()) ─────
+export function TagsPill({
+  value,
+  onChange,
+  open,
+  setOpen,
+  alignRight,
+}: {
+  /** выбранные теги; пустой массив = «все теги» */
+  value: string[]
+  onChange: (v: string[]) => void
+  open: string | null
+  setOpen: (v: string | null) => void
+  alignRight?: boolean
+}) {
+  const id = 'tagmulti'
+  const all: string[] = []
+  store.getCreators().forEach((c) => c.tags.forEach((t) => { if (!all.includes(t)) all.push(t) }))
+  all.sort()
+  const isAll = value.length === 0
+  const toggle = (t: string) => {
+    onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t])
+  }
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className={'fpill' + (!isAll ? ' on' : '')} onClick={() => setOpen(open === id ? null : id)}>
+        <span className="fp-ic">
+          <Ic n="bookmark" size={13} />
+        </span>
+        <span className="fp-label">Теги</span>
+        <span className="fp-count">{isAll ? 'все' : value.length}</span>
+        <span className="fp-chev">
+          <Ic n="chevDn" size={11} />
+        </span>
+      </button>
+      {open === id && (
+        <div className={'fpop' + (alignRight ? ' right' : '')} style={{ minWidth: 220 }}>
+          <button className={'fopt' + (isAll ? ' sel' : '')} onClick={() => onChange([])}>
+            <span style={{ display: 'inline-flex', width: 16 }}>
+              <Ic n="bookmark" size={13} />
+            </span>
+            <span>Все теги</span>
+            {isAll && (
+              <span className="fo-check">
+                <Ic n="check" size={13} />
+              </span>
+            )}
+          </button>
+          {all.length > 0 && <div className="fpop-sec">Выбрать теги</div>}
+          {all.length === 0 && (
+            <div className="muted" style={{ fontSize: 12, padding: '8px 12px' }}>
+              Тегов пока нет — добавьте их креаторам.
+            </div>
+          )}
+          {all.map((t) => {
+            const on = value.includes(t)
+            return (
+              <button key={t} className={'fopt' + (on ? ' sel' : '')} onClick={() => toggle(t)}>
+                <span>{t}</span>
                 <span className="fo-check" style={{ opacity: on ? 1 : 0.18 }}>
                   <Ic n="check" size={13} />
                 </span>

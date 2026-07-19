@@ -139,7 +139,7 @@ function MetricBubble({ v, l, x, y, delay = 0, cls = 'floatx', accent }: { v: st
   return (
     <div
       className={'orbit-bubble ' + cls}
-      style={{ left: x, top: y, transform: 'translate(-50%,-50%)', padding: '12px 16px', borderRadius: 16, display: 'block', animationDelay: delay + 's', background: accent ? 'var(--accent)' : 'var(--surface-solid)', borderColor: accent ? 'transparent' : 'var(--line-2)' }}
+      style={{ left: x, top: y, transform: 'translate(-50%,-50%)', padding: '12px 16px', borderRadius: 16, display: 'block', animationDelay: delay + 's', background: accent ? 'linear-gradient(155deg, var(--accent) 0%, var(--accent-2) 100%)' : 'var(--surface-solid)', borderColor: accent ? 'rgba(255,255,255,0.35)' : 'var(--line-2)', boxShadow: accent ? '0 16px 36px -10px rgba(92,207,181,0.55), inset 0 1px 0 rgba(255,255,255,0.4)' : undefined }}
     >
       <div className="num" style={{ fontFamily: 'var(--ff-display)', fontSize: 22, letterSpacing: '-0.03em', lineHeight: 1, color: accent ? '#06231D' : 'var(--ink)' }}>
         {v}

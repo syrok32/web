@@ -1,16 +1,48 @@
 // CreatorAccess.tsx — issue creator portal access after adding. From dark-mvp2.jsx.
 
 import { useNavigate } from 'react-router-dom'
-import { CREATORS } from '@/data'
+import { store } from '@/data/store'
+import { useStore } from '@/lib/useStore'
 import { Shell, Topstrip } from '@/components/Shell'
 import { useToast } from '@/lib/toast'
 import { Ic } from '@/components/ui'
 import { AccessBlock, MvpTgChannel } from '@/components/Mvp'
 
 export function AppCreatorAccess() {
-  const c = CREATORS[2] // Соня — pending
+  // The creator just added (set by createCreatorFromDraft); fall back to the
+  // first known creator, else render a neutral empty state.
+  const c = useStore(() => store.getLastCreated() ?? store.getCreators()[0] ?? null)
   const navigate = useNavigate()
   const toast = useToast()
+
+  if (!c) {
+    return (
+      <Shell active="creators">
+        <Topstrip
+          actions={
+            <button className="btn sm ghost" onClick={() => navigate('/app/creators')}>
+              <Ic n="arrowL" size={12} />
+              К креаторам
+            </button>
+          }
+        />
+        <div className="glass" style={{ padding: 32, display: 'flex', gap: 16, alignItems: 'center' }}>
+          <span style={{ width: 52, height: 52, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--fill-2)', color: 'var(--ink-3)', flex: '0 0 auto' }}>
+            <Ic n="user" size={24} />
+          </span>
+          <div style={{ flex: 1 }}>
+            <h1 className="disp" style={{ fontSize: 34 }}>
+              Нет добавленного креатора
+            </h1>
+            <div className="muted" style={{ fontSize: 14, marginTop: 8 }}>
+              Сначала добавьте креатора — затем сможете выдать доступ к порталу.
+            </div>
+          </div>
+        </div>
+      </Shell>
+    )
+  }
+
   return (
     <Shell active="creators">
       <Topstrip
@@ -45,7 +77,7 @@ export function AppCreatorAccess() {
             {c.name} добавлен <span className="it muted">— выдайте доступ</span>
           </h1>
           <div className="muted" style={{ fontSize: 14, marginTop: 8 }}>
-            Креатор войдёт в лёгкий портал, где увидит свои метрики и личный план/факт. Отправьте логин и временный пароль — удобнее всего прямо в Telegram.
+            Креатор войдёт в лёгкий портал, где увидит свои метрики и личный план/факт. Отправьте пригласительную ссылку — удобнее всего прямо в Telegram.
           </div>
         </div>
       </div>

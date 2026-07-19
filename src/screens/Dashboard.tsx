@@ -3,51 +3,58 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { sx } from '@/lib/css'
-import { fmt } from '@/lib/format'
-import { CREATORS, VIDEOS } from '@/data'
+import { fmt, fmtFull, plural } from '@/lib/format'
+import { useStore } from '@/lib/useStore'
+import { useApi } from '@/lib/useApi'
+import { store } from '@/data/store'
+import { getAnalyticsSummary, getVideos } from '@/api/client'
+import { useAuth } from '@/lib/auth'
 import { useToast } from '@/lib/toast'
 import { exportCsv } from '@/lib/exportCsv'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, AreaChart, DonutGauge, Ic, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, Spark, Stat } from '@/components/ui'
 import {
-  FB_PARSE,
-  FB_PERIOD,
+  DateRangePill,
   FilterDrop,
   PlatformPill,
+  TagsPill,
   fbCuratorOpts,
-  fbTagOpts,
+  makeRange,
 } from '@/components/Filters'
+import type { DateRange } from '@/components/Filters'
 import { WhoWorked } from '@/components/Tables'
-import type { Platform } from '@/data/types'
+import type { Creator, Platform, Video } from '@/data/types'
 
-// share of total views per platform — sums to 39.2M / 100%
-const GAUGE_SHARE: Array<[Platform, number]> = [
-  ['TT', 15.7],
-  ['YT', 13.1],
-  ['IG', 6.9],
-  ['VK', 2.2],
-  ['TH', 0.5],
-  ['PI', 0.8],
-]
-
-const PERIOD_LABEL: Record<string, string> = { '7': '7 дней', '30': '30 дней', '90': '90 дней' }
-const periodLabel = (p: string) => PERIOD_LABEL[p] ?? `${p} дней`
 const fmtM = (v: number) => v.toFixed(1).replace('.', ',') + 'M'
 
-function PlatformGauge({ plats, period }: { plats: Platform[]; period: string }) {
-  const rows = GAUGE_SHARE.filter(([p]) => plats.includes(p))
-  const total = rows.reduce((s, [, v]) => s + v, 0) || 1
+/** ISO-8601 week number of the year for `d` (weeks start Monday). */
+function isoWeek(d: Date): number {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7) + 3)
+  const firstThursday = new Date(Date.UTC(date.getUTCFullYear(), 0, 4))
+  firstThursday.setUTCDate(firstThursday.getUTCDate() - ((firstThursday.getUTCDay() + 6) % 7) + 3)
+  return 1 + Math.round((date.getTime() - firstThursday.getTime()) / (7 * 864e5))
+}
+
+function PlatformGauge({ plats, periodLabel, share }: { plats: Platform[]; periodLabel: string; share: Array<[Platform, number]> }) {
+  const rows = share.filter(([p]) => plats.includes(p))
+  const sum = rows.reduce((s, [, v]) => s + v, 0)
+  const total = sum || 1
   return (
     <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '22px 28px 4px' }}>
         <div>
           <div style={{ fontSize: 16, fontWeight: 600 }}>Доля площадок</div>
           <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            Доля просмотров по площадкам · {periodLabel(period)}
+            Доля просмотров по подключённым площадкам · {periodLabel}
           </div>
         </div>
       </div>
-      {rows.length === 0 ? (
+      {share.length === 0 ? (
+        <div className="muted" style={{ fontSize: 13, padding: '28px', textAlign: 'center' }}>
+          Подключённые площадки появятся после добавления креаторов с аккаунтами.
+        </div>
+      ) : rows.length === 0 ? (
         <div className="muted" style={{ fontSize: 13, padding: '28px', textAlign: 'center' }}>
           Выберите хотя бы одну площадку в фильтре «Площадки».
         </div>
@@ -55,7 +62,7 @@ function PlatformGauge({ plats, period }: { plats: Platform[]; period: string })
         <div style={{ display: 'flex', alignItems: 'center', gap: 28, padding: '4px 28px 26px' }}>
           <DonutGauge
             size={244}
-            center={fmtM(total)}
+            center={fmtM(sum)}
             sub="Просмотров всего"
             data={rows.map(([p, v]) => ({ name: PLAT_MAP[p].name, c: PLAT_SHARE_COLOR[p], pct: (v / total) * 100 }))}
           />
@@ -77,147 +84,168 @@ function PlatformGauge({ plats, period }: { plats: Platform[]; period: string })
   )
 }
 
-function TopByDay({ plats, curator }: { plats: Platform[]; curator: string }) {
-  const DAYS = [
-    { d: '28', m: 'мая', v: 4.2 },
-    { d: '29', m: 'мая', v: 5.1 },
-    { d: '30', m: 'мая', v: 4.8 },
-    { d: '31', m: 'мая', v: 6.0 },
-    { d: '1', m: 'июн', v: 5.6 },
-    { d: '2', m: 'июн', v: 9.4, spike: true },
-    { d: '3', m: 'июн', v: 6.8 },
-  ]
-  const [sel, setSel] = useState(5)
-  const day = DAYS[sel]
-  const maxV = Math.max(...DAYS.map((x) => x.v))
-  const w = (s: number, i: number) => 0.55 + (((s * 7 + i * 13 + 3) % 11) / 11) * 1.1
-  const fac = day.v / 5.2
+function TopByDay({
+  plats,
+  curator,
+  tags,
+  videos,
+  creators,
+  series,
+}: {
+  plats: Platform[]
+  curator: string
+  tags: string[]
+  videos: Video[]
+  creators: Creator[]
+  series: Array<{ period: string; views: number; videos: number }>
+}) {
+  // Real per-period views (last 7 periods) drive the bar strip.
+  const days = series.slice(-7).map((s) => ({ label: s.period, v: s.views / 1_000_000 }))
+  const maxV = days.length ? Math.max(...days.map((d) => d.v)) : 0
+  const peakIdx = maxV > 0 ? days.findIndex((d) => d.v === maxV) : -1
+  const [sel, setSel] = useState<number | null>(null)
+  const selIdx = sel != null && sel < days.length ? sel : peakIdx >= 0 ? peakIdx : 0
 
-  const vidsBase = VIDEOS.filter((vd) => plats.includes(vd.pl))
-  const crsBase = CREATORS.filter((c) => c.plats.some((p) => plats.includes(p)) && (curator === 'all' || c.curator === curator))
-  const vids = vidsBase.map((vd, i) => ({ ...vd, dv: Math.round((vd.views * w(sel, i) * fac * 0.2) / 1000) * 1000 }))
-    .sort((a, b) => b.dv - a.dv)
+  // No per-day per-item breakdown exists on the API, so the lists show the real
+  // current top by real views (honest) rather than fabricated per-day figures.
+  const vids = videos
+    .filter((vd) => plats.includes(vd.pl))
+    .sort((a, b) => b.views - a.views)
     .slice(0, 5)
-  const crs = crsBase.map((c, i) => {
-    const ww = w(sel, i + 2)
-    return { ...c, dv: Math.round((c.views * ww * fac * 0.055) / 1000) * 1000, dl: Math.round((ww - 1) * 38) }
-  })
-    .sort((a, b) => b.dv - a.dv)
+  const crs = creators
+    .filter((c) => c.plats.some((p) => plats.includes(p)) && (curator === 'all' || c.curator === curator) && (tags.length === 0 || c.tags.some((t) => tags.includes(t))))
+    .sort((a, b) => b.views - a.views)
     .slice(0, 5)
 
   return (
     <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '22px 28px 0' }}>
         <div>
-          <div style={{ fontSize: 16, fontWeight: 600 }}>Разбор по дню</div>
+          <div style={{ fontSize: 16, fontWeight: 600 }}>Разбор по дням</div>
           <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            Выберите день — топ роликов и креаторов пересчитается под него
+            Просмотры по периодам · текущий топ роликов и креаторов
           </div>
         </div>
-        <span className="chip accent" style={{ height: 28 }}>
-          <Ic n="sparkle" size={11} />
-          Всплеск · 2 июня
-        </span>
+        {peakIdx >= 0 && days[peakIdx] && (
+          <span className="chip accent" style={{ height: 28 }}>
+            <Ic n="sparkle" size={11} />
+            Пик · {days[peakIdx].label}
+          </span>
+        )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, padding: '18px 28px 22px' }}>
-        {DAYS.map((x, i) => {
-          const on = i === sel
-          return (
-            <button
-              key={i}
-              onClick={() => setSel(i)}
-              style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
-            >
-              <Stat
-                value={x.v.toFixed(1).replace('.', ',') + 'М'}
-                style={{ fontSize: 12, fontWeight: 600, color: on ? 'var(--ink)' : x.spike ? 'var(--accent-2)' : 'var(--ink-3)' }}
-                unitStyle={{ color: 'var(--ink-4)' }}
-              />
-              <div style={{ position: 'relative', width: '100%', height: 76, display: 'flex', alignItems: 'flex-end' }}>
-                <div
-                  style={{
-                    width: '100%',
-                    height: (x.v / maxV) * 100 + '%',
-                    borderRadius: 8,
-                    background: on ? 'var(--accent)' : x.spike ? 'var(--accent-soft)' : 'var(--fill-2)',
-                    border: on ? 'none' : '1px solid var(--line)',
-                    transition: 'all .18s',
-                  }}
+      {days.length === 0 ? (
+        <div className="muted" style={{ fontSize: 13, padding: '24px 28px 26px' }}>
+          Пока нет данных по периодам.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, padding: '18px 28px 22px' }}>
+          {days.map((x, i) => {
+            const on = i === selIdx
+            const spike = i === peakIdx
+            return (
+              <button
+                key={i}
+                onClick={() => setSel(i)}
+                style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
+              >
+                <Stat
+                  value={fmtM(x.v)}
+                  style={{ fontSize: 12, fontWeight: 600, color: on ? 'var(--ink)' : spike ? 'var(--accent-2)' : 'var(--ink-3)' }}
+                  unitStyle={{ color: 'var(--ink-4)' }}
                 />
-                {x.spike && !on && (
-                  <span style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 11, color: 'var(--accent-2)' }}>↑</span>
-                )}
-              </div>
-              <span style={{ fontSize: 11, fontWeight: on ? 600 : 400, color: on ? 'var(--ink)' : 'var(--ink-4)', whiteSpace: 'nowrap' }}>
-                {x.d} {x.m}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+                <div style={{ position: 'relative', width: '100%', height: 76, display: 'flex', alignItems: 'flex-end' }}>
+                  <div
+                    style={{
+                      width: '100%',
+                      height: (maxV ? (x.v / maxV) * 100 : 0) + '%',
+                      borderRadius: 8,
+                      background: on ? 'var(--accent)' : spike ? 'var(--accent-soft)' : 'var(--fill-2)',
+                      border: on ? 'none' : '1px solid var(--line)',
+                      transition: 'all .18s',
+                    }}
+                  />
+                  {spike && !on && (
+                    <span style={{ position: 'absolute', top: -16, left: '50%', transform: 'translateX(-50%)', fontSize: 11, color: 'var(--accent-2)' }}>↑</span>
+                  )}
+                </div>
+                <span style={{ fontSize: 11, fontWeight: on ? 600 : 400, color: on ? 'var(--ink)' : 'var(--ink-4)', whiteSpace: 'nowrap' }}>
+                  {x.label}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr', borderTop: '1px solid var(--line)' }}>
         <div style={{ borderRight: '1px solid var(--line)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '18px 24px 10px' }}>
             <div className="upper" style={{ fontSize: 11 }}>
-              Топ роликов · {day.d} {day.m}
+              Топ роликов
             </div>
             <div className="muted" style={{ fontSize: 11 }}>
-              {fmt(vids.reduce((s, v) => s + v.dv, 0))} просмотров
+              {fmt(vids.reduce((s, v) => s + v.views, 0))} просмотров
             </div>
           </div>
-          {vids.map((vd, i) => (
-            <div key={vd.ti} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 24px', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-              <span className="num" style={{ width: 14, fontSize: 12, color: i === 0 ? 'var(--accent-2)' : 'var(--ink-4)', flex: '0 0 auto', fontWeight: 600 }}>
-                {i + 1}
-              </span>
-              <div style={{ width: 38, height: 38, borderRadius: 9, flex: '0 0 auto', display: 'grid', placeItems: 'center', background: 'var(--fill-2)', border: '1px solid var(--line)' }}>
-                <Plat p={vd.pl} />
-              </div>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{vd.ti}</div>
-                <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
-                  {vd.a} · ER {vd.er}
+          {vids.length === 0 ? (
+            <div className="muted" style={{ fontSize: 12, padding: '4px 24px 18px' }}>Нет роликов.</div>
+          ) : (
+            vids.map((vd, i) => (
+              <div key={vd.ti + i} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 24px', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+                <span className="num" style={{ width: 14, fontSize: 12, color: i === 0 ? 'var(--accent-2)' : 'var(--ink-4)', flex: '0 0 auto', fontWeight: 600 }}>
+                  {i + 1}
+                </span>
+                <div style={{ width: 38, height: 38, borderRadius: 9, flex: '0 0 auto', display: 'grid', placeItems: 'center', background: 'var(--fill-2)', border: '1px solid var(--line)' }}>
+                  <Plat p={vd.pl} />
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{vd.ti}</div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                    {vd.a} · ER {vd.er}
+                  </div>
+                </div>
+                <div className="num" style={{ fontSize: 14, fontWeight: 600, flex: '0 0 auto' }}>
+                  {fmt(vd.views)}
                 </div>
               </div>
-              <div className="num" style={{ fontSize: 14, fontWeight: 600, flex: '0 0 auto' }}>
-                {fmt(vd.dv)}
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '18px 24px 10px' }}>
             <div className="upper" style={{ fontSize: 11 }}>
-              Топ креаторов · {day.d} {day.m}
+              Топ креаторов
             </div>
           </div>
-          {crs.map((c, i) => (
-            <div key={c.h} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 24px', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-              <span className="num" style={{ width: 14, fontSize: 12, color: i === 0 ? 'var(--accent-2)' : 'var(--ink-4)', flex: '0 0 auto', fontWeight: 600 }}>
-                {i + 1}
-              </span>
-              <Av name={c.name} size={34} />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</div>
-                <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
-                  {c.plats.map((p) => (
-                    <Plat key={p} p={p} />
-                  ))}
+          {crs.length === 0 ? (
+            <div className="muted" style={{ fontSize: 12, padding: '4px 24px 18px' }}>Нет креаторов.</div>
+          ) : (
+            crs.map((c, i) => (
+              <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 24px', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+                <span className="num" style={{ width: 14, fontSize: 12, color: i === 0 ? 'var(--accent-2)' : 'var(--ink-4)', flex: '0 0 auto', fontWeight: 600 }}>
+                  {i + 1}
+                </span>
+                <Av name={c.name} size={34} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</div>
+                  <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                    {c.plats.map((p) => (
+                      <Plat key={p} p={p} />
+                    ))}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', flex: '0 0 auto' }}>
+                  <div className="num" style={{ fontSize: 14, fontWeight: 600 }}>
+                    {fmt(c.views)}
+                  </div>
+                  <div className="num" style={{ fontSize: 11, color: /^[-−]/.test(c.growthPct.trim()) ? 'var(--bad)' : 'var(--good)', marginTop: 2 }}>
+                    {c.growthPct}
+                  </div>
                 </div>
               </div>
-              <div style={{ textAlign: 'right', flex: '0 0 auto' }}>
-                <div className="num" style={{ fontSize: 14, fontWeight: 600 }}>
-                  {fmt(c.dv)}
-                </div>
-                <div className="num" style={{ fontSize: 11, color: c.dl >= 0 ? 'var(--good)' : 'var(--bad)', marginTop: 2 }}>
-                  {c.dl >= 0 ? '↗ +' : '↘ '}
-                  {c.dl}%
-                </div>
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </div>
@@ -227,37 +255,87 @@ function TopByDay({ plats, curator }: { plats: Platform[]; curator: string }) {
 export function AppDashboard() {
   const navigate = useNavigate()
   const toast = useToast()
-  const [period, setPeriod] = useState('30')
+  const { user } = useAuth()
+  // Live data: creators from the reactive store, content + analytics via the api layer.
+  const creators = useStore(() => store.getCreators())
+  const { data: videosData } = useApi(getVideos, [])
+  const videos = videosData ?? []
+  const { data: summary } = useApi(getAnalyticsSummary, [])
+  const [range, setRange] = useState<DateRange>(() => makeRange(30))
   const [plats, setPlats] = useState<Platform[]>(['TT', 'YT', 'IG', 'VK', 'TH', 'PI'])
-  const [tag, setTag] = useState('all')
+  const [tags, setTags] = useState<string[]>([])
   const [curator, setCurator] = useState('all')
-  const [parse, setParse] = useState('all')
   const [sort, setSort] = useState('views')
   const [open, setOpen] = useState<string | null>(null)
   const [metric, setMetric] = useState<'views' | 'followers' | 'er'>('views')
 
-  // Daily views trend (chart line) + derived per-day metrics for the hover tooltip.
-  const REACH_TREND = [4, 5, 4, 6, 7, 6, 9, 11, 10, 13, 12, 15, 18, 17, 20, 22, 21, 25, 28, 27, 32, 34, 38, 41, 42, 46, 48, 52, 56, 58]
-  const metricSeries = [
-    { name: 'Просмотры', color: 'var(--accent-2)', data: REACH_TREND.map((v) => v * 660000) },
-    { name: 'Лайки', color: 'var(--warn)', data: REACH_TREND.map((v) => Math.round(v * 4300)) },
-    { name: 'Репосты', color: 'var(--lav-2)', data: REACH_TREND.map((v) => Math.round(v * 1900)) },
-    { name: 'Комментарии', color: 'var(--good)', data: REACH_TREND.map((v) => Math.round(v * 120)) },
-    { name: 'Кол-во видео', color: 'var(--bad)', data: REACH_TREND.map((v) => Math.round(120 + v * 2.2)) },
-  ]
+  // Real analytics series (views/videos per period). Empty on a fresh workspace.
+  const series = summary?.series ?? []
+  const viewsSeries = series.map((s) => s.views)
+  const videosSeries = series.map((s) => s.videos)
 
-  // Total views = sum of all platform shares (consistent with PlatformGauge)
-  const totalViews = GAUGE_SHARE.filter(([p]) => plats.includes(p)).reduce((s, [, v]) => s + v, 0)
+  // Real engagement + audience totals summed across creators (0 on empty).
+  const totalFollowers = creators.reduce((s, c) => s + c.followers, 0)
+  const totalLikes = creators.reduce((s, c) => s + c.likes, 0)
+  const totalComments = creators.reduce((s, c) => s + c.comments, 0)
+  const totalShares = creators.reduce((s, c) => s + c.shares, 0)
+  const newToday = creators.reduce((s, c) => s + (c.today || 0), 0)
+  const needsAttention = creators.filter((c) => c.status === 'error').length
+
+  // Real, localized date + reporting week derived from the current date.
+  const now = new Date()
+  const dateLabel = now
+    .toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    .replace(/ г\.$/, '')
+  const firstName = (user?.name ?? '').trim().split(/\s+/)[0]
+  // Приветствие по времени суток (утро 5–11, день 12–17, вечер 18–22, ночь 23–4)
+  const hour = now.getHours()
+  const greeting = hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 && hour < 23 ? 'Добрый вечер' : 'Доброй ночи'
+  const weekNum = isoWeek(now)
+  const monday = new Date(now)
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7))
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  const weekRange = `${monday.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} – ${sunday.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`
+
+  // Доля площадок: только реально подключённые площадки воркспейса (из
+  // аккаунтов креаторов); значения — из /analytics/summary, нули пока пусто.
+  const activePlats = Array.from(new Set(creators.flatMap((c) => c.plats)))
+  const gaugeShare: Array<[Platform, number]> =
+    summary && summary.platforms.length > 0
+      ? summary.platforms.map((p): [Platform, number] => [p.pl, p.views / 1_000_000])
+      : activePlats.map((p): [Platform, number] => [p, 0])
+
+  // График «Рост просмотров»: всегда рисуем по дням — реальная серия в окне
+  // выбранного периода, а без данных — честная нулевая линия с датами.
+  const windowed = series.slice(-range.days)
+  const hasSeries = windowed.length > 1
+  const zeroLen = Math.min(Math.max(range.days, 7), 31)
+  const dayLabelAt = (i: number) => {
+    const d = new Date(now)
+    d.setDate(now.getDate() - (zeroLen - 1 - i))
+    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace(/\./g, '')
+  }
+  const chartData = hasSeries ? windowed.map((s) => s.views) : Array.from({ length: zeroLen }, () => 0)
+
+  // Total views = sum of selected platform shares (consistent with PlatformGauge)
+  const totalViews = gaugeShare.filter(([p]) => plats.includes(p)).reduce((s, [, v]) => s + v, 0)
   const totalViewsFmt = totalViews.toFixed(1).replace('.', ',') + 'M'
+
+  // Summary-driven KPI values (fresh workspace → zeros).
+  const totalVideosFmt = fmtFull(summary?.totalVideos ?? 0)
+  const avgErFmt = (summary?.avgEr ?? 0).toFixed(1).replace('.', ',') + '%'
+  const growthPct = summary?.growthPct ?? 0
+  const growthLabel = (growthPct >= 0 ? '+' : '') + growthPct + '%'
 
   return (
     <Shell active="dashboard">
       <Topstrip
         actions={
           <>
-            <button className="btn sm ghost" onClick={() => toast.info('Отчётная неделя 22 · 27 мая – 2 июня')}>
+            <button className="btn sm ghost" onClick={() => toast.info(`Отчётная неделя ${weekNum} · ${weekRange}`)}>
               <Ic n="clock" size={12} />
-              Неделя 22
+              Неделя {weekNum}
             </button>
             <button className="btn sm primary" onClick={() => navigate('/app/creators/add')}>
               <Ic n="plus" size={12} />
@@ -270,18 +348,26 @@ export function AppDashboard() {
       <div className="screen-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 24 }}>
         <div>
           <div className="upper" style={{ marginBottom: 9 }}>
-            Дашборд · вторник, 2 июня 2026
+            Дашборд · {dateLabel}
           </div>
           <h1 className="disp" style={{ fontSize: 30 }}>
-            Доброе утро, <span className="it">Анна</span>
+            {greeting}{firstName && <>, <span className="it">{firstName}</span></>}
           </h1>
           <div className="muted" style={{ fontSize: 14, marginTop: 7, display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--accent-2)', fontWeight: 500 }}>11 новых роликов</span> за ночь
-            <span style={{ color: 'var(--ink-5)' }}>·</span> 6 креаторов обновились
-            <span style={{ color: 'var(--ink-5)' }}>·</span>
-            <span style={{ color: 'var(--warn)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Ic n="alert" size={12} />1 требует внимания
-            </span>
+            <span style={{ color: 'var(--accent-2)', fontWeight: 500 }}>{creators.length} {plural(creators.length, 'креатор', 'креатора', 'креаторов')}</span> в работе
+            {newToday > 0 && (
+              <>
+                <span style={{ color: 'var(--ink-5)' }}>·</span> {newToday} новых роликов за сегодня
+              </>
+            )}
+            {needsAttention > 0 && (
+              <>
+                <span style={{ color: 'var(--ink-5)' }}>·</span>
+                <span style={{ color: 'var(--warn)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Ic n="alert" size={12} />{needsAttention} требует внимания
+                </span>
+              </>
+            )}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -300,7 +386,7 @@ export function AppDashboard() {
                   { key: 'views', label: 'Просмотры' },
                   { key: 'er', label: 'ER' },
                 ],
-                CREATORS,
+                creators,
               )
               toast.success('Экспорт готов — dashboard-creators.csv')
             }}
@@ -314,12 +400,11 @@ export function AppDashboard() {
       <div className="filterrow">
         {open != null && <div onClick={() => setOpen(null)} style={{ position: 'fixed', inset: 0, zIndex: 20 }} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap', position: 'relative', zIndex: 30, width: '100%' }}>
-          <FilterDrop label="Период" value={period} options={FB_PERIOD} onChange={setPeriod} open={open} setOpen={setOpen} />
+          <DateRangePill value={range} onChange={setRange} open={open} setOpen={setOpen} />
           <PlatformPill value={plats} onChange={setPlats} open={open} setOpen={setOpen} />
-          <FilterDrop label="Теги" value={tag} options={fbTagOpts()} onChange={setTag} open={open} setOpen={setOpen} />
+          <TagsPill value={tags} onChange={setTags} open={open} setOpen={setOpen} />
           <div className="frow-sep" />
           <FilterDrop label="Куратор" value={curator} options={fbCuratorOpts()} onChange={setCurator} open={open} setOpen={setOpen} />
-          <FilterDrop label="Статус" value={parse} options={FB_PARSE} onChange={setParse} open={open} setOpen={setOpen} />
           <div className="spacer" />
           <FilterDrop
             label="Сортировка"
@@ -341,16 +426,15 @@ export function AppDashboard() {
               <Ic n="video" size={13} />
             </span>
             <span className="kg-title">Контент</span>
-            <span className="kg-pill">+11 сегодня</span>
+            {newToday > 0 && <span className="kg-pill">+{newToday} сегодня</span>}
           </div>
           <div className="kg-hero">
             <div>
               <div className="kh-lab">Ролики · всего</div>
-              <div className="kh-v">1 248</div>
-              <div className="kh-d up">↗ +312 за месяц</div>
+              <div className="kh-v">{totalVideosFmt}</div>
             </div>
             <div className="kh-spark">
-              <Spark data={[18, 22, 20, 26, 24, 30, 28, 34, 33, 38, 42, 47]} h={40} color="var(--accent-2)" fill />
+              {videosSeries.length > 1 && <Spark data={videosSeries} h={40} color="var(--accent-2)" fill />}
             </div>
           </div>
           <div className="kg-sub">
@@ -359,16 +443,14 @@ export function AppDashboard() {
                 <span className="ks-acc" />
                 Креаторы
               </span>
-              <span className="ks-v">142</span>
-              <span className="ks-d up">+8 нед</span>
+              <span className="ks-v">{creators.length}</span>
             </div>
             <div className="kg-srow">
               <span className="ks-l">
                 <span className="ks-acc" />
                 Новые сегодня
               </span>
-              <span className="ks-v">11</span>
-              <span className="ks-d up">↗ за ночь</span>
+              <span className="ks-v">{newToday}</span>
             </div>
           </div>
         </div>
@@ -379,16 +461,16 @@ export function AppDashboard() {
               <Ic n="eye" size={13} />
             </span>
             <span className="kg-title">Просмотры</span>
-            <span className="kg-pill">+18% мес</span>
+            {growthPct !== 0 && <span className="kg-pill">{growthLabel} мес</span>}
           </div>
           <div className="kg-hero">
             <div>
-              <div className="kh-lab">Просмотры · {periodLabel(period)}</div>
+              <div className="kh-lab">Просмотры · {range.label}</div>
               <div className="kh-v">{totalViewsFmt}</div>
-              <div className="kh-d up">↗ +18% за месяц</div>
+              {growthPct !== 0 && <div className="kh-d up">↗ {growthLabel} за месяц</div>}
             </div>
             <div className="kh-spark">
-              <Spark data={[12, 14, 13, 17, 19, 18, 23, 26, 25, 31, 35, 38]} h={40} color="var(--lav-2)" fill />
+              {viewsSeries.length > 1 && <Spark data={viewsSeries} h={40} color="var(--lav-2)" fill />}
             </div>
           </div>
           <div className="kg-sub">
@@ -397,16 +479,14 @@ export function AppDashboard() {
                 <span className="ks-acc" />
                 Подписчики
               </span>
-              <span className="ks-v">14 200 000</span>
-              <span className="ks-d up">+2,1% нед</span>
+              <span className="ks-v">{fmtFull(totalFollowers)}</span>
             </div>
             <div className="kg-srow">
               <span className="ks-l">
                 <span className="ks-acc" />
                 Ср. ER
               </span>
-              <span className="ks-v">6,1%</span>
-              <span className="ks-d up">+0,3 пп</span>
+              <span className="ks-v">{avgErFmt}</span>
             </div>
           </div>
         </div>
@@ -417,17 +497,13 @@ export function AppDashboard() {
               <Ic n="heart" size={13} />
             </span>
             <span className="kg-title">Вовлечение</span>
-            <span className="kg-pill">+12% мес</span>
           </div>
           <div className="kg-hero">
             <div>
-              <div className="kh-lab">Лайки · 30 дней</div>
-              <div className="kh-v">2 400 000</div>
-              <div className="kh-d up">↗ +12% за месяц</div>
+              <div className="kh-lab">Лайки · всего</div>
+              <div className="kh-v">{fmtFull(totalLikes)}</div>
             </div>
-            <div className="kh-spark">
-              <Spark data={[9, 11, 10, 13, 12, 15, 14, 17, 16, 19, 21, 23]} h={40} color="var(--warn)" fill />
-            </div>
+            <div className="kh-spark" />
           </div>
           <div className="kg-sub">
             <div className="kg-srow">
@@ -435,16 +511,14 @@ export function AppDashboard() {
                 <span className="ks-acc" />
                 Комментарии
               </span>
-              <span className="ks-v">184 000</span>
-              <span className="ks-d up">+8% мес</span>
+              <span className="ks-v">{fmtFull(totalComments)}</span>
             </div>
             <div className="kg-srow">
               <span className="ks-l">
                 <span className="ks-acc" />
                 Репосты
               </span>
-              <span className="ks-v">96 000</span>
-              <span className="ks-d up">+18% мес</span>
+              <span className="ks-v">{fmtFull(totalShares)}</span>
             </div>
           </div>
         </div>
@@ -456,7 +530,7 @@ export function AppDashboard() {
           <div>
             <div style={{ fontSize: 16, fontWeight: 600 }}>Рост просмотров</div>
             <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-              Все площадки · последние {periodLabel(period)}
+              Просмотры по дням · {range.label}
             </div>
           </div>
           <div className="tabs">
@@ -467,51 +541,37 @@ export function AppDashboard() {
         </div>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
           <Stat value={totalViewsFmt} style={{ fontSize: 52, lineHeight: 1 }} unitStyle={{ fontSize: '0.5em' }} />
-          <span className="trend-pill" style={{ background: 'var(--fill-2)', color: 'var(--ink-2)', height: 26, fontSize: 12 }}>
-            ↗ +18% за месяц
-          </span>
-          <span className="muted" style={{ fontSize: 12 }}>
-            цель 42M · 91% выполнено
-          </span>
+          {growthPct !== 0 && (
+            <span className="trend-pill" style={{ background: 'var(--fill-2)', color: 'var(--ink-2)', height: 26, fontSize: 12 }}>
+              ↗ {growthLabel} за месяц
+            </span>
+          )}
         </div>
         <div style={{ marginTop: 24 }}>
           <AreaChart
-            data={REACH_TREND}
-            compare={[3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 23, 25, 27, 29, 31, 33, 36, 39, 42, 44]}
-            target={{ v: 64, label: 'цель 42M' }}
-            peak
+            data={chartData}
             h={208}
-            yFmt={(v) => (v * 0.66).toFixed(0) + 'M'}
-            labels={['1 мая', '8', '15', '22', '29 мая']}
-            xLabel={(i) => `${1 + Math.round((i / 29) * 28)} мая`}
-            series={metricSeries}
-            sumLabel="Сумма"
+            yFmt={(v) => fmt(v)}
+            labels={hasSeries ? [windowed[0].period, windowed[windowed.length - 1].period] : [dayLabelAt(0), dayLabelAt(zeroLen - 1)]}
+            xLabel={(i) => (hasSeries ? windowed[i]?.period ?? '' : dayLabelAt(i))}
           />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 22, marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line)', fontSize: 12, color: 'var(--ink-3)', flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ width: 22, height: 0, borderTop: '2px solid var(--accent-2)' }} />
-            Текущий период
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ width: 22, height: 0, borderTop: '2px dashed var(--ink-4)' }} />
-            Прошлый период · 30,7M
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ width: 22, height: 0, borderTop: '1.5px dashed var(--ink-4)' }} />
-            Цель месяца
-          </span>
-          <span style={{ flex: 1 }} />
-          <span style={{ color: 'var(--good)', fontWeight: 600 }}>Опережаем прошлый месяц на 25%</span>
-        </div>
+        {hasSeries && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 22, marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line)', fontSize: 12, color: 'var(--ink-3)', flexWrap: 'wrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ width: 22, height: 0, borderTop: '2px solid var(--accent-2)' }} />
+              Текущий период
+            </span>
+          </div>
+        )}
       </div>
 
-      <PlatformGauge plats={plats} period={period} />
+      <PlatformGauge plats={plats} periodLabel={range.label} share={gaugeShare} />
       </div>
 
-      <TopByDay plats={plats} curator={curator} />
+      <TopByDay plats={plats} curator={curator} tags={tags} videos={videos} creators={creators} series={series} />
 
-      <WhoWorked period={period} />
+      <WhoWorked period={range.label} />
     </Shell>
   )
 }

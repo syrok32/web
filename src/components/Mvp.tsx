@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import type { Creator, TgAccess } from '@/data/types'
-import { store } from '@/data/store'
+import { store, PORTAL_BASE } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { useToast } from '@/lib/toast'
 import { copy } from '@/lib/clipboard'
@@ -89,9 +89,7 @@ export function MvpTgChannel({ c, compact }: { c: { tg: { access: TgAccess; noti
   )
 }
 
-// ── Creator access (token-URL · PIN · copy · revoke) ────────────────────────
-const PORTAL_BASE = 'https://smip.ru/portal?t='
-
+// ── Creator access (token-URL · copy · revoke) ──────────────────────────────
 export function AccessBlock({ c, reveal }: { c: Creator; reveal?: boolean }) {
   const toast = useToast()
   const [access, setAccess] = useState(c.portalAccess ?? null)
@@ -101,7 +99,7 @@ export function AccessBlock({ c, reveal }: { c: Creator; reveal?: boolean }) {
 
   const generate = () => {
     const result = store.generatePortalAccess(c.h)
-    setAccess({ token: result.token, pin: result.pin, issued: new Date().toLocaleDateString('ru-RU') })
+    setAccess({ token: result.token, url: result.url, issued: new Date().toLocaleDateString('ru-RU') })
     toast.success('Доступ создан')
   }
 
@@ -116,7 +114,7 @@ export function AccessBlock({ c, reveal }: { c: Creator; reveal?: boolean }) {
       <div className="glass" style={{ padding: 24 }}>
         <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>Доступ к порталу</div>
         <div className="muted" style={{ fontSize: 12, marginBottom: 16, lineHeight: 1.5 }}>
-          Сгенерируйте ссылку — креатор откроет портал одним кликом или введёт PIN.
+          Сгенерируйте ссылку — креатор откроет портал одним кликом.
         </div>
         <button className="btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={generate}>
           <Ic n="link" size={13} />
@@ -126,7 +124,7 @@ export function AccessBlock({ c, reveal }: { c: Creator; reveal?: boolean }) {
     )
   }
 
-  const url = PORTAL_BASE + access.token
+  const url = access.url ?? PORTAL_BASE + access.token
 
   return (
     <div className="glass" style={{ padding: 24 }}>
@@ -152,19 +150,6 @@ export function AccessBlock({ c, reveal }: { c: Creator; reveal?: boolean }) {
             </button>
           </div>
         </div>
-        {/* PIN */}
-        <div>
-          <div className="upper" style={{ fontSize: 10, marginBottom: 7 }}>PIN-код — если ссылка неудобна</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--fill-1)' }}>
-            <Ic n="lock" size={14} />
-            <span className="num" style={{ fontSize: 20, fontWeight: 700, letterSpacing: '0.22em', flex: 1 }}>
-              {access.pin}
-            </span>
-            <button type="button" className="iconbtn" style={{ width: 28, height: 28, cursor: 'pointer' }} title="Скопировать" onClick={() => doCopy(access.pin, 'PIN')}>
-              <Ic n="copy" size={13} />
-            </button>
-          </div>
-        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
@@ -182,7 +167,7 @@ export function AccessBlock({ c, reveal }: { c: Creator; reveal?: boolean }) {
         </button>
       </div>
       <div className="muted" style={{ fontSize: 11, lineHeight: 1.5, marginTop: 12 }}>
-        Ссылка открывает портал без пароля. PIN вводится на&nbsp;smip.ru/portal. Оба метода — один и тот же доступ.
+        Ссылка открывает портал без пароля — отправьте её креатору в&nbsp;Telegram.
       </div>
     </div>
   )

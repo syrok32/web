@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(claude plugin *)",
-      "Bash(npm run *)"
+      "Bash(npm run *)",
+      "Read(//Users/step/Downloads/Telegram Desktop/**)"
     ]
   }
 }

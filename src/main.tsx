@@ -10,6 +10,8 @@ import './styles/dark.css'
 import './styles/dark2.css'
 import './styles/dark-cabinet.css'
 import './styles/refine.css'
+// Акцентные компоненты (shine/glow/ring/pulse) из дизайн-проекта — поверх всего.
+import './styles/accents.css'
 
 const rootEl = document.getElementById('root')
 if (!rootEl) throw new Error('Root element #root not found')

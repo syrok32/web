@@ -7,6 +7,16 @@ export function priceNum(s: string): number {
   return Number(String(s).replace(/[^\d]/g, '')) || 0
 }
 
+/** RU plural: plural(1,'креатор','креатора','креаторов') → «креатор». */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(n) % 100
+  const d = abs % 10
+  if (abs > 10 && abs < 20) return many
+  if (d === 1) return one
+  if (d >= 2 && d <= 4) return few
+  return many
+}
+
 /** Compact number: 1 234 → "1234", 8.4M → "8,4M" (RU decimal comma). */
 export function fmt(n: number): string {
   if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + 'M'

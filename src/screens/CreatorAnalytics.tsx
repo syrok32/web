@@ -3,8 +3,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fmt } from '@/lib/format'
-import { CREATORS } from '@/data'
+import { getCreators } from '@/api/client'
+import { useApi } from '@/lib/useApi'
 import { Shell, Topstrip } from '@/components/Shell'
+import { EmptyState, ErrorState, RowsSkeleton } from '@/components/States'
 import { Av, AreaChart, DonutGauge, Ic, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, Spark, Stat } from '@/components/ui'
 import { FB_PERIOD, FilterDrop, fbCuratorOpts, fbTagOpts } from '@/components/Filters'
 import type { Platform } from '@/data/types'
@@ -25,12 +27,13 @@ function KpiCard({ label, value, sub, color }: { label: string; value: string; s
 
 export function AppCreatorAnalytics() {
   const navigate = useNavigate()
+  const { data: creators, loading, error, reload } = useApi(getCreators, [])
   const [period, setPeriod] = useState('30')
   const [curator, setCurator] = useState('all')
   const [tag, setTag] = useState('all')
   const [open, setOpen] = useState<string | null>(null)
 
-  const rows = CREATORS
+  const rows = (creators ?? [])
     .filter((c) => curator === 'all' || c.curator === curator)
     .filter((c) => tag === 'all' || c.tags.includes(tag))
 
@@ -69,6 +72,8 @@ export function AppCreatorAnalytics() {
     })
     .slice(0, 5)
 
+  const isEmpty = !loading && !error && (creators?.length ?? 0) === 0
+
   return (
     <Shell active="creator-analytics">
       <Topstrip search="Поиск по аналитике…" />
@@ -87,6 +92,30 @@ export function AppCreatorAnalytics() {
         </div>
       </div>
 
+      {loading ? (
+        <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+          <RowsSkeleton rows={6} />
+        </div>
+      ) : error ? (
+        <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+          <ErrorState desc="Не получилось загрузить аналитику по креаторам." onRetry={reload} />
+        </div>
+      ) : isEmpty ? (
+        <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+          <EmptyState
+            icon="chart"
+            title="Пока нет данных для аналитики"
+            desc="Добавьте креаторов — и здесь появятся просмотры, ER и динамика по площадкам."
+            action={
+              <button className="btn primary" style={{ marginTop: 6 }} onClick={() => navigate('/app/creators/add')}>
+                <Ic n="plus" size={14} />
+                Добавить креатора
+              </button>
+            }
+          />
+        </div>
+      ) : (
+        <>
       {/* KPI row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
         <KpiCard label="Просмотры" value={totalViews >= 1_000_000 ? (totalViews / 1_000_000).toFixed(1).replace('.', ',') + 'M' : fmt(totalViews)} sub="суммарно по всем" />
@@ -182,7 +211,7 @@ export function AppCreatorAnalytics() {
             </thead>
             <tbody>
               {byViews.map((c, i) => (
-                <tr key={c.h} data-href onClick={() => navigate('/app/profile/' + c.h.replace('@', ''))}>
+                <tr key={c.id} data-href onClick={() => navigate('/app/profile/' + c.id)}>
                   <td style={{ paddingLeft: 20 }}>
                     <span className="num muted" style={{ fontSize: 12 }}>{i + 1}</span>
                   </td>
@@ -226,7 +255,7 @@ export function AppCreatorAnalytics() {
                 key={c.h}
                 type="button"
                 style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 24px', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', width: '100%', borderBottom: i < 4 ? '1px solid var(--line)' : 'none' }}
-                onClick={() => navigate('/app/profile/' + c.h.replace('@', ''))}
+                onClick={() => navigate('/app/profile/' + c.id)}
               >
                 <span className="num muted" style={{ fontSize: 11, width: 16, flex: '0 0 auto' }}>{i + 1}</span>
                 <Av name={c.name} size={30} />
@@ -245,6 +274,8 @@ export function AppCreatorAnalytics() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </Shell>
   )
 }

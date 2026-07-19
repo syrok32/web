@@ -319,8 +319,26 @@ button {
   }
 }
 
+/* ── Route chunk loading spinner ─────────────────────────────────────────── */
+.spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2px solid var(--line-3);
+  border-top-color: var(--accent);
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
+  }
+  .spinner {
+    animation-duration: 1.6s;
   }
 }

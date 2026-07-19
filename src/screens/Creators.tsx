@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fmt, fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
-import { getCreators } from '@/api/client'
+import { getCreators, getCreator, reparseBlogger } from '@/api/client'
 import { store } from '@/data/store'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, ParseStatus, Plat } from '@/components/ui'
@@ -107,6 +107,7 @@ function RowMenu({ c, onNavigate, onEdit }: { c: Creator; onNavigate: () => void
             <button
               className="fopt"
               onClick={() => {
+                getCreator(c.id).then((full) => (full?.accounts ?? []).forEach((a) => a.bloggerId && reparseBlogger(a.bloggerId).catch(() => {}))).catch(() => {})
                 store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' })
                 toast.success('Парсинг запущен для ' + c.name)
                 setOpen(false)
@@ -332,7 +333,7 @@ export function AppCreators() {
                 </tr>
               ) : (
                 rows.map((c) => (
-                  <tr key={c.h} data-href onClick={() => navigate('/app/profile/' + c.h.replace('@', ''))}>
+                  <tr key={c.id} data-href onClick={() => navigate('/app/profile/' + c.id)}>
                     <td>
                       <div className="author">
                         <Av name={c.name} size={32} />
@@ -363,7 +364,7 @@ export function AppCreators() {
                     <td className="num right">{fmt(c.views)}</td>
                     <td className="num right">{fmt(c.likes)}</td>
                     <td className="num right">{fmt(c.comments)}</td>
-                    <td className="num right">{fmt(c.reposts)}</td>
+                    <td className="num right">{fmt(c.shares)}</td>
                     <td className="num right">{c.er}</td>
                     <td className="num right">
                       {c.today > 0 ? (
@@ -377,7 +378,7 @@ export function AppCreators() {
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                        <RowMenu c={c} onNavigate={() => navigate('/app/profile/' + c.h.replace('@', ''))} onEdit={() => setEditCreator(c)} />
+                        <RowMenu c={c} onNavigate={() => navigate('/app/profile/' + c.id)} onEdit={() => setEditCreator(c)} />
                         <Ic n="chevron" size={14} />
                       </div>
                     </td>

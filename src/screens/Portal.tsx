@@ -3,21 +3,15 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { fmt } from '@/lib/format'
-import { CREATORS, VIDEOS } from '@/data'
 import { useToast } from '@/lib/toast'
 import { parseLinks, store } from '@/data/store'
 import { useAuth } from '@/lib/auth'
-import { apiCreatorLoginByToken } from '@/api/client'
+import { useApi } from '@/lib/useApi'
+import { addCreatorAccount, apiCreatorLoginByToken, getCreator, getCreatorContent } from '@/api/client'
 import { PortalShell } from '@/components/Shell'
 import { DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, Spark, VideoMini } from '@/components/ui'
-import type { Platform } from '@/data/types'
-
-// single source for the share donut + legend so colours/order always match
-const PORTAL_SHARE: Array<[Platform, string, number]> = [
-  ['TT', '6,2M', 73],
-  ['YT', '1,8M', 21],
-  ['TH', '480K', 6],
-]
+import type { Video } from '@/data/types'
+import type { ParseState } from '@/lib/format'
 
 // creator submits a new video/profile link for parsing (mock)
 function SubmitLinkModal({ onClose, onSubmit }: { onClose: () => void; onSubmit: (url: string) => void }) {
@@ -66,12 +60,25 @@ function SubmitLinkModal({ onClose, onSubmit }: { onClose: () => void; onSubmit:
 }
 
 export function CreatorPortal() {
-  const c = CREATORS[0]
   const toast = useToast()
-  const { login, isAuthenticated } = useAuth()
+  const { user, login, isAuthenticated } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [submitOpen, setSubmitOpen] = useState(false)
+
+  // The signed-in user is a creator; user.id is their creator id.
+  const creatorId = user?.id
+  const { data: fetched } = useApi(() => (creatorId ? getCreator(creatorId) : Promise.resolve(undefined)), [creatorId])
+  const c = fetched ?? (creatorId ? store.getCreator(creatorId) : undefined)
+  const { data: videos } = useApi<Video[]>(() => (creatorId ? getCreatorContent(creatorId) : Promise.resolve([])), [creatorId])
+
+  const myAccounts = (c?.accounts ?? []).map((a) => ({
+    p: a.platform,
+    n: a.username,
+    st: (a.status === 'active' ? 'ok' : 'error') as ParseState,
+  }))
+  const shareRows = (c?.accounts ?? []).map((a) => ({ p: a.platform, views: a.stats.views }))
+  const shareTotal = shareRows.reduce((s, x) => s + x.views, 0) || 1
 
   // Auto-login via token URL (?t=TOKEN) — sends creator straight in without PIN
   useEffect(() => {
@@ -86,9 +93,12 @@ export function CreatorPortal() {
       {submitOpen && (
         <SubmitLinkModal
           onClose={() => setSubmitOpen(false)}
-          onSubmit={() => {
+          onSubmit={(url) => {
             setSubmitOpen(false)
-            toast.success('Ссылка отправлена куратору — в очереди на парсинг')
+            if (!creatorId) { toast.error('Не удалось определить креатора'); return }
+            addCreatorAccount(creatorId, url)
+              .then(() => toast.success('Ссылка отправлена — в очереди на парсинг'))
+              .catch((e) => toast.error(e instanceof Error ? e.message : 'Не удалось отправить ссылку'))
           }}
         />
       )}
@@ -98,7 +108,7 @@ export function CreatorPortal() {
             Кабинет креатора
           </div>
           <h1 className="disp" style={{ fontSize: 40 }}>
-            Привет, <span className="it muted">Дима</span>
+            Привет, <span className="it muted">{(user?.name ?? c?.name ?? 'креатор').split(' ')[0]}</span>
           </h1>
         </div>
         <span className="chip">
@@ -114,11 +124,11 @@ export function CreatorPortal() {
       <div id="portal-stats" className="kpi" style={{ gridTemplateColumns: 'repeat(5, 1fr)', scrollMarginTop: 16 }}>
         {(
           [
-            ['Подписчики', fmt(c.followers), c.growth, 'users', [6, 7, 7, 8, 9, 9, 11, 12, 13, 14]],
-            ['Просмотры · 30д', fmt(c.views), '+34%', 'eye', [5, 6, 6, 8, 9, 11, 13, 14, 17, 19]],
-            ['Ролики', String(c.videos), '+8', 'video', [4, 5, 6, 6, 8, 9, 10, 11, 12, 13]],
-            ['Репосты', fmt(c.reposts), '+18%', 'repost', [4, 5, 5, 6, 7, 8, 8, 9, 10, 11]],
-            ['Ср. ER', c.er, '+0,4 пп', 'zap', [9, 8, 9, 10, 9, 11, 10, 12, 11, 12]],
+            ['Подписчики', fmt(c?.followers ?? 0), c?.growth ?? '+0%', 'users', [6, 7, 7, 8, 9, 9, 11, 12, 13, 14]],
+            ['Просмотры · 30д', fmt(c?.views ?? 0), '+34%', 'eye', [5, 6, 6, 8, 9, 11, 13, 14, 17, 19]],
+            ['Ролики', String(c?.videos ?? 0), '+8', 'video', [4, 5, 6, 6, 8, 9, 10, 11, 12, 13]],
+            ['Репосты', fmt(c?.shares ?? 0), '+18%', 'share', [4, 5, 5, 6, 7, 8, 8, 9, 10, 11]],
+            ['Ср. ER', c?.er ?? '—', '+0,4 пп', 'zap', [9, 8, 9, 10, 9, 11, 10, 12, 11, 12]],
           ] as Array<[string, string, string, string, number[]]>
         ).map(([l, v, d, ic, sp]) => (
           <div className="kpi-cell" key={l}>
@@ -142,14 +152,23 @@ export function CreatorPortal() {
       <div id="portal-links" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr', gap: 16, scrollMarginTop: 16 }}>
         <div className="glass" style={{ padding: 24 }}>
           <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 16 }}>Мои площадки</div>
-          {(
-            [
-              { p: 'TT', n: '@dimaloseff', st: 'ok' },
-              { p: 'YT', n: '@dimaloseff.tech', st: 'error' },
-              { p: 'TH', n: '@dimaloseff', st: 'ok' },
-            ] as const
-          ).map((r, i) => (
-            <div key={r.p} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '12px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+          {myAccounts.length === 0 && (
+            <div className="muted" style={{ fontSize: 12.5, padding: '10px 0' }}>Площадки ещё не добавлены.</div>
+          )}
+          {myAccounts.map((r, i) => (
+            <div
+              key={r.p}
+              style={{
+                display: 'flex',
+                gap: 12,
+                alignItems: 'center',
+                padding: r.st === 'error' ? '12px 10px' : '12px 0',
+                margin: r.st === 'error' ? '0 -10px' : undefined,
+                borderRadius: r.st === 'error' ? 10 : undefined,
+                background: r.st === 'error' ? 'rgba(255,94,94,0.07)' : undefined,
+                borderTop: i ? '1px solid var(--line)' : 'none',
+              }}
+            >
               <Plat p={r.p} lg />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 500 }}>{PLAT_MAP[r.p].name}</div>
@@ -174,22 +193,25 @@ export function CreatorPortal() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, marginTop: 6 }}>
             <DonutGauge
               size={176}
-              center="8,4M"
+              center={fmt(c?.views ?? 0)}
               sub="Просмотров"
-              data={PORTAL_SHARE.map(([p, , pct]) => ({ name: PLAT_MAP[p].name, c: PLAT_SHARE_COLOR[p], pct }))}
+              data={shareRows.map((x) => ({ name: PLAT_MAP[x.p].name, c: PLAT_SHARE_COLOR[x.p], pct: (x.views / shareTotal) * 100 }))}
             />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-            {PORTAL_SHARE.map(([p, v2, pct]) => (
-              <div key={p} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 999, background: PLAT_SHARE_DOT[p], flex: '0 0 auto' }} />
-                <span style={{ color: 'var(--ink-2)' }}>{PLAT_MAP[p].name}</span>
+            {shareRows.length === 0 && (
+              <div className="muted" style={{ fontSize: 12 }}>Нет данных по площадкам.</div>
+            )}
+            {shareRows.map((x) => (
+              <div key={x.p} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 999, background: PLAT_SHARE_DOT[x.p], flex: '0 0 auto' }} />
+                <span style={{ color: 'var(--ink-2)' }}>{PLAT_MAP[x.p].name}</span>
                 <span style={{ flex: 1 }} />
                 <span className="num" style={{ fontWeight: 600 }}>
-                  {v2}
+                  {fmt(x.views)}
                 </span>
                 <span className="num" style={{ color: 'var(--ink-4)', width: 38, textAlign: 'right' }}>
-                  {pct}%
+                  {Math.round((x.views / shareTotal) * 100)}%
                 </span>
               </div>
             ))}
@@ -199,11 +221,10 @@ export function CreatorPortal() {
         <div className="glass" style={{ padding: 24 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
             <div style={{ fontSize: 14, fontWeight: 500 }}>Мои последние ролики</div>
-            <span className="chip">{c.today} новых сегодня</span>
+            <span className="chip">{c?.today ?? 0} новых сегодня</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-            {VIDEOS.filter((v) => v.a === 'Дима Лосев')
-              .concat(VIDEOS)
+            {(videos ?? [])
               .slice(0, 2)
               .map((v, i) => (
                 <VideoMini key={i} v={v} />

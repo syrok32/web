@@ -1,44 +1,69 @@
 // Profile.tsx — creator profile page. From dark-app2.jsx (AppProfile).
 
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fmt, fmtFull, fmtR } from '@/lib/format'
-import { VIDEOS } from '@/data'
+import type { ParseState } from '@/lib/format'
+import {
+  getCreator,
+  getCreatorContent,
+  getCreatorArticles,
+  addCreatorArticle,
+  deleteCreatorArticle,
+  getCreatorKeywords,
+  replaceCreatorKeywords,
+  reparseBlogger,
+} from '@/api/client'
 import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
+import { useApi } from '@/lib/useApi'
 import { useToast } from '@/lib/toast'
-import { copy } from '@/lib/clipboard'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, AreaChart, DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT } from '@/components/ui'
-import { BackfillRow, MvpTgChannel, TgIcon } from '@/components/Mvp'
+import { BackfillRow, MvpTgChannel } from '@/components/Mvp'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { FB_PERIOD, FilterDrop } from '@/components/Filters'
-import type { Creator, Platform, WbMode } from '@/data/types'
+import type { Creator, Platform, Video, WbMode } from '@/data/types'
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
 function WbSection({ c }: { c: Creator }) {
   const toast = useToast()
-  const items = useStore(() => store.getArticles(c.h))
+  const { data: itemsData, reload: reloadArticles } = useApi(() => getCreatorArticles(c.id), [c.id])
+  const items = itemsData ?? []
+  const { data: kwData } = useApi(() => getCreatorKeywords(c.id), [c.id])
   const [art, setArt] = useState('')
   const [product, setProduct] = useState('')
-  const [keywords, setKeywords] = useState((c.wbKeywords ?? []).join('\n'))
+  const [keywords, setKeywords] = useState('')
+  useEffect(() => {
+    if (kwData) setKeywords(kwData.map((k) => k.keyword).join('\n'))
+  }, [kwData])
   const [mode, setMode] = useState<WbMode>(c.wbMode ?? 'relevant')
   const canAdd = art.trim().length >= 3 && product.trim().length >= 2
   const inp = { boxSizing: 'border-box' as const, padding: '10px 13px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)', fontSize: 13, color: 'var(--ink)', outline: 'none' }
 
-  const addArticle = () => {
+  const addArticle = async () => {
     if (!canAdd) return
-    store.addArticle(c.h, art, product)
-    setArt('')
-    setProduct('')
-    toast.success('Артикул привязан')
+    try {
+      await addCreatorArticle(c.id, art)
+      setArt('')
+      setProduct('')
+      reloadArticles()
+      toast.success('Артикул привязан')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Не удалось привязать артикул')
+    }
   }
 
-  const saveSettings = () => {
+  const saveSettings = async () => {
     const kws = keywords.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
-    store.updateCreator(c.h, { wbKeywords: kws, wbMode: mode })
-    toast.success('Настройки WB сохранены')
+    try {
+      await replaceCreatorKeywords(c.id, kws)
+      store.updateCreator(c.h, { wbMode: mode })
+      toast.success('Настройки WB сохранены')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Не удалось сохранить настройки')
+    }
   }
 
   return (
@@ -66,7 +91,7 @@ function WbSection({ c }: { c: Creator }) {
             </span>
             <span className="num" style={{ fontSize: 12.5, color: 'var(--ink-2)', width: 110 }}>{a.art}</span>
             <span style={{ fontSize: 13, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.product}</span>
-            <button type="button" className="iconbtn" style={{ width: 28, height: 28 }} onClick={() => { store.removeArticle(c.h, a.id); toast.success('Артикул убран') }} aria-label="Убрать артикул">
+            <button type="button" className="iconbtn" style={{ width: 28, height: 28 }} onClick={async () => { await deleteCreatorArticle(c.id, a.id); reloadArticles(); toast.success('Артикул убран') }} aria-label="Убрать артикул">
               <Ic n="cross" size={11} />
             </button>
           </div>
@@ -118,20 +143,14 @@ function WbSection({ c }: { c: Creator }) {
   )
 }
 
-const PLAT_ROWS = [
-  { p: 'TT', fol: '1,12M', vid: 248, views: '6,2M', viewsN: 6.2, likes: '482K', com: '24K', rep: '18K', er: '8,4%', upd: '4 мин', st: 'ok' },
-  { p: 'YT', fol: '320K', vid: 86, views: '1,8M', viewsN: 1.8, likes: '128K', com: '12K', rep: '5,1K', er: '5,2%', upd: '9 мин', st: 'ok' },
-  { p: 'TH', fol: '46K', vid: 22, views: '480K', viewsN: 0.48, likes: '38K', com: '3,1K', rep: '1,4K', er: '6,8%', upd: '14 мин', st: 'ok' },
-] as const
-
 export function AppProfile() {
   const { handle } = useParams()
-  const c = useStore(() => store.getCreator(handle ?? '') ?? store.getCreators()[0])
+  const { data: fetched } = useApi(() => getCreator(handle ?? ''), [handle])
+  const c = useStore(() => store.getCreator(handle ?? '')) ?? fetched
   const navigate = useNavigate()
   const toast = useToast()
   const [period, setPeriod] = useState('30')
   const [periodOpen, setPeriodOpen] = useState<string | null>(null)
-  const [compactShown, setCompactShown] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [accountMenu, setAccountMenu] = useState<string | null>(null)
@@ -147,27 +166,53 @@ export function AppProfile() {
     ? `${globalSched.time} · ежедневно · ${globalSched.perDay} видео`
     : 'выключен'
 
-  const doCopy = (text: string, label: string) => {
-    void copy(text).then((ok) => (ok ? toast.success(label + ' скопирован') : toast.error('Не удалось скопировать')))
+  // Videos — real content for this creator (empty on a fresh workspace)
+  const { data: content } = useApi(() => (c ? getCreatorContent(c.id) : Promise.resolve<Video[]>([])), [c?.id])
+
+  if (!c) {
+    return (
+      <Shell active="creators">
+        <Topstrip />
+        <div className="glass" style={{ padding: 48, textAlign: 'center' }}>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Креатор не найден</div>
+          <div className="muted" style={{ fontSize: 13 }}>Возможно, он ещё не загрузился или был архивирован.</div>
+          <button className="btn sm ghost" style={{ marginTop: 16 }} onClick={() => navigate('/app/creators')}>
+            <Ic n="arrowL" size={12} /> К креаторам
+          </button>
+        </div>
+      </Shell>
+    )
   }
 
-  // Donut data from platform rows
-  const platTotal = PLAT_ROWS.reduce((s, r) => s + r.viewsN, 0)
-  const donutData = PLAT_ROWS.map((r) => ({
+  // Platform breakdown from the creator's real social accounts (empty → 0)
+  const platRows = (c.accounts ?? []).map((a) => ({
+    p: a.platform,
+    bloggerId: a.bloggerId,
+    fol: fmtR(a.followers),
+    vid: a.stats.videos,
+    views: fmtR(a.stats.views),
+    viewsN: a.stats.views / 1_000_000,
+    likes: fmt(a.stats.likes),
+    com: fmt(a.stats.comments),
+    rep: fmt(a.stats.shares),
+    er: a.stats.er,
+    upd: a.lastParsingDate ?? '—',
+    st: (a.status === 'active' ? 'ok' : 'error') as ParseState,
+  }))
+  const platTotal = platRows.reduce((s, r) => s + r.viewsN, 0) || 1
+  const donutData = platRows.map((r) => ({
     name: PLAT_MAP[r.p].name,
     c: PLAT_SHARE_COLOR[r.p] ?? '#888',
     pct: (r.viewsN / platTotal) * 100,
   }))
   const fmtM = (v: number) => v.toFixed(1).replace('.', ',') + 'M'
-
-  // Videos
-  const rawRows = VIDEOS.filter((v) => v.a === c.name).concat(VIDEOS).slice(0, 12)
+  const rawRows = (content ?? []).slice(0, 12)
   const sortedVideos = [...rawRows].sort((a, b) => {
     const cmp = (() => {
       if (vsort === 'views') return b.views - a.views
       if (vsort === 'likes') return b.likes - a.likes
       if (vsort === 'comments') return b.comments - a.comments
-      if (vsort === 'reposts') return b.reposts - a.reposts
+      if (vsort === 'shares') return b.shares - a.shares
       if (vsort === 'er') return parseFloat(b.er.replace(',', '.')) - parseFloat(a.er.replace(',', '.'))
       return 0
     })()
@@ -225,7 +270,7 @@ export function AppProfile() {
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <div className="disp" style={{ fontSize: 32, whiteSpace: 'nowrap' }}>{c.name}</div>
-              <ParseStatus s="ok" t={'Обновлено · ' + c.updated} />
+              <ParseStatus s={c.status} t={'Обновлено · ' + c.updated} />
               <span className="chip" style={{ height: 26, color: globalSched.enabled ? 'var(--ink-2)' : 'var(--ink-4)' }} title="Глобальное расписание сбора — настройки пространства">
                 <Ic n="clock" size={11} />
                 Автосбор: {schedSummary}
@@ -264,7 +309,7 @@ export function AppProfile() {
                 <>
                   <div onClick={() => setMenuOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                   <div className="fpop right" style={{ minWidth: 200 }}>
-                    <button className="fopt" onClick={() => { setMenuOpen(false); store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' }); toast.success('Парсинг запущен'); }}>
+                    <button className="fopt" onClick={() => { setMenuOpen(false); (c.accounts ?? []).forEach((a) => a.bloggerId && reparseBlogger(a.bloggerId).catch(() => {})); store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' }); toast.success('Парсинг запущен'); }}>
                       <Ic n="refresh" size={14} />
                       Запустить парсинг
                     </button>
@@ -284,18 +329,18 @@ export function AppProfile() {
           {(
             [
               ['Подписчики', fmtFull(c.followers), c.growth],
-              ['Ролики', String(c.videos), '+' + c.today],
-              ['Просмотры', fmtFull(c.views), '+34%'],
-              ['Лайки', fmtFull(c.likes), '+12%'],
-              ['Комментарии', fmtFull(c.comments), '+8%'],
-              ['Репосты', fmtFull(c.reposts), '+18%'],
-              ['Ср. ER', c.er, '+0,4 пп'],
+              ['Ролики', String(c.videos), c.today ? '+' + c.today : ''],
+              ['Просмотры', fmtFull(c.views), ''],
+              ['Лайки', fmtFull(c.likes), ''],
+              ['Комментарии', fmtFull(c.comments), ''],
+              ['Репосты', fmtFull(c.shares), ''],
+              ['Ср. ER', c.er, ''],
             ] as Array<[string, string, string]>
           ).map(([l, v, d]) => (
             <div className="mcell" key={l}>
               <div className="l">{l}</div>
               <div className="v disp" style={{ fontSize: 34, letterSpacing: '-0.03em' }}>{v}</div>
-              <div className="d up">↗ {d}</div>
+              {d && <div className="d up">↗ {d}</div>}
             </div>
           ))}
         </div>
@@ -310,44 +355,6 @@ export function AppProfile() {
         <div style={{ padding: 24 }}>
           <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Доступ и канал</div>
           <MvpTgChannel c={c} compact />
-          <div style={{ borderTop: '1px solid var(--line)', margin: '4px 0 14px' }} />
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontSize: 13, fontWeight: 500 }}>Доступ в портал</span>
-            {c.access.status === 'active' ? (
-              <span className="chip good" style={{ height: 22, fontSize: 11 }}><span className="dot" />Активен</span>
-            ) : (
-              <span className="chip" style={{ height: 22, fontSize: 11, color: '#E6A93C' }}><span className="dot" style={{ background: '#E6A93C' }} />Ожидает</span>
-            )}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--fill-1)' }}>
-              <Ic n="user" size={13} />
-              <span className="num" style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.access.login}</span>
-              <button type="button" className="iconbtn" style={{ width: 26, height: 26 }} title="Скопировать логин" onClick={() => doCopy(c.access.login, 'Логин')}>
-                <Ic n="copy" size={12} />
-              </button>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--fill-1)' }}>
-              <Ic n="lock" size={13} />
-              <span className="num" style={{ fontSize: 12, flex: 1, letterSpacing: compactShown ? '0' : '0.16em' }}>{compactShown ? 'Smip-7Kq2' : '••••••••'}</span>
-              <button type="button" className="iconbtn" style={{ width: 26, height: 26 }} title={compactShown ? 'Скрыть' : 'Показать'} onClick={() => setCompactShown((s) => !s)}>
-                <Ic n={compactShown ? 'eyeoff' : 'eye'} size={12} />
-              </button>
-              <button type="button" className="iconbtn" style={{ width: 26, height: 26 }} title="Скопировать пароль" onClick={() => doCopy('Smip-7Kq2', 'Пароль')}>
-                <Ic n="copy" size={12} />
-              </button>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-            <button type="button" className="btn sm primary" style={{ flex: 1, justifyContent: 'center', height: 32 }} onClick={() => toast.success('Доступ отправлен в Telegram')}>
-              <TgIcon size={12} />
-              Отправить
-            </button>
-            <button type="button" className="btn sm ghost" style={{ height: 32 }} onClick={() => toast.success('Пароль перевыпущен')}>
-              <Ic n="refresh" size={12} />
-              Перевыпустить
-            </button>
-          </div>
         </div>
       </div>
 
@@ -388,7 +395,7 @@ export function AppProfile() {
               data={donutData}
             />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
-              {PLAT_ROWS.map((r) => (
+              {platRows.map((r) => (
                 <div key={r.p} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ width: 8, height: 8, borderRadius: 999, background: PLAT_SHARE_DOT[r.p as Platform], flex: '0 0 auto' }} />
                   <span style={{ fontSize: 12, color: 'var(--ink-2)', flex: 1 }}>{PLAT_MAP[r.p].name}</span>
@@ -413,7 +420,7 @@ export function AppProfile() {
                 <span className="r">Синк</span>
                 <span className="r"></span>
               </div>
-              {PLAT_ROWS.map((r) => {
+              {platRows.map((r) => {
                 const pct = Math.round((r.viewsN / platTotal) * 100)
                 const menuKey = r.p
                 return (
@@ -453,7 +460,7 @@ export function AppProfile() {
                           <>
                             <div onClick={() => setAccountMenu(null)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                             <div className="fpop right" style={{ zIndex: 50, minWidth: 196 }}>
-                              <button className="fopt" onClick={() => { toast.success(`Парсинг запущен: ${PLAT_MAP[r.p].name}`); setAccountMenu(null) }}>
+                              <button className="fopt" onClick={() => { if (r.bloggerId) reparseBlogger(r.bloggerId).catch(() => {}); toast.success(`Парсинг запущен: ${PLAT_MAP[r.p].name}`); setAccountMenu(null) }}>
                                 <Ic n="refresh" size={14} />
                                 Запустить парсинг
                               </button>
@@ -505,7 +512,7 @@ export function AppProfile() {
                 <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('views')}>Просмотры{arrow('views')}</th>
                 <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('likes')}>Лайки{arrow('likes')}</th>
                 <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('comments')}>Комм.{arrow('comments')}</th>
-                <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('reposts')}>Репосты{arrow('reposts')}</th>
+                <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('shares')}>Репосты{arrow('shares')}</th>
                 <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('er')}>ER{arrow('er')}</th>
                 <th></th>
               </tr>
@@ -535,7 +542,7 @@ export function AppProfile() {
                       <td className="r num" style={{ fontWeight: 600 }}>{fmtR(v.views)}</td>
                       <td className="r num">{fmt(v.likes)}</td>
                       <td className="r num">{fmt(v.comments)}</td>
-                      <td className="r num">{fmt(v.reposts)}</td>
+                      <td className="r num">{fmt(v.shares)}</td>
                       <td className="r"><span className="chip accent" style={{ height: 18, fontSize: 11 }}>{v.er}</span></td>
                       <td>
                         {v.description ? (

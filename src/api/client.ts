@@ -2,97 +2,779 @@
 //
 // Reads/writes the reactive in-memory store (data/store.ts) for mutable domain
 // data (creators, videos), and the static mock fixtures for the rest, after a
-// small simulated latency so the UI can exercise loading states. Shapes match
-// the BFF DTOs (SMIP_SITE_BLUEPRINT_V1 §8) — when the backend lands, replace the
-// bodies with `http()` calls and screens keep working.
+// small simulated latency so the UI can exercise loading states. The app stays a
+// MOCK: every export below returns store/mock data. When the FastAPI backend
+// (OpenAPI v1.1.1) lands, replace the bodies with `http()` calls and screens keep
+// working — the view-models already match the product model.
+//
+// ── DTO → view-model mapping (documented here for when the backend is wired) ──
+// Base URL:   `/api-v2` (configurable via VITE_API_BASE).
+// Auth paths: POST /auth/login, /auth/signup, /auth/password/forgot,
+//             /auth/password/reset; creator portal via GET /portal/{token}.
+// Quota:      QuotaDTO { total_remaining, monthly_allowance, monthly_remaining,
+//             pct_used } → view-model { used, limit, pct } where
+//             `limit = monthly_allowance`, `used = monthly_allowance - monthly_remaining`,
+//             `pct = pct_used` (round). See store.getQuota().
+// Schedule:   view-model `perDay` ↔ wire `limit_per_day`; `time`/`days`/`frequency`
+//             map 1:1. Global (workspace-level), not per creator.
+// Invite:     InviteCreated { token, url, role, expires_at } — `url` is returned
+//             ONLY at creation; list endpoints omit it (Invite.url is optional).
+// Creator:    identity is `id` (uuid); `curator` = curator_name, `curatorId` =
+//             curator_id; aggregate metrics are derived from `accounts[]`.
+// Account:    SocialAccount.status (active|error|banned) + parsing_status.
 
 import { INVOICES, TEAM, TIERS, WB_SALES, WORKERS } from '@/data/mock'
-import { store } from '@/data/store'
-import type { NewCreatorInput } from '@/data/store'
+import { parseLinks, store } from '@/data/store'
+import type { CreatorDraft, NewCreatorInput } from '@/data/store'
 import type {
+  AccountStatus,
   AllVideoRow,
+  Article,
   Creator,
+  Invite,
+  InviteRole,
   Invoice,
+  ParsingStatus,
+  Platform,
+  Schedule,
+  SocialAccount,
   TeamMember,
   Tier,
   Video,
   WbSale,
   Worker,
 } from '@/data/types'
-import { ALL_VIDEOS } from '@/data/mock'
 import type { SessionUser } from '@/lib/auth'
+import { clearSession, getToken, setToken } from '@/lib/session'
 
 /** Base URL of the SMIP BFF. Configure via Vite env (VITE_API_BASE). */
-export const API_BASE = import.meta.env.VITE_API_BASE ?? '/api'
+export const API_BASE = import.meta.env.VITE_API_BASE ?? '/api-v2'
 
 /** Default simulated latency (ms) for the mock so loading states are visible. */
 const DELAY = 220
 
-/** Thin fetch wrapper for when the backend is wired up. Unused by the mock. */
+/** One entry of a FastAPI 422 validation error (RequestValidationError). */
+export interface FieldError {
+  loc: (string | number)[]
+  msg: string
+  type: string
+}
+
+/**
+ * Typed API error. Understands both FastAPI error shapes:
+ *  - HTTPException:        `{ detail: string }`
+ *  - RequestValidationError (422): `{ detail: FieldError[] }`
+ * Not thrown by the mock path today; here for when `http()` is wired to FastAPI.
+ */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public detail?: string | FieldError[],
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+
+  /** field name → message, for 422 validation errors (empty for other errors). */
+  get fieldErrors(): Record<string, string> {
+    if (!Array.isArray(this.detail)) return {}
+    const out: Record<string, string> = {}
+    for (const e of this.detail) {
+      const key = e.loc.length ? String(e.loc[e.loc.length - 1]) : '_'
+      out[key] = e.msg
+    }
+    return out
+  }
+}
+
+/** Parse a non-OK FastAPI response body into an ApiError. */
+async function parseError(res: Response, path: string): Promise<ApiError> {
+  let detail: string | FieldError[] | undefined
+  let message = `SMIP API ${res.status}: ${path}`
+  try {
+    const body = (await res.json()) as { detail?: unknown }
+    if (typeof body?.detail === 'string') {
+      detail = body.detail
+      message = body.detail
+    } else if (Array.isArray(body?.detail)) {
+      detail = body.detail as FieldError[]
+      const first = detail[0]
+      if (first?.msg) message = detail.map((e) => e.msg).join('; ')
+    }
+  } catch {
+    /* non-JSON / empty body — keep the generic message */
+  }
+  return new ApiError(res.status, message, detail)
+}
+
+/**
+ * Thin fetch wrapper around the FastAPI backend. Attaches the bearer token, and
+ * on a 401 makes a single silent /auth/refresh attempt before forcing re-auth.
+ * Understands FastAPI error shapes via parseError/ApiError. 204 → undefined.
+ */
 export async function http<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-    ...init,
-  })
-  if (!res.ok) throw new Error(`SMIP API ${res.status}: ${path}`)
+  const res = await authedFetch(path, init)
+  if (res.status === 204) return undefined as T
+  if (!res.ok) throw await parseError(res, path)
   return (await res.json()) as T
+}
+
+async function authedFetch(path: string, init?: RequestInit, allowRefresh = true): Promise<Response> {
+  const token = getToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  }
+  if (token) headers.Authorization = `Bearer ${token}`
+  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...init, headers })
+  // Expired/invalid token: one silent refresh, then force re-auth. Only when we
+  // actually sent a token — a token-less 401 (e.g. bad login) surfaces normally.
+  if (res.status === 401 && token && allowRefresh) {
+    if (await tryRefresh()) return authedFetch(path, init, false)
+    forceLogout()
+  }
+  return res
+}
+
+/** Attempt a cookie-based token refresh. Returns true if a new token was stored. */
+async function tryRefresh(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
+    if (!res.ok) return false
+    const body = (await res.json()) as { access_token?: string }
+    if (body.access_token) {
+      setToken(body.access_token)
+      return true
+    }
+  } catch {
+    /* network/parse error — treat as a failed refresh */
+  }
+  return false
+}
+
+/** Clear the session and bounce to /login (once) when a token goes stale. */
+function forceLogout(): void {
+  clearSession()
+  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+    window.location.assign('/login')
+  }
 }
 
 /** Resolve a value after a delay (simulated network). */
 const mock = <T>(value: T, ms = DELAY): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms))
 
-// ── Creators (store-backed) ─────────────────────────────────────────────────
-export const getCreators = (): Promise<Creator[]> => mock(store.getCreators())
-export const getCreator = (handle: string): Promise<Creator | undefined> => mock(store.getCreator(handle))
-export const createCreator = (input: NewCreatorInput): Promise<Creator> => mock(store.createCreator(input), 120)
+// ── DTO shapes (spine) + view-model mappers ──────────────────────────────────
+interface CreatorDTO {
+  id: string
+  display_name: string
+  curator_id: string | null
+  curator_name: string | null
+  tags: string[]
+  platforms: Platform[]
+  accounts_count: number
+  is_active: boolean
+  created_at: string
+}
+interface AccountStatsDTO {
+  views?: number
+  videos?: number
+  followers?: number
+  likes?: number
+  comments?: number
+  er?: number
+  trend?: number[]
+}
+interface AccountDTO {
+  id: string
+  creator_id: string | null
+  blogger_id: string
+  platform: Platform
+  username: string
+  full_name: string | null
+  status: AccountStatus
+  is_active: boolean
+  parsing_status: ParsingStatus
+  last_parsing_date: string | null
+  stats: AccountStatsDTO
+}
+interface CreatorDetailDTO extends CreatorDTO {
+  accounts: AccountDTO[]
+}
+interface ContentDTO {
+  user_blogger_id: string
+  content_date: string
+  article: string | null
+  description: string
+  views: number
+  likes: number
+  comments: number
+  shares: number
+  link: string
+  parsed_at: string | null
+}
 
-// ── Videos (store-backed) ───────────────────────────────────────────────────
-export const getVideos = (): Promise<Video[]> => mock(store.getVideos())
-export const getAllVideos = (): Promise<AllVideoRow[]> => mock(ALL_VIDEOS)
+const erPct = (views: number, likes: number, comments: number, shares: number): string =>
+  views > 0 ? (((likes + comments + shares) / views) * 100).toFixed(1) + '%' : '—'
+
+function mapAccount(a: AccountDTO, creatorId: string): SocialAccount {
+  const s = a.stats ?? {}
+  return {
+    id: a.id,
+    bloggerId: a.blogger_id,
+    creatorId: a.creator_id ?? creatorId,
+    platform: a.platform,
+    username: a.username,
+    fullName: a.full_name ?? a.username,
+    status: a.status,
+    isActive: a.is_active,
+    followers: s.followers ?? 0,
+    parsingStatus: a.parsing_status,
+    lastParsingDate: a.last_parsing_date ?? undefined,
+    stats: {
+      views: s.views ?? 0,
+      videos: s.videos ?? 0,
+      likes: s.likes ?? 0,
+      comments: s.comments ?? 0,
+      shares: 0, // BloggerStats carries no shares
+      er: s.er != null ? s.er.toFixed(1) + '%' : '—',
+      trend: s.trend ?? [],
+    },
+  }
+}
+
+function creatorStatus(accounts: SocialAccount[], isActive: boolean): Creator['status'] {
+  if (accounts.some((a) => a.parsingStatus === 'parsing' || a.parsingStatus === 'pending')) return 'parsing'
+  if (accounts.some((a) => a.status === 'error' || a.parsingStatus === 'error')) return 'partial'
+  return isActive ? 'ok' : 'queued'
+}
+
+const RU_TRANSLIT: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' }
+/** Readable @handle fallback from a display name (transliterates Cyrillic). */
+function slugify(name: string): string {
+  const s = name
+    .toLowerCase()
+    .split('')
+    .map((ch) => (ch === ' ' ? '.' : RU_TRANSLIT[ch] ?? ch))
+    .join('')
+    .replace(/[^a-z0-9.]+/g, '')
+    .replace(/\.+/g, '.')
+    .replace(/^\.|\.$/g, '')
+    .slice(0, 20)
+  return s || 'creator'
+}
+function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
+  const accounts = (accountDtos ?? []).map((a) => mapAccount(a, dto.id))
+  const agg = accounts.reduce(
+    (acc, a) => ({
+      followers: acc.followers + a.followers,
+      videos: acc.videos + a.stats.videos,
+      views: acc.views + a.stats.views,
+      likes: acc.likes + a.stats.likes,
+      comments: acc.comments + a.stats.comments,
+      shares: acc.shares + a.stats.shares,
+    }),
+    { followers: 0, videos: 0, views: 0, likes: 0, comments: 0, shares: 0 },
+  )
+  const primary = accounts[0]
+  const slug = slugify(dto.display_name)
+  return {
+    id: dto.id,
+    name: dto.display_name,
+    h: primary ? '@' + primary.username.replace(/^@/, '') : '@' + slug,
+    tags: dto.tags ?? [],
+    curator: dto.curator_name ?? '—',
+    curatorId: dto.curator_id ?? undefined,
+    plats: dto.platforms ?? [],
+    accounts,
+    wbKeywords: [],
+    wbMode: 'relevant',
+    followers: agg.followers,
+    growth: '+0',
+    growthPct: '+0%',
+    videos: agg.videos,
+    views: agg.views,
+    likes: agg.likes,
+    comments: agg.comments,
+    shares: agg.shares,
+    er: erPct(agg.views, agg.likes, agg.comments, agg.shares),
+    today: 0,
+    status: creatorStatus(accounts, dto.is_active),
+    updated: '—',
+    trend: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    role: 'creator',
+    tg: { connected: false, access: 'none', notify: false },
+  }
+}
+
+function mapContent(v: ContentDTO): Video {
+  return {
+    ti: (v.description ?? '').slice(0, 80) || 'Без названия',
+    a: '',
+    pl: 'TT',
+    views: v.views ?? 0,
+    likes: v.likes ?? 0,
+    comments: v.comments ?? 0,
+    shares: v.shares ?? 0,
+    er: erPct(v.views, v.likes, v.comments, v.shares),
+    dur: '',
+    d: v.content_date,
+    status: 'ok',
+    checked: v.parsed_at ?? v.content_date,
+    hue: 0,
+    prod: v.article ?? '',
+    art: v.article ?? '',
+    description: v.description,
+  }
+}
+
+// ── Creators (real: /creators) ───────────────────────────────────────────────
+export const getCreators = async (): Promise<Creator[]> => {
+  const res = await http<{ total: number; items?: CreatorDTO[] }>('/creators')
+  const list = (res.items ?? []).map((d) => mapCreator(d))
+  store.setCreators(list)
+  return list
+}
+
+export const getCreator = async (idOrHandle: string): Promise<Creator | undefined> => {
+  let id = idOrHandle
+  if (idOrHandle.startsWith('@')) {
+    let cached = store.getCreator(idOrHandle)
+    if (!cached) {
+      await getCreators()
+      cached = store.getCreator(idOrHandle)
+    }
+    if (!cached) return undefined
+    id = cached.id
+  }
+  const dto = await http<CreatorDetailDTO>(`/creators/${id}`)
+  const c = mapCreator(dto, dto.accounts)
+  store.upsertCreator(c)
+  return c
+}
+
+export const createCreator = async (input: NewCreatorInput): Promise<Creator> => {
+  const dto = await http<CreatorDTO>('/creators', {
+    method: 'POST',
+    body: JSON.stringify({ display_name: input.name, tags: input.tags ?? [] }),
+  })
+  const c = mapCreator(dto)
+  store.upsertCreator(c)
+  return c
+}
+
+export interface CreateCreatorResult {
+  creator: Creator
+  /** сколько ссылок-площадок реально привязалось */
+  attached: number
+  /** сообщения ошибок по непривязанным ссылкам (например, 402 «Not enough credits») */
+  errors: string[]
+}
+
+/** Full add-creator flow: create the person, then attach each social URL as an account. */
+export async function createCreatorFromDraft(draft: CreatorDraft, opts?: { isSearchArticles?: boolean }): Promise<CreateCreatorResult> {
+  const links = parseLinks(draft.url).filter((l) => l.url)
+  // Пустое имя — берём @handle первой распознанной ссылки (UI обещает «имя
+  // подтянем из профиля»); «Новый креатор» — только если и хэндла нет.
+  const firstHandle = links.find((l) => l.handle)?.handle
+  const name =
+    [draft.name, draft.surname].filter(Boolean).join(' ').trim() ||
+    (firstHandle ? firstHandle.replace(/^@/, '') : 'Новый креатор')
+  const created = await http<CreatorDTO>('/creators', {
+    method: 'POST',
+    body: JSON.stringify({ display_name: name, tags: draft.tags ?? [] }),
+  })
+  let attached = 0
+  const errors: string[] = []
+  for (const l of links) {
+    try {
+      await http(`/creators/${created.id}/accounts`, {
+        method: 'POST',
+        body: JSON.stringify({ url: l.url, is_search_articles: opts?.isSearchArticles ?? false }),
+      })
+      attached++
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e))
+    }
+  }
+  let full: Creator
+  try {
+    const detail = await http<CreatorDetailDTO>(`/creators/${created.id}`)
+    full = mapCreator(detail, detail.accounts)
+  } catch {
+    full = mapCreator(created)
+  }
+  store.upsertCreator(full)
+  store.setLastCreated(full)
+  return { creator: full, attached, errors }
+}
+
+export const updateCreatorApi = async (
+  id: string,
+  patch: { display_name?: string; curator_id?: string | null; tags?: string[]; is_active?: boolean },
+): Promise<void> => {
+  await http(`/creators/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+}
+
+export const deleteCreatorApi = async (id: string): Promise<void> => {
+  await http(`/creators/${id}`, { method: 'DELETE' })
+  store.removeCreatorById(id)
+}
+
+// ── Creator accounts + content ───────────────────────────────────────────────
+export const getCreatorAccounts = async (creatorId: string): Promise<SocialAccount[]> => {
+  const res = await http<AccountDTO[] | { items?: AccountDTO[] }>(`/creators/${creatorId}/accounts`)
+  const arr = Array.isArray(res) ? res : res.items ?? []
+  return arr.map((a) => mapAccount(a, creatorId))
+}
+
+export const addCreatorAccount = async (creatorId: string, url: string, isSearchArticles = false): Promise<void> => {
+  await http(`/creators/${creatorId}/accounts`, {
+    method: 'POST',
+    body: JSON.stringify({ url, is_search_articles: isSearchArticles }),
+  })
+}
+
+export const getCreatorContent = async (creatorId: string): Promise<Video[]> => {
+  const res = await http<ContentDTO[] | { items?: ContentDTO[] }>(`/creators/${creatorId}/content`)
+  const arr = Array.isArray(res) ? res : res.items ?? []
+  return arr.map(mapContent)
+}
+
+function mapAllVideoRow(v: ContentDTO): AllVideoRow {
+  return {
+    d: v.content_date,
+    ti: (v.description ?? '').slice(0, 80) || 'Без названия',
+    by: '',
+    u: '',
+    pl: 'TT',
+    art: v.article ?? '',
+    prod: v.article ?? '',
+    cur: '',
+    views: v.views ?? 0,
+    likes: v.likes ?? 0,
+    com: v.comments ?? 0,
+    shares: v.shares ?? 0,
+    er: erPct(v.views, v.likes, v.comments, v.shares),
+    status: 'ok',
+  }
+}
+
+// ── Videos / content (real: /analytics/content) ──────────────────────────────
+export const getVideos = async (): Promise<Video[]> => {
+  const res = await http<{ total: number; items?: ContentDTO[] }>('/analytics/content')
+  const list = (res.items ?? []).map(mapContent)
+  store.setVideos(list)
+  return list
+}
+export const getAllVideos = async (): Promise<AllVideoRow[]> => {
+  const res = await http<{ total: number; items?: ContentDTO[] }>('/analytics/content')
+  return (res.items ?? []).map(mapAllVideoRow)
+}
 export const getWorkers = (): Promise<Worker[]> => mock(WORKERS)
+
+// ── Analytics summary (real: /analytics/summary) ─────────────────────────────
+interface AnalyticsPlatformDTO {
+  platform: Platform
+  views: number
+  share_pct: number
+}
+interface AnalyticsSeriesDTO {
+  period: string
+  views: number
+  videos?: number
+}
+interface AnalyticsSummaryDTO {
+  total_views: number
+  total_videos: number
+  avg_er: number
+  growth_views_pct: number
+  platforms: AnalyticsPlatformDTO[]
+  series: AnalyticsSeriesDTO[]
+}
+export interface AnalyticsSummary {
+  totalViews: number
+  totalVideos: number
+  avgEr: number
+  growthPct: number
+  platforms: Array<{ pl: Platform; views: number; share: number }>
+  series: Array<{ period: string; views: number; videos: number }>
+}
+export const getAnalyticsSummary = async (): Promise<AnalyticsSummary> => {
+  const d = await http<AnalyticsSummaryDTO>('/analytics/summary')
+  return {
+    totalViews: d.total_views ?? 0,
+    totalVideos: d.total_videos ?? 0,
+    avgEr: d.avg_er ?? 0,
+    growthPct: d.growth_views_pct ?? 0,
+    platforms: (d.platforms ?? []).map((p) => ({ pl: p.platform, views: p.views, share: p.share_pct })),
+    series: (d.series ?? []).map((s) => ({ period: s.period, views: s.views, videos: s.videos ?? 0 })),
+  }
+}
+
+// ── Quota (real: /me/quota) ──────────────────────────────────────────────────
+interface QuotaDTO {
+  monthly_remaining: number
+  monthly_allowance: number
+  purchased_remaining: number
+  spent_total: number
+  total_remaining: number
+  pct_used: number
+  refilled_at: string | null
+}
+export const getQuota = async (): Promise<{ used: number; limit: number; pct: number }> => {
+  const d = await http<QuotaDTO>('/me/quota')
+  const limit = d.monthly_allowance ?? 0
+  const used = Math.max(0, limit - (d.monthly_remaining ?? 0))
+  const q = { used, limit, pct: d.pct_used ?? 0 }
+  store.setQuota(q)
+  return q
+}
+
+// ── Workspace schedule (real: /workspace/schedule) ───────────────────────────
+interface ScheduleDTO {
+  enabled: boolean
+  frequency: string
+  time: string | null
+  limit_per_day: number | null
+  days: number[] | null
+}
+export const getSchedule = async (): Promise<Schedule> => {
+  const d = await http<ScheduleDTO>('/workspace/schedule')
+  const s: Schedule = {
+    enabled: d.enabled,
+    frequency: (d.frequency as Schedule['frequency']) || 'manual',
+    time: d.time ?? '06:00',
+    perDay: d.limit_per_day ?? 30,
+    days: d.days ?? [],
+  }
+  store.setSchedule(s)
+  return s
+}
+export const saveSchedule = async (s: Schedule): Promise<void> => {
+  await http('/workspace/schedule', {
+    method: 'PUT',
+    body: JSON.stringify({
+      enabled: s.enabled,
+      frequency: s.frequency,
+      time: s.time,
+      limit_per_day: s.perDay,
+      days: s.days,
+    }),
+  })
+  store.setSchedule(s)
+}
 
 // ── WB sales (content → Wildberries) ────────────────────────────────────────
 export const getWbSales = (): Promise<WbSale[]> => mock(WB_SALES)
 
-// ── Account ─────────────────────────────────────────────────────────────────
-export const getTeam = (): Promise<TeamMember[]> => mock(TEAM)
+// ── Team + invites (real) ────────────────────────────────────────────────────
+interface TeamMemberDTO {
+  id: string
+  email: string | null
+  role: string
+  is_active: boolean
+  created_at: string
+}
+const ROLE_LABEL: Record<string, string> = { owner: 'Владелец', manager: 'Менеджер', curator: 'Куратор', creator: 'Креатор' }
+const fmtDate = (iso: string): string => {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return isNaN(d.getTime())
+    ? iso.slice(0, 10)
+    : `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`
+}
+function mapTeamMember(m: TeamMemberDTO): TeamMember {
+  return {
+    name: m.email ? m.email.split('@')[0] : ROLE_LABEL[m.role] ?? m.role,
+    mail: m.email ?? '',
+    role: ROLE_LABEL[m.role] ?? m.role,
+    creators: 0,
+    last: fmtDate(m.created_at),
+    st: m.is_active ? 'ok' : 'error',
+  }
+}
+export const getTeam = async (): Promise<TeamMember[]> => {
+  const arr = await http<TeamMemberDTO[]>('/team/members')
+  return (arr ?? []).map(mapTeamMember)
+}
+export const deleteTeamMember = (userId: string): Promise<void> =>
+  http(`/team/members/${userId}`, { method: 'DELETE' })
+
+interface InviteDTO {
+  id: string
+  role: string
+  created_at: string
+  expires_at: string
+  revoked_at: string | null
+  token?: string
+  url?: string
+}
+function mapInvite(i: InviteDTO): Invite {
+  return {
+    token: i.token ?? i.id,
+    url: i.url,
+    role: (i.role === 'manager' ? 'manager' : 'creator') as InviteRole,
+    createdAt: fmtDate(i.created_at),
+    expiresAt: fmtDate(i.expires_at),
+    joined: 0,
+    revoked: !!i.revoked_at,
+  }
+}
+export const getInvites = async (): Promise<Invite[]> => {
+  const arr = await http<InviteDTO[]>('/team/invites')
+  return (arr ?? []).map(mapInvite)
+}
+export const createInvite = async (role: InviteRole, ttlDays: number): Promise<Invite> => {
+  const dto = await http<InviteDTO>('/team/invites', {
+    method: 'POST',
+    body: JSON.stringify({ role, expires_in_days: ttlDays }),
+  })
+  return mapInvite(dto)
+}
+export const revokeInvite = (token: string): Promise<void> =>
+  http(`/team/invites/${token}`, { method: 'DELETE' })
+
+// ── Billing (no endpoints yet — local/next-pass) ─────────────────────────────
 export const getInvoices = (): Promise<Invoice[]> => mock(INVOICES)
 export const getTiers = (): Promise<Tier[]> => mock(TIERS)
 
-// ── Auth (mock) ─────────────────────────────────────────────────────────────
-const AUTH_DELAY = 480
-
-export async function apiLogin(email: string, _password: string): Promise<SessionUser> {
-  await mock(null, AUTH_DELAY)
-  return { name: 'Анна Краснова', email, role: 'team', teamRole: 'owner', workspace: 'SeaSilk Content', title: 'Владелец' }
+// ── Keywords (real: /workspace/keywords, /creators/{id}/keywords) ─────────────
+export interface KeywordItem {
+  id: string
+  keyword: string
+  scope: string
+  creator_id: string | null
+}
+export const getWorkspaceKeywords = (): Promise<KeywordItem[]> => http<KeywordItem[]>('/workspace/keywords')
+export const addWorkspaceKeyword = (keyword: string): Promise<KeywordItem> =>
+  http('/workspace/keywords', { method: 'POST', body: JSON.stringify({ keyword }) })
+export const deleteWorkspaceKeyword = (id: string): Promise<void> =>
+  http(`/workspace/keywords/${id}`, { method: 'DELETE' })
+export const getCreatorKeywords = (creatorId: string): Promise<KeywordItem[]> =>
+  http<KeywordItem[]>(`/creators/${creatorId}/keywords`)
+export const addCreatorKeyword = (creatorId: string, keyword: string): Promise<KeywordItem> =>
+  http(`/creators/${creatorId}/keywords`, { method: 'POST', body: JSON.stringify({ keyword }) })
+export const deleteCreatorKeyword = (creatorId: string, keywordId: string): Promise<void> =>
+  http(`/creators/${creatorId}/keywords/${keywordId}`, { method: 'DELETE' })
+/** Replace-all: delete the creator's existing keywords, then add the given list. */
+export const replaceCreatorKeywords = async (creatorId: string, keywords: string[]): Promise<void> => {
+  const current = await getCreatorKeywords(creatorId)
+  await Promise.all(current.map((k) => deleteCreatorKeyword(creatorId, k.id).catch(() => {})))
+  await Promise.all(keywords.map((kw) => addCreatorKeyword(creatorId, kw).catch(() => {})))
 }
 
-export async function apiSignup(workspace: string, email: string, _password: string): Promise<SessionUser> {
-  await mock(null, AUTH_DELAY)
-  return { name: 'Анна Краснова', email, role: 'team', teamRole: 'owner', workspace, title: 'Владелец' }
+// ── WB articles (real: /creators/{id}/articles) ──────────────────────────────
+interface ArticleDTO {
+  id: string
+  creator_id: string
+  art: string
+}
+export const getCreatorArticles = async (creatorId: string): Promise<Article[]> => {
+  const arr = await http<ArticleDTO[]>(`/creators/${creatorId}/articles`)
+  return (arr ?? []).map((a) => ({ id: a.id, art: a.art, product: a.art }))
+}
+export const addCreatorArticle = async (creatorId: string, art: string): Promise<Article> => {
+  const a = await http<ArticleDTO>(`/creators/${creatorId}/articles`, {
+    method: 'POST',
+    body: JSON.stringify({ art }),
+  })
+  return { id: a.id, art: a.art, product: a.art }
+}
+export const deleteCreatorArticle = (creatorId: string, articleId: string): Promise<void> =>
+  http(`/creators/${creatorId}/articles/${articleId}`, { method: 'DELETE' })
+
+// ── Reparse (real: /bloggers/{blogger_id}/reparse) ───────────────────────────
+export const reparseBlogger = (bloggerId: string): Promise<void> =>
+  http(`/bloggers/${bloggerId}/reparse`, { method: 'POST' })
+
+// ── Auth (real — FastAPI JWT bearer) ─────────────────────────────────────────
+
+/** FastAPI AuthUserResponse (also the shape returned by GET /me). */
+interface AuthUserDTO {
+  id: string
+  email: string | null
+  role: string
+  workspace_name: string | null
+  display_name: string | null
+  curator_id: string | null
+  tags: string[]
+  is_active: boolean
+  created_at: string
+}
+interface AuthResponse {
+  access_token: string
+  token_type?: string
+  user: AuthUserDTO
 }
 
-export async function apiCreatorLogin(login: string, _password: string): Promise<SessionUser> {
-  await mock(null, AUTH_DELAY)
-  return { name: 'Соня Туркина', email: login, role: 'creator', handle: '@sonya.smm' }
+const TITLE_BY_ROLE: Record<string, string> = {
+  owner: 'Владелец',
+  manager: 'Менеджер',
+  curator: 'Куратор',
+  creator: 'Креатор',
 }
 
+/** Map a backend user DTO onto the frontend SessionUser (owner/curator → team). */
+function mapUser(u: AuthUserDTO): SessionUser {
+  const isCreator = u.role === 'creator'
+  return {
+    id: u.id,
+    name: u.display_name || (u.email ? u.email.split('@')[0] : '') || 'Пользователь',
+    email: u.email ?? '',
+    role: isCreator ? 'creator' : 'team',
+    teamRole: u.role === 'manager' ? 'manager' : u.role === 'owner' ? 'owner' : undefined,
+    workspace: u.workspace_name ?? undefined,
+    curatorId: u.curator_id ?? undefined,
+    title: TITLE_BY_ROLE[u.role],
+  }
+}
+
+export async function apiLogin(email: string, password: string): Promise<SessionUser> {
+  const res = await http<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+  setToken(res.access_token)
+  return mapUser(res.user)
+}
+
+export async function apiSignup(workspace: string, email: string, password: string): Promise<SessionUser> {
+  const res = await http<AuthResponse>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ workspace_name: workspace, email, password }),
+  })
+  setToken(res.access_token)
+  return mapUser(res.user)
+}
+
+/** Creator with email+password credentials — same JWT endpoint, role=creator. */
+export async function apiCreatorLogin(login: string, password: string): Promise<SessionUser> {
+  const res = await http<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ email: login, password }) })
+  setToken(res.access_token)
+  return mapUser(res.user)
+}
+
+/** Creator portal: one-time onboarding token → session (OpenAPI: /portal/token-login). */
 export async function apiCreatorLoginByToken(token: string): Promise<SessionUser> {
-  await mock(null, AUTH_DELAY)
-  const c = store.lookupPortalToken(token)
-  if (!c) throw new Error('Ссылка недействительна или отозвана')
-  return { name: c.name, email: c.h + '@smip', role: 'creator', handle: c.h }
+  const res = await http<AuthResponse>('/portal/token-login', { method: 'POST', body: JSON.stringify({ token }) })
+  setToken(res.access_token)
+  return mapUser(res.user)
 }
 
-export async function apiCreatorLoginByPin(pin: string): Promise<SessionUser> {
-  await mock(null, AUTH_DELAY)
-  const c = store.lookupPortalPin(pin)
-  if (!c) throw new Error('Неверный PIN-код')
-  return { name: c.name, email: c.h + '@smip', role: 'creator', handle: c.h }
+/** POST /auth/logout (best-effort) then clear the local session/token. */
+export async function apiLogout(): Promise<void> {
+  try {
+    await http('/auth/logout', { method: 'POST' })
+  } catch {
+    /* clear locally regardless of the network result */
+  }
+  clearSession()
 }
 
-export async function apiManagerJoin(token: string, name: string, email: string, _password: string): Promise<SessionUser> {
-  await mock(null, AUTH_DELAY)
-  return { name, email, role: 'team', teamRole: 'manager', workspace: 'SeaSilk Content', title: 'Менеджер' }
+export async function apiManagerJoin(token: string, name: string, email: string, password: string): Promise<SessionUser> {
+  const res = await http<AuthResponse>('/team/join', {
+    method: 'POST',
+    body: JSON.stringify({ token, name, email, password }),
+  })
+  setToken(res.access_token)
+  return mapUser(res.user)
 }

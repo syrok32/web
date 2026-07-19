@@ -5,7 +5,7 @@
 // reads/writes this store; swapping it for a real backend stays localized.
 
 import type { Article, Creator, Invite, InviteRole, Platform, QuotaAction, Schedule, Tier, TierKey, Video, WbMode } from './types'
-import { CREATORS, TIERS, VIDEOS } from './mock'
+import { CREATORS, TIERS, VIDEOS, buildCreatorAccounts, slugFromHandle } from './mock'
 
 type Listener = () => void
 
@@ -30,8 +30,8 @@ const SEED_ARTICLES: Record<string, Article[]> = {
 // global auto-collect schedule (one per workspace, not per creator)
 const DEFAULT_SCHEDULE: Schedule = { enabled: true, time: '06:00', perDay: 30, days: [0, 1, 2, 3, 4], frequency: 'daily' }
 
-let creators: Creator[] = clone(CREATORS)
-let videos: Video[] = clone(VIDEOS)
+let creators: Creator[] = []
+let videos: Video[] = []
 let invites: Invite[] = clone(SEED_INVITES)
 let articles: Record<string, Article[]> = clone(SEED_ARTICLES)
 let globalSchedule: Schedule = clone(DEFAULT_SCHEDULE)
@@ -54,14 +54,23 @@ export interface NewCreatorInput {
   wbMode?: WbMode
 }
 
+// Runtime counter so creators created in one session get unique ids without
+// Math.random. Seeds use fixed literals; this only runs on user action.
+let creatorSeq = 0
+
 function buildCreator(input: NewCreatorInput): Creator {
   const h = input.handle.startsWith('@') ? input.handle : '@' + input.handle
+  const plats: Platform[] = input.plats.length ? input.plats : ['TT']
+  const name = input.name.trim() || 'Новый креатор'
+  const id = `cr_${slugFromHandle(h)}_${++creatorSeq}`
   return {
-    name: input.name.trim() || 'Новый креатор',
+    id,
+    name,
     h,
     tags: input.tags?.length ? input.tags : ['Новый'],
     curator: input.curator?.trim() || 'Анна Краснова',
-    plats: input.plats.length ? input.plats : ['TT'],
+    plats,
+    accounts: buildCreatorAccounts(id, h, name, plats),
     wbKeywords: input.wbKeywords ?? [],
     wbMode: input.wbMode ?? 'relevant',
     followers: 0,
@@ -71,7 +80,7 @@ function buildCreator(input: NewCreatorInput): Creator {
     views: 0,
     likes: 0,
     comments: 0,
-    reposts: 0,
+    shares: 0,
     er: '—',
     today: 0,
     status: 'parsing',
@@ -79,7 +88,6 @@ function buildCreator(input: NewCreatorInput): Creator {
     trend: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     role: 'creator',
     tg: { connected: false, access: 'none', notify: false },
-    access: { login: h.replace('@', '') + '@smip', status: 'pending', issued: 'сегодня' },
   }
 }
 
@@ -121,6 +129,9 @@ const SEED_BILLING: Billing = {
 // Quota cost per action
 const QUOTA_COST: Record<QuotaAction, number> = { video: 1, profile: 2, reparse: 1 }
 let billing: Billing = clone(SEED_BILLING)
+
+// Real quota hydrated from GET /me/quota (null until loaded → billing fallback).
+let realQuota: { used: number; limit: number; pct: number } | null = null
 
 // pending selection while the user moves through the Pay flow (select → checkout
 // → success); applied to `billing` only on success so the modals stay in sync.
@@ -168,17 +179,47 @@ function deriveHandle(url: string, name: string): string {
   return '@' + (slug || 'creator') + Math.floor(Math.random() * 90 + 10)
 }
 
+/**
+ * Resolve a creator by id OR handle (with or without the leading @). Identity is
+ * id-based (primary key); handle lookups stay supported for existing callers.
+ */
+const matches = (c: Creator, key: string): boolean =>
+  c.id === key || c.h === key || c.h.replace('@', '') === key
+
 export const store = {
   getCreators: (): Creator[] => creators,
   getVideos: (): Video[] => videos,
-  getCreator: (handle: string): Creator | undefined =>
-    creators.find((c) => c.h === handle || c.h.replace('@', '') === handle),
+  getCreator: (idOrHandle: string): Creator | undefined =>
+    creators.find((c) => matches(c, idOrHandle)),
   allTags(): string[] {
     const all = new Set<string>()
     creators.forEach((c) => c.tags.forEach((t) => all.add(t)))
     return [...all].sort()
   },
   getVersion: (): number => version,
+
+  // ── hydration setters (populated from the real API via api/client) ──────────
+  setCreators(list: Creator[]): void {
+    creators = list
+    emit()
+  },
+  upsertCreator(c: Creator): void {
+    const i = creators.findIndex((x) => x.id === c.id)
+    creators = i >= 0 ? creators.map((x) => (x.id === c.id ? c : x)) : [c, ...creators]
+    emit()
+  },
+  removeCreatorById(id: string): void {
+    creators = creators.filter((c) => c.id !== id)
+    emit()
+  },
+  setVideos(list: Video[]): void {
+    videos = list
+    emit()
+  },
+  setLastCreated(c: Creator | null): void {
+    lastCreated = c
+    emit()
+  },
 
   subscribe(listener: Listener): () => void {
     listeners.add(listener)
@@ -195,26 +236,26 @@ export const store = {
   },
 
   setCreatorTg(handle: string, patch: Partial<Creator['tg']>): void {
-    creators = creators.map((c) => (c.h === handle ? { ...c, tg: { ...c.tg, ...patch } } : c))
+    creators = creators.map((c) => (matches(c, handle) ? { ...c, tg: { ...c.tg, ...patch } } : c))
     emit()
   },
 
   // ── creator CRUD ──────────────────────────────────────────────────────────
   updateCreator(handle: string, patch: Partial<Creator>): void {
-    creators = creators.map((c) => (c.h === handle ? { ...c, ...patch } : c))
+    creators = creators.map((c) => (matches(c, handle) ? { ...c, ...patch } : c))
     emit()
   },
   addCreatorPlatform(handle: string, platform: Platform): void {
-    creators = creators.map((c) => (c.h === handle && !c.plats.includes(platform) ? { ...c, plats: [...c.plats, platform] } : c))
+    creators = creators.map((c) => (matches(c, handle) && !c.plats.includes(platform) ? { ...c, plats: [...c.plats, platform] } : c))
     emit()
   },
   removeCreatorPlatform(handle: string, platform: Platform): void {
-    creators = creators.map((c) => (c.h === handle ? { ...c, plats: c.plats.filter((p) => p !== platform) } : c))
+    creators = creators.map((c) => (matches(c, handle) ? { ...c, plats: c.plats.filter((p) => p !== platform) } : c))
     emit()
   },
   /** Archive = remove from the active list (demo: reload restores seeds). */
   archiveCreator(handle: string): void {
-    creators = creators.filter((c) => c.h !== handle)
+    creators = creators.filter((c) => !matches(c, handle))
     emit()
   },
 
@@ -298,7 +339,8 @@ export const store = {
     const exp = new Date(now.getTime() + ttlDays * 86400000)
     const fmtDate = (d: Date) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`
     const token = Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8)
-    const inv: Invite = { token, role, createdAt: fmtDate(now), expiresAt: fmtDate(exp), joined: 0 }
+    // OpenAPI InviteCreated.url — only known here at creation time.
+    const inv: Invite = { token, url: INVITE_BASE + token, role, createdAt: fmtDate(now), expiresAt: fmtDate(exp), joined: 0 }
     invites = [inv, ...invites]
     emit()
     return inv
@@ -308,25 +350,22 @@ export const store = {
     emit()
   },
 
-  // ── creator portal access (token-URL + PIN) ──────────────────────────────
-  generatePortalAccess(handle: string): { token: string; pin: string } {
+  // ── creator portal access (token-URL invite, no PIN) ─────────────────────
+  generatePortalAccess(handle: string): { token: string; url: string } {
     const token = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 8)
-    const pin = String(Math.floor(100000 + Math.random() * 900000))
+    const url = PORTAL_BASE + token
     const now = new Date()
     const issued = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`
-    creators = creators.map((c) => c.h === handle ? { ...c, portalAccess: { token, pin, issued } } : c)
+    creators = creators.map((c) => matches(c, handle) ? { ...c, portalAccess: { token, url, issued } } : c)
     emit()
-    return { token, pin }
+    return { token, url }
   },
   revokePortalAccess(handle: string): void {
-    creators = creators.map((c) => c.h === handle && c.portalAccess ? { ...c, portalAccess: { ...c.portalAccess, revoked: true } } : c)
+    creators = creators.map((c) => matches(c, handle) && c.portalAccess ? { ...c, portalAccess: { ...c.portalAccess, revoked: true } } : c)
     emit()
   },
   lookupPortalToken(token: string): Creator | null {
     return creators.find((c) => c.portalAccess?.token === token && !c.portalAccess.revoked) ?? null
-  },
-  lookupPortalPin(pin: string): Creator | null {
-    return creators.find((c) => c.portalAccess?.pin === pin && !c.portalAccess.revoked) ?? null
   },
 
   // ── billing / tiers ───────────────────────────────────────────────────────
@@ -357,8 +396,14 @@ export const store = {
 
   // ── quota tracking ────────────────────────────────────────────────────────
   getQuota(): { used: number; limit: number; pct: number } {
+    if (realQuota) return realQuota
     const { quotaUsed: used, quotaLimit: limit } = billing
     return { used, limit, pct: limit > 0 ? Math.round((used / limit) * 100) : 0 }
+  },
+  /** Hydrate the real quota from the API (see api/client getQuota). */
+  setQuota(q: { used: number; limit: number; pct: number }): void {
+    realQuota = q
+    emit()
   },
   consumeQuota(action: QuotaAction, count = 1): boolean {
     const cost = (QUOTA_COST[action] ?? 1) * count
@@ -375,3 +420,7 @@ export const store = {
 
 /** Public base for invite links (swap for the real domain when the backend lands). */
 export const INVITE_BASE = 'https://app.smip.ru/invite/'
+
+/** Public base for creator-portal invite links (token-URL, no PIN).
+ *  Token is a `?t=` query param so Portal.tsx's parser and the exact `/portal` route match it. */
+export const PORTAL_BASE = 'https://app.smip.ru/portal?t='

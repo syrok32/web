@@ -38,7 +38,7 @@
 .app .disp { letter-spacing: -0.03em; }
 
 /* ── Единый ритм плотности ────────────────────────────────────────────────── */
-.app main { gap: 22px; padding: 24px 32px 40px; }
+.app main { gap: var(--space-6); padding: var(--space-6) var(--space-8) var(--space-10); }
 
 /* карточки: единый padding 18px, единый радиус */
 .app .glass { border-radius: 16px; }
@@ -55,7 +55,7 @@
 
 /* заголовки экранов — компактнее, без огромных кеглей */
 .app .screen-head h1.disp { font-size: 30px; line-height: 1.05; }
-.app .screen-head .upper { margin-bottom: 9px; }
+.app .screen-head .upper { margin-bottom: var(--space-2); }
 
 /* ── Кнопки в кабинете: минт-свечение на primary ────────────────────────────── */
 .app .btn.primary:hover {

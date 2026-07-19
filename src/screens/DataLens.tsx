@@ -7,25 +7,56 @@ import { useNavigate } from 'react-router-dom'
 import { Shell, Topstrip } from '@/components/Shell'
 import { useToast } from '@/lib/toast'
 import { Ic, ParseStatus, PLAT_MAP, PLAT_SHARE_DOT, Spark } from '@/components/ui'
+import { ErrorState } from '@/components/States'
+import { useApi } from '@/lib/useApi'
+import { useStore } from '@/lib/useStore'
+import { getAnalyticsSummary, getCreators } from '@/api/client'
+import { store } from '@/data/store'
+import { fmt, fmtR } from '@/lib/format'
 import { downloadTextPdf } from '@/lib/pdf'
-import type { Platform } from '@/data/types'
 
 // ── 06 · DataLens (advanced layer) ──────────────────────────────────────────
 const DL_TABS = ['Сводка', 'Когорты', 'Площадки', 'Креаторы']
 const CHART_TYPES = ['Линия', 'Бары', 'Накопит.']
 
-const CONTACTS_SEED = [
-  { name: 'Марина Лебедева', role: 'SMM-директор', reach: '11М', er: '5,9%', pl: 'TT' as const },
-  { name: 'Игорь Соколов', role: 'Контент-менеджер', reach: '4,1М', er: '4,2%', pl: 'YT' as const },
-  { name: 'Алина Веденеева', role: 'Куратор', reach: '2,6М', er: '6,1%', pl: 'IG' as const },
-  { name: 'Дима Лосев', role: 'Топ-креатор', reach: '8,4М', er: '7,8%', pl: 'TT' as const },
-  { name: 'Соня Туркина', role: 'Криэтор', reach: '2,1М', er: '5,2%', pl: 'IG' as const },
-]
-
 export function AppDataLens() {
   const toast = useToast()
   const [activeTab, setActiveTab] = useState(0)
   const [chartType, setChartType] = useState(0)
+  const { data: summary, loading, error, reload } = useApi(getAnalyticsSummary, [])
+  const { loading: creatorsLoading } = useApi(getCreators, [])
+  const creators = useStore(() => store.getCreators())
+
+  // ── real data (empty backend → zeros/empty; render gracefully, never faked) ──
+  const totalViews = summary?.totalViews ?? 0
+  const growthPct = summary?.growthPct ?? 0
+  const avgEr = summary?.avgEr ?? 0
+  const platforms = summary?.platforms ?? []
+  const seriesViews = summary?.series.map((p) => p.views) ?? []
+
+  const engagement = creators.reduce((s, c) => s + c.likes + c.comments + c.shares, 0)
+  const accounts = creators.reduce((s, c) => s + c.accounts.length, 0)
+
+  const signPct = (n: number) => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(1).replace('.', ',') + '%'
+  const erStr = avgEr > 0 ? avgEr.toFixed(1).replace('.', ',') + '%' : '—'
+  const platformShares = platforms.map((p) => `${PLAT_MAP[p.pl]?.name ?? p.pl} ${Math.round(p.share)}%`).join(' · ')
+
+  // KPI cells map to real aggregates; metrics with no backing endpoint show "—".
+  const kpis: Array<[string, string, string, boolean?]> = [
+    ['Просмотры', totalViews > 0 ? fmt(totalViews) : '—', totalViews > 0 ? signPct(growthPct) : ''],
+    ['Вовлечённость', engagement > 0 ? fmt(engagement) : '—', ''],
+    ['Ср. ER', erStr, ''],
+    ['Рост базы', '—', ''],
+    ['Активных площадок', accounts > 0 ? String(accounts) : '—', ''],
+    ['Стоимость просмотра', '—', '', true],
+  ]
+
+  // Top creators by reach — replaces the old hand-seeded "контакты" list.
+  const contacts = [...creators]
+    .sort((a, b) => b.followers - a.followers)
+    .slice(0, 5)
+    .map((c) => ({ name: c.name, role: c.h, reach: fmtR(c.followers), er: c.er, pl: c.plats[0] }))
+
   return (
     <Shell active="analytics">
       <Topstrip
@@ -40,14 +71,12 @@ export function AppDataLens() {
               className="btn sm ghost"
               onClick={() => {
                 downloadTextPdf('datalens-q2-2026.pdf', 'DataLens · отчёт Q2 2026', [
-                  'Пространство: SeaSilk Content',
+                  `Просмотры всего: ${totalViews > 0 ? fmt(totalViews) : '—'}`,
+                  `Прирост: ${totalViews > 0 ? signPct(growthPct) : '—'}`,
+                  `Средний ER: ${erStr}`,
+                  `Активных креаторов: ${creators.length}`,
                   '',
-                  'Просмотры всего: 64,2M',
-                  'Прирост: +12,1%',
-                  'Средний ER: 6,1%',
-                  'Активных креаторов: 18',
-                  '',
-                  'Доли площадок: TikTok 41% · YouTube 34% · Instagram 18% · VK 5% · Threads 2%',
+                  `Доли площадок: ${platformShares || 'нет данных'}`,
                 ])
                 toast.success('Отчёт скачан — datalens-q2-2026.pdf')
               }}
@@ -89,20 +118,11 @@ export function AppDataLens() {
       </div>
 
       <div className="kpi">
-        {(
-          [
-            ['Просмотры', '64,2M', '+22%'],
-            ['Вовлечённость', '3,9M', '+14%'],
-            ['Ср. ER', '6,1%', '+0,3 пп'],
-            ['Рост базы', '+2,1M', '+18%'],
-            ['Активных площадок', '328', '+24'],
-            ['Стоимость просмотра', '₽ 0,8', '−9%', true],
-          ] as Array<[string, string, string, boolean?]>
-        ).map(([l, v, d, f]) => (
+        {kpis.map(([l, v, d, f]) => (
           <div className={'kpi-cell' + (f ? ' featured' : '')} key={l}>
             <div className="l">{l}</div>
             <div className="v">{v}</div>
-            <div className="d up">↗ {d}</div>
+            {d && <div className="d up">↗ {d}</div>}
           </div>
         ))}
       </div>
@@ -124,27 +144,33 @@ export function AppDataLens() {
               ))}
             </div>
           </div>
-          <Spark data={[12, 14, 13, 16, 18, 17, 22, 24, 21, 26, 28, 27, 32, 34, 36, 40, 38, 42, 46, 48, 52, 56]} h={220} fill />
+          {error ? (
+            <ErrorState desc="Не удалось загрузить аналитику." onRetry={reload} />
+          ) : loading ? (
+            <div className="sk" style={{ width: '100%', height: 220, borderRadius: 12 }} />
+          ) : seriesViews.length >= 2 ? (
+            <Spark data={seriesViews} h={220} fill />
+          ) : (
+            <div className="muted" style={{ height: 220, display: 'grid', placeItems: 'center', fontSize: 13 }}>
+              Пока нет данных за период
+            </div>
+          )}
         </div>
         <div className="glass" style={{ padding: 28 }}>
           <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 18 }}>Доля площадок</div>
-          {(
-            [
-              ['TT', '41%'],
-              ['YT', '34%'],
-              ['IG', '18%'],
-              ['VK', '5%'],
-              ['TH', '2%'],
-            ] as Array<[Platform, string]>
-          ).map(([p, v], i) => (
-            <div key={p} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-              <i style={{ width: 10, height: 10, borderRadius: 3, background: PLAT_SHARE_DOT[p], display: 'inline-block' }} />
-              <span style={{ flex: 1, fontSize: 13 }}>{PLAT_MAP[p].name}</span>
-              <span className="num" style={{ fontWeight: 600 }}>
-                {v}
-              </span>
-            </div>
-          ))}
+          {platforms.length ? (
+            platforms.map((p, i) => (
+              <div key={p.pl} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+                <i style={{ width: 10, height: 10, borderRadius: 3, background: PLAT_SHARE_DOT[p.pl], display: 'inline-block' }} />
+                <span style={{ flex: 1, fontSize: 13 }}>{PLAT_MAP[p.pl]?.name ?? p.pl}</span>
+                <span className="num" style={{ fontWeight: 600 }}>
+                  {Math.round(p.share)}%
+                </span>
+              </div>
+            ))
+          ) : (
+            <div className="muted" style={{ fontSize: 13, padding: '11px 0' }}>Нет данных</div>
+          )}
         </div>
       </div>
 
@@ -182,17 +208,23 @@ export function AppDataLens() {
           Топ-креаторы по reach и engagement rate
         </div>
         <div style={{ display: 'grid', gap: 0 }}>
-          {CONTACTS_SEED.map((contact, i) => (
-            <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 150px 100px 80px 60px', gap: 16, padding: '12px 0', alignItems: 'center', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 500 }}>{contact.name}</div>
-                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{contact.role}</div>
+          {contacts.length ? (
+            contacts.map((contact, i) => (
+              <div key={contact.name + i} style={{ display: 'grid', gridTemplateColumns: '1fr 150px 100px 80px 60px', gap: 16, padding: '12px 0', alignItems: 'center', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 500 }}>{contact.name}</div>
+                  <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{contact.role}</div>
+                </div>
+                <span style={{ fontSize: 13 }}>{contact.reach}</span>
+                <span className="num" style={{ fontWeight: 600, fontSize: 13 }}>{contact.er}</span>
+                <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--accent)' }}>{contact.pl ? PLAT_MAP[contact.pl]?.name ?? contact.pl : '—'}</span>
               </div>
-              <span style={{ fontSize: 13 }}>{contact.reach}</span>
-              <span className="num" style={{ fontWeight: 600, fontSize: 13 }}>{contact.er}</span>
-              <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--accent)' }}>{PLAT_MAP[contact.pl].name}</span>
+            ))
+          ) : (
+            <div className="muted" style={{ fontSize: 13, padding: '12px 0' }}>
+              {creatorsLoading ? 'Загрузка…' : 'Нет данных'}
             </div>
-          ))}
+          )}
         </div>
       </div>
     </Shell>

@@ -1,25 +1,42 @@
 // routes.tsx — single source of truth for the SMIP screen registry.
 // App.tsx turns this into <Route>s; ScreensIndex renders it as a sitemap.
+//
+// Screens are code-split via React.lazy: each route element is a Suspense-wrapped
+// lazy component, so a visitor on the landing page never downloads the cabinet,
+// analytics or billing screens. Vite emits one chunk per dynamic import (named
+// exports from the same module — Auth, Account, Pay — share a single chunk).
 
-import type { ReactElement } from 'react'
+import { lazy, Suspense } from 'react'
+import type { ComponentType, ReactElement } from 'react'
 import { FEATURES } from './lib/flags'
-import { Landing } from './screens/Landing'
-import { DesignKit } from './screens/DesignKit'
-import { AppLogin, AppSignup, AppOnboarding, AppCreatorLogin, AppManagerJoin, AppVerifyEmail } from './screens/Auth'
-import { AppDashboard } from './screens/Dashboard'
-import { AppCreators } from './screens/Creators'
-import { AppProfile } from './screens/Profile'
-import { AppVideos } from './screens/Videos'
-import { AppSales } from './screens/Sales'
-import { AppAddName, AppAddParsing } from './screens/AddFlow'
-import { AppCreatorAccess } from './screens/CreatorAccess'
-import { AppDataLens, AppDataLensStates, AppStates } from './screens/DataLens'
-import { AppCreatorAnalytics } from './screens/CreatorAnalytics'
-import { AppCuratorAnalytics } from './screens/CuratorAnalytics'
-import { AppWelcome } from './screens/Welcome'
-import { AppTeam, AppBilling, AppSettings } from './screens/Account'
-import { AppPaySelect, AppPayCheckout, AppPaySuccess, AppPayError, AppTrialEnding } from './screens/Pay'
-import { CreatorPortal } from './screens/Portal'
+
+/** Minimal full-frame fallback shown while a screen chunk loads. */
+function RouteFallback() {
+  return (
+    <div className="dk" aria-busy="true">
+      <div className="missing" style={{ color: 'var(--ink-3)' }}>
+        <div className="spinner" aria-hidden="true" />
+        <div>Загрузка…</div>
+      </div>
+    </div>
+  )
+}
+
+/** Wrap a dynamic import of a named export into a Suspense-bounded element. */
+function lazyEl(loader: () => Promise<{ default: ComponentType }>): ReactElement {
+  const C = lazy(loader)
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <C />
+    </Suspense>
+  )
+}
+
+/** Pick a named export from a module and present it as React.lazy's default. */
+const pick =
+  <M, K extends keyof M>(loader: () => Promise<M>, key: K) =>
+  () =>
+    loader().then((m) => ({ default: m[key] as ComponentType }))
 
 export interface RouteDef {
   path: string
@@ -29,43 +46,46 @@ export interface RouteDef {
 }
 
 export const ROUTES: RouteDef[] = [
-  { path: '/design-kit', label: 'Дизайн-кит', section: '00 · Система', element: <DesignKit /> },
+  { path: '/design-kit', label: 'Дизайн-кит', section: '00 · Система', element: lazyEl(pick(() => import('./screens/DesignKit'), 'DesignKit')) },
 
-  { path: '/', label: 'Лендинг', section: '01 · Маркетинг', element: <Landing /> },
+  { path: '/', label: 'Лендинг', section: '01 · Маркетинг', element: lazyEl(pick(() => import('./screens/Landing'), 'Landing')) },
 
-  { path: '/login', label: 'Вход', section: '02 · Вход', element: <AppLogin /> },
-  { path: '/signup', label: 'Регистрация', section: '02 · Вход', element: <AppSignup /> },
-  { path: '/verify-email', label: 'Подтверждение email', section: '02 · Вход', element: <AppVerifyEmail /> },
-  { path: '/onboarding', label: 'Онбординг', section: '02 · Вход', element: <AppOnboarding /> },
-  { path: '/creator-login', label: 'Вход креатора', section: '02 · Вход', element: <AppCreatorLogin /> },
-  { path: '/join', label: 'Присоединиться · менеджер', section: '02 · Вход', element: <AppManagerJoin /> },
+  { path: '/login', label: 'Вход', section: '02 · Вход', element: lazyEl(pick(() => import('./screens/Auth'), 'AppLogin')) },
+  { path: '/signup', label: 'Регистрация', section: '02 · Вход', element: lazyEl(pick(() => import('./screens/Auth'), 'AppSignup')) },
+  { path: '/verify-email', label: 'Подтверждение email', section: '02 · Вход', element: lazyEl(pick(() => import('./screens/Auth'), 'AppVerifyEmail')) },
+  { path: '/onboarding', label: 'Онбординг', section: '02 · Вход', element: lazyEl(pick(() => import('./screens/Auth'), 'AppOnboarding')) },
+  { path: '/creator-login', label: 'Вход креатора', section: '02 · Вход', element: lazyEl(pick(() => import('./screens/Auth'), 'AppCreatorLogin')) },
+  { path: '/join', label: 'Присоединиться · менеджер', section: '02 · Вход', element: lazyEl(pick(() => import('./screens/Auth'), 'AppManagerJoin')) },
 
-  { path: '/app/welcome', label: 'Начало работы', section: '03 · Кабинет', element: <AppWelcome /> },
-  { path: '/app/dashboard', label: 'Дашборд', section: '03 · Кабинет', element: <AppDashboard /> },
-  { path: '/app/creators', label: 'Креаторы', section: '03 · Кабинет', element: <AppCreators /> },
-  { path: '/app/profile', label: 'Страница креатора', section: '03 · Кабинет', element: <AppProfile /> },
-  { path: '/app/videos', label: 'Лента роликов', section: '03 · Кабинет', element: <AppVideos /> },
+  { path: '/app/welcome', label: 'Начало работы', section: '03 · Кабинет', element: lazyEl(pick(() => import('./screens/Welcome'), 'AppWelcome')) },
+  { path: '/app/dashboard', label: 'Дашборд', section: '03 · Кабинет', element: lazyEl(pick(() => import('./screens/Dashboard'), 'AppDashboard')) },
+  { path: '/app/creators', label: 'Креаторы', section: '03 · Кабинет', element: lazyEl(pick(() => import('./screens/Creators'), 'AppCreators')) },
+  { path: '/app/profile', label: 'Страница креатора', section: '03 · Кабинет', element: lazyEl(pick(() => import('./screens/Profile'), 'AppProfile')) },
+  { path: '/app/videos', label: 'Лента роликов', section: '03 · Кабинет', element: lazyEl(pick(() => import('./screens/Videos'), 'AppVideos')) },
 
-  { path: '/app/creators/add', label: 'Добавить креатора', section: '04 · Добавление', element: <AppAddName /> },
-  { path: '/app/creators/add/parsing', label: 'Парсинг запущен', section: '04 · Добавление', element: <AppAddParsing /> },
-  { path: '/app/creators/access', label: 'Доступ креатора', section: '04 · Добавление', element: <AppCreatorAccess /> },
+  { path: '/app/creators/add', label: 'Добавить креатора', section: '04 · Добавление', element: lazyEl(pick(() => import('./screens/AddFlow'), 'AppAddName')) },
+  { path: '/app/creators/add/parsing', label: 'Парсинг запущен', section: '04 · Добавление', element: lazyEl(pick(() => import('./screens/AddFlow'), 'AppAddParsing')) },
+  { path: '/app/creators/access', label: 'Доступ креатора', section: '04 · Добавление', element: lazyEl(pick(() => import('./screens/CreatorAccess'), 'AppCreatorAccess')) },
 
-  ...(FEATURES.wb ? [{ path: '/app/sales', label: 'Продажи WB', section: '05 · Аналитика', element: <AppSales /> }] : []),
-  { path: '/app/datalens', label: 'DataLens', section: '05 · Аналитика', element: <AppDataLens /> },
-  { path: '/app/datalens/states', label: 'DataLens · состояния', section: '05 · Аналитика', element: <AppDataLensStates /> },
-  { path: '/app/states', label: 'Состояния', section: '05 · Аналитика', element: <AppStates /> },
-  { path: '/app/analytics/creators', label: 'Аналитика · Креаторы', section: '05 · Аналитика', element: <AppCreatorAnalytics /> },
-  { path: '/app/analytics/curators', label: 'Аналитика · Кураторы', section: '05 · Аналитика', element: <AppCuratorAnalytics /> },
+  ...(FEATURES.wb ? [{ path: '/app/sales', label: 'Продажи WB', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/Sales'), 'AppSales')) }] : []),
+  { path: '/app/datalens', label: 'DataLens', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/DataLens'), 'AppDataLens')) },
+  { path: '/app/datalens/states', label: 'DataLens · состояния', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/DataLens'), 'AppDataLensStates')) },
+  { path: '/app/states', label: 'Состояния', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/DataLens'), 'AppStates')) },
+  { path: '/app/analytics/creators', label: 'Аналитика · Креаторы', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/CreatorAnalytics'), 'AppCreatorAnalytics')) },
+  { path: '/app/analytics/curators', label: 'Аналитика · Кураторы', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/CuratorAnalytics'), 'AppCuratorAnalytics')) },
 
-  { path: '/portal', label: 'Кабинет креатора', section: '06 · Портал', element: <CreatorPortal /> },
+  { path: '/portal', label: 'Кабинет креатора', section: '06 · Портал', element: lazyEl(pick(() => import('./screens/Portal'), 'CreatorPortal')) },
 
-  { path: '/app/team', label: 'Команда', section: '07 · Аккаунт', element: <AppTeam /> },
-  { path: '/app/billing', label: 'Оплата', section: '07 · Аккаунт', element: <AppBilling /> },
-  { path: '/app/settings', label: 'Настройки', section: '07 · Аккаунт', element: <AppSettings /> },
+  { path: '/app/team', label: 'Команда', section: '07 · Аккаунт', element: lazyEl(pick(() => import('./screens/Account'), 'AppTeam')) },
+  { path: '/app/billing', label: 'Оплата', section: '07 · Аккаунт', element: lazyEl(pick(() => import('./screens/Account'), 'AppBilling')) },
+  { path: '/app/settings', label: 'Настройки', section: '07 · Аккаунт', element: lazyEl(pick(() => import('./screens/Account'), 'AppSettings')) },
 
-  { path: '/app/billing/pay', label: 'Выбор тарифа', section: '08 · Оплата', element: <AppPaySelect /> },
-  { path: '/app/billing/pay/checkout', label: 'Оплата ЮKassa', section: '08 · Оплата', element: <AppPayCheckout /> },
-  { path: '/app/billing/pay/success', label: 'Оплата · успех', section: '08 · Оплата', element: <AppPaySuccess /> },
-  { path: '/app/billing/pay/error', label: 'Оплата · ошибка', section: '08 · Оплата', element: <AppPayError /> },
-  { path: '/app/billing/trial-ending', label: 'Trial заканчивается', section: '08 · Оплата', element: <AppTrialEnding /> },
+  { path: '/app/billing/pay', label: 'Выбор тарифа', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppPaySelect')) },
+  { path: '/app/billing/pay/checkout', label: 'Оплата ЮKassa', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppPayCheckout')) },
+  { path: '/app/billing/pay/success', label: 'Оплата · успех', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppPaySuccess')) },
+  { path: '/app/billing/pay/error', label: 'Оплата · ошибка', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppPayError')) },
+  { path: '/app/billing/trial-ending', label: 'Trial заканчивается', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppTrialEnding')) },
 ]
+
+/** Lazy element for the parametric creator-profile route (not in the sitemap). */
+export const PROFILE_ELEMENT = lazyEl(pick(() => import('./screens/Profile'), 'AppProfile'))

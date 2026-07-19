@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
+import { setToken } from '@/lib/session'
 
 // Coarse auth role drives routing (cabinet vs creator portal). The domain role
 // (owner/curator/creator) carries permissions/labels in the UI.
@@ -13,6 +14,8 @@ export type AuthRole = 'team' | 'creator'
 export type TeamRole = 'owner' | 'manager'
 
 export interface SessionUser {
+  /** backend user id (uuid). Present once signed in against the real API. */
+  id?: string
   name: string
   email: string
   role: AuthRole
@@ -20,6 +23,8 @@ export interface SessionUser {
   teamRole?: TeamRole
   workspace?: string
   handle?: string
+  /** owning curator id (OpenAPI: user.curator_id) — for creator/curator scoping */
+  curatorId?: string
   title?: string
 }
 
@@ -66,7 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback((u: SessionUser) => setUser(u), [])
   const loginDemo = useCallback(() => setUser(DEMO_TEAM_USER), [])
-  const logout = useCallback(() => setUser(null), [])
+  const logout = useCallback(() => {
+    setToken(null)
+    setUser(null)
+  }, [])
 
   const value = useMemo<AuthValue>(
     () => ({ user, isAuthenticated: !!user, login, loginDemo, logout }),

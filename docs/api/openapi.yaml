@@ -1,0 +1,1942 @@
+openapi: 3.0.3
+info:
+  title: SMIP API
+  version: 1.1.0
+  description: |
+    Backend API для платформы управления контент-мейкерами SMIP.
+
+    **Базы данных:**
+    - PostgreSQL — пользователи, креаторы, аккаунты, конфиги парсинга
+    - ClickHouse — аналитика (`parsed_content`)
+
+    **Аутентификация:** Bearer JWT (access token).
+    Refresh token передаётся через httpOnly cookie.
+
+    ─────────────────────────────────────────────────────────────────────────
+    CHANGELOG v1.1.0 (объединение: файл разработчика + решения «Вариант A», 2026-06-29)
+
+    NEW:
+    - Сущность «Креатор» (человек) над аккаунтами: /creators, /creators/{id},
+      /creators/{id}/accounts. Один креатор = много соцаккаунтов, в т.ч. 2 на
+      одной платформе (бэкап при бане).
+    - Здоровье аккаунта: account.status (active|error|banned) + last_parse_error.
+    - Глобальное расписание автосбора на воркспейс: GET/PUT /workspace/schedule.
+    - Режим парсинга A/B: ParsingInfo.wb_mode (relevant|all).
+    - WB-артикулы (подмены) на креатора: /creators/{id}/articles.
+    - WB-ключевики на двух уровнях: /workspace/keywords + /creators/{id}/keywords.
+    - Лента контента креатора: GET /creators/{id}/content.
+    - WbSale (moat «контент→продажи») — схема-заглушка, помечена x-status: planned (Фаза 2).
+
+    CHANGED:
+    - ParsedContent: + description, + content_id (стабильный ID ролика).
+      Заголовок/длительность/превью НЕ добавляем; репосты = shares (канон).
+    - BloggerWithStats: + creator_id, + status, + last_parse_error
+      (строка = один соцаккаунт креатора, бывш. user_bloggers).
+    - POST /bloggers: + creator_id (к какому креатору привязать аккаунт).
+
+    UNCHANGED (взято из файла разработчика как есть):
+    - Убран user_name у User и TeamMember.
+    - Soft-delete формулировки (архивирование блогера/участника, отзыв инвайта).
+    - Портал креатора без PIN: вход только по invite-токену (/portal/token-login).
+    ─────────────────────────────────────────────────────────────────────────
+
+servers:
+  - url: https://api.smip.ru/v1
+    description: Production
+  - url: http://localhost:8000/v1
+    description: Local dev
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+    description: Регистрация, вход, сброс пароля
+  - name: Me
+    description: Текущий пользователь и его настройки
+  - name: Quota
+    description: API-токены и квота (user_api_tokens)
+  - name: Creators
+    description: Креаторы (люди) и их соцаккаунты — Вариант A
+  - name: Bloggers
+    description: Соцаккаунты креаторов (строка = один аккаунт, бывш. user_bloggers)
+  - name: Parsing
+    description: Конфиг парсинга (blogger_parsing_info)
+  - name: Schedule
+    description: Глобальное расписание автосбора (на воркспейс)
+  - name: Keywords
+    description: WB-ключевики (словарь воркспейса + список креатора)
+  - name: Articles
+    description: WB-артикулы-подмены, привязанные к креатору
+  - name: Analytics
+    description: Данные из ClickHouse (parsed_content)
+  - name: Team
+    description: Члены команды и инвайты
+
+# ─────────────────────────────────────────────────────────────────────────────
+paths:
+
+  # ── AUTH ────────────────────────────────────────────────────────────────────
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Регистрация нового воркспейса
+      description: |
+        Создаёт пользователя-владельца и refresh-сессию.
+
+        `access_token` возвращается в JSON.
+        `refresh_token` не возвращается в теле ответа: backend устанавливает его в `httpOnly` cookie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, workspace_name]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: anna@seasilk.ru
+                password:
+                  type: string
+                  minLength: 8
+                  example: "Str0ngPass!"
+                workspace_name:
+                  type: string
+                  example: SeaSilk Content
+      responses:
+        "201":
+          description: Пользователь создан, refresh cookie установлена
+          headers:
+            Set-Cookie:
+              description: >
+                httpOnly refresh_token cookie. Refresh token хранится на backend как SHA-256 hash
+                в refresh_sessions и ротируется при каждом /auth/refresh.
+              schema:
+                type: string
+                example: refresh_token=opaque-token; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=3196800
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход по email + пароль
+      description: |
+        Проверяет email/password, создаёт refresh-сессию и устанавливает `refresh_token`
+        в `httpOnly` cookie.
+
+        Refresh token является opaque random string. В БД хранится только hash токена.
+        В теле ответа refresh token не возвращается.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Успешный вход
+          headers:
+            Set-Cookie:
+              description: >
+                httpOnly refresh_token cookie. Используется только для /auth/refresh и /auth/logout.
+              schema:
+                type: string
+                example: refresh_token=opaque-token; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=3196800
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Обновить access token по refresh cookie с rotation
+      description: |
+        Читает `refresh_token` из `httpOnly` cookie.
+
+        Backend ищет hash refresh token в `refresh_sessions`, проверяет `expires_at`,
+        `revoked_at`, `rotated_at`, затем ротирует refresh token:
+
+        - старую refresh-сессию помечает `rotated_at`;
+        - создаёт новую refresh-сессию с тем же `family_id`;
+        - устанавливает новый `refresh_token` в cookie;
+        - возвращает новый `access_token` в JSON.
+
+        Если уже ротированный refresh token используется повторно, backend должен считать это
+        reuse attack, отозвать всю token family и вернуть `401`.
+      security: []
+      responses:
+        "200":
+          headers:
+            Set-Cookie:
+              description: Новый httpOnly refresh_token cookie после rotation
+              schema:
+                type: string
+                example: refresh_token=new-opaque-token; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=3196800
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: Новый access token
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Выход (инвалидация refresh-сессии)
+      security: []
+      description: |
+        Читает `refresh_token` из cookie, находит refresh-сессию по hash,
+        выставляет `revoked_at` и очищает cookie.
+      responses:
+        "204":
+          description: Refresh-сессия отозвана, cookie очищена
+          headers:
+            Set-Cookie:
+              description: Очистка refresh_token cookie
+              schema:
+                type: string
+                example: refresh_token=; Max-Age=0; Path=/auth
+
+  /auth/password-reset/request:
+    post:
+      tags: [Auth]
+      summary: Запросить сброс пароля (отправляет письмо)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "204":
+          description: Письмо отправлено (или email не найден — ответ одинаков)
+
+  /auth/password-reset/confirm:
+    post:
+      tags: [Auth]
+      summary: Подтвердить новый пароль по токену из письма
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token:
+                  type: string
+                  description: Токен из письма (SHA-256 хэш хранится в users.reset_password_token_hash)
+                new_password:
+                  type: string
+                  minLength: 8
+      responses:
+        "204":
+          description: Пароль изменён
+        "400":
+          description: Токен истёк или недействителен
+
+  # ── ME ──────────────────────────────────────────────────────────────────────
+
+  /me:
+    get:
+      tags: [Me]
+      summary: Данные текущего пользователя
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+
+    patch:
+      tags: [Me]
+      summary: Обновить профиль (имя воркспейса)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                workspace_name:
+                  type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+
+  /me/platforms:
+    get:
+      tags: [Me]
+      summary: Список платформ и их статус (user_platforms)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserPlatform"
+          description: OK
+
+  /me/platforms/{platform}:
+    put:
+      tags: [Me]
+      summary: Включить / выключить платформу
+      parameters:
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Platform"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_enabled]
+              properties:
+                is_enabled:
+                  type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPlatform"
+          description: OK
+
+  # ── QUOTA ───────────────────────────────────────────────────────────────────
+
+  /me/quota:
+    get:
+      tags: [Quota]
+      summary: Текущая квота (user_api_tokens)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quota"
+          description: OK
+
+  # ── CREATORS (Вариант A — NEW) ───────────────────────────────────────────────
+  # Креатор = человек. У него много соцаккаунтов (строки Bloggers/user_bloggers),
+  # в т.ч. 2 на одной платформе (бэкап при бане). Метаданные (теги, куратор)
+  # живут на креаторе; здоровье/метрики — на аккаунте.
+
+  /creators:
+    get:
+      tags: [Creators]
+      summary: Список креаторов воркспейса
+      parameters:
+        - name: q
+          in: query
+          description: Поиск по имени / тегам
+          schema:
+            type: string
+        - name: curator
+          in: query
+          schema:
+            type: string
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+            default: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Creator"
+          description: OK
+
+    post:
+      tags: [Creators]
+      summary: Создать креатора (человека)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name]
+              properties:
+                display_name:
+                  type: string
+                  example: Дима Лосев
+                curator:
+                  type: string
+                tags:
+                  type: array
+                  items:
+                    type: string
+                  example: ["lifestyle", "топ"]
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Creator"
+          description: Креатор создан
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /creators/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Creators]
+      summary: Карточка креатора (со списком аккаунтов)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatorDetail"
+          description: OK
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      tags: [Creators]
+      summary: Обновить креатора (имя, куратор, теги)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                curator:
+                  type: string
+                tags:
+                  type: array
+                  items:
+                    type: string
+                is_active:
+                  type: boolean
+                  description: false — архивировать
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Creator"
+          description: OK
+
+    delete:
+      tags: [Creators]
+      summary: Архивировать креатора (soft delete — is_active = false)
+      responses:
+        "204":
+          description: Креатор архивирован (creators.is_active = false)
+
+  /creators/{id}/accounts:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: creator_id
+    get:
+      tags: [Creators]
+      summary: Соцаккаунты креатора
+      description: |
+        Возвращает все соцаккаунты человека. Допускаются 2 аккаунта на одной
+        платформе (например, 2 Instagram — основной и бэкап при бане).
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BloggerWithStats"
+          description: OK
+
+    post:
+      tags: [Creators]
+      summary: Привязать новый соцаккаунт к креатору по URL профиля
+      description: |
+        Принимает URL профиля, определяет платформу и username автоматически.
+        Списывает 2 кредита (profile discovery). Запускает первичный парсинг асинхронно.
+        Эквивалент POST /bloggers с подставленным creator_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  example: https://www.instagram.com/dimaloseff
+                is_search_articles:
+                  type: boolean
+                  default: false
+      responses:
+        "202":
+          description: Аккаунт привязан, парсинг запущен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BloggerWithStats"
+        "402":
+          description: Недостаточно кредитов
+        "409":
+          description: Аккаунт уже привязан
+
+  # ── BLOGGERS (соцаккаунты) ───────────────────────────────────────────────────
+  # Строка = один соцаккаунт (бывш. user_bloggers). Привязан к creator_id.
+
+  /bloggers:
+    get:
+      tags: [Bloggers]
+      summary: Список соцаккаунтов текущего пользователя
+      parameters:
+        - name: creator_id
+          in: query
+          description: Фильтр по креатору
+          schema:
+            type: string
+            format: uuid
+        - name: platform
+          in: query
+          schema:
+            $ref: "#/components/schemas/Platform"
+        - name: status
+          in: query
+          description: Здоровье аккаунта
+          schema:
+            type: string
+            enum: [active, error, banned]
+        - name: is_active
+          in: query
+          schema:
+            type: boolean
+            default: true
+        - name: q
+          in: query
+          description: Поиск по имени / username
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BloggerWithStats"
+          description: OK
+
+    post:
+      tags: [Bloggers]
+      summary: Добавить соцаккаунт по URL профиля
+      description: |
+        Принимает URL профиля, определяет платформу и username автоматически.
+        Списывает 2 кредита с квоты (profile discovery).
+        Запускает первичный парсинг асинхронно.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  example: https://www.tiktok.com/@dimaloseff
+                creator_id:
+                  type: string
+                  format: uuid
+                  description: >
+                    К какому креатору привязать аккаунт. Если не передан —
+                    backend создаёт нового креатора из профиля.
+                collaboration_started_at:
+                  type: string
+                  format: date
+                  description: Дата начала сотрудничества (для backfill)
+                backfill_from:
+                  type: string
+                  format: date
+                  description: С какой даты парсить исторические данные
+                is_search_articles:
+                  type: boolean
+                  default: false
+                  description: Искать артикулы WB в видео
+      responses:
+        "202":
+          description: Аккаунт добавлен, парсинг запущен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BloggerWithStats"
+        "402":
+          description: Недостаточно кредитов
+        "409":
+          description: Аккаунт уже добавлен
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /bloggers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+
+    get:
+      tags: [Bloggers]
+      summary: Карточка соцаккаунта
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BloggerDetail"
+          description: OK
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      tags: [Bloggers]
+      summary: Обновить метаданные аккаунта (статус, привязка к креатору)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                creator_id:
+                  type: string
+                  format: uuid
+                  description: Перепривязать аккаунт к другому креатору
+                status:
+                  type: string
+                  enum: [active, error, banned]
+                  description: Здоровье аккаунта (banned выставляется вручную или детектором)
+                is_active:
+                  type: boolean
+                  description: false — архивировать
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BloggerWithStats"
+          description: OK
+
+    delete:
+      tags: [Bloggers]
+      summary: Архивировать соцаккаунт (soft delete — is_active = false)
+      responses:
+        "204":
+          description: Аккаунт архивирован, user_bloggers.is_active = false
+
+  # ── PARSING CONFIG ──────────────────────────────────────────────────────────
+
+  /bloggers/{id}/parsing:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: user_blogger_id
+
+    get:
+      tags: [Parsing]
+      summary: Конфиг парсинга аккаунта (blogger_parsing_info)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParsingInfo"
+          description: OK
+
+    patch:
+      tags: [Parsing]
+      summary: Обновить конфиг парсинга
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                is_search_articles:
+                  type: boolean
+                wb_mode:
+                  type: string
+                  enum: [relevant, all]
+                  description: >
+                    Режим парсинга A/B. relevant — только видео по WB-ключевикам
+                    креатора; all — весь контент аккаунта.
+                first_parsing_date:
+                  type: string
+                  format: date
+                  description: Дата начала backfill
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParsingInfo"
+          description: OK
+
+  /bloggers/{id}/reparse:
+    post:
+      tags: [Parsing]
+      summary: Запустить повторный парсинг вручную
+      description: Списывает 1 кредит (reparse action).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: Парсинг запущен
+        "402":
+          description: Недостаточно кредитов
+
+  # ── SCHEDULE (Вариант A — NEW) ───────────────────────────────────────────────
+  # Глобальное расписание автосбора: одно на воркспейс, НЕ на креатора.
+
+  /workspace/schedule:
+    get:
+      tags: [Schedule]
+      summary: Текущее расписание автосбора воркспейса
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schedule"
+          description: OK
+
+    put:
+      tags: [Schedule]
+      summary: Сохранить расписание автосбора
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Schedule"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Schedule"
+          description: OK
+
+  # ── KEYWORDS (Вариант A — NEW) ───────────────────────────────────────────────
+  # Два уровня: словарь воркспейса + список конкретного креатора.
+
+  /workspace/keywords:
+    get:
+      tags: [Keywords]
+      summary: Словарь WB-ключевиков воркспейса
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Keyword"
+          description: OK
+    post:
+      tags: [Keywords]
+      summary: Добавить ключевик в словарь воркспейса
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keyword]
+              properties:
+                keyword:
+                  type: string
+                  example: распаковка
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Keyword"
+          description: Создан
+
+  /workspace/keywords/{keyword_id}:
+    delete:
+      tags: [Keywords]
+      summary: Удалить ключевик из словаря воркспейса
+      parameters:
+        - name: keyword_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Удалён
+
+  /creators/{id}/keywords:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: creator_id
+    get:
+      tags: [Keywords]
+      summary: WB-ключевики конкретного креатора
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Keyword"
+          description: OK
+    post:
+      tags: [Keywords]
+      summary: Добавить ключевик креатору
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keyword]
+              properties:
+                keyword:
+                  type: string
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Keyword"
+          description: Создан
+
+  /creators/{id}/keywords/{keyword_id}:
+    delete:
+      tags: [Keywords]
+      summary: Удалить ключевик у креатора
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: keyword_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Удалён
+
+  # ── ARTICLES (Вариант A — NEW) ───────────────────────────────────────────────
+  # WB-артикулы-подмены, привязанные к креатору (для moat «контент→продажи»).
+
+  /creators/{id}/articles:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: creator_id
+    get:
+      tags: [Articles]
+      summary: WB-артикулы креатора
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Article"
+          description: OK
+    post:
+      tags: [Articles]
+      summary: Привязать WB-артикул к креатору
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [art]
+              properties:
+                art:
+                  type: string
+                  description: Номенклатура WB
+                  example: "176453829"
+                product:
+                  type: string
+                  example: Шёлковая пижама
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Article"
+          description: Создан
+
+  /creators/{id}/articles/{article_id}:
+    delete:
+      tags: [Articles]
+      summary: Отвязать WB-артикул от креатора
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: article_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Удалён
+
+  # ── ANALYTICS (ClickHouse) ──────────────────────────────────────────────────
+
+  /analytics/content:
+    get:
+      tags: [Analytics]
+      summary: Лента контента из ClickHouse (parsed_content)
+      parameters:
+        - name: blogger_ids
+          in: query
+          description: UUID аккаунтов через запятую
+          schema:
+            type: string
+        - name: platform
+          in: query
+          schema:
+            $ref: "#/components/schemas/Platform"
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [views, likes, comments, shares, content_date]
+            default: content_date
+        - name: sort_dir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 500
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ParsedContent"
+          description: OK
+
+  /creators/{id}/content:
+    get:
+      tags: [Analytics]
+      summary: Лента контента (ролики) одного креатора
+      description: |
+        Контент по всем соцаккаунтам креатора из ClickHouse parsed_content.
+        Read-only: ролики попадают в систему только из парсера (ручного добавления нет).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: platform
+          in: query
+          schema:
+            $ref: "#/components/schemas/Platform"
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [views, likes, comments, shares, content_date]
+            default: content_date
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 500
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ParsedContent"
+          description: OK
+
+  /analytics/summary:
+    get:
+      tags: [Analytics]
+      summary: Агрегированные KPI по воркспейсу
+      description: |
+        Возвращает суммарные просмотры, лайки, ER, динамику по неделям.
+        Данные из ClickHouse GROUP BY с фильтром по blogger_user_name.
+      parameters:
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: platform
+          in: query
+          schema:
+            $ref: "#/components/schemas/Platform"
+        - name: granularity
+          in: query
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: week
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsSummary"
+          description: OK
+
+  /analytics/blogger/{id}/summary:
+    get:
+      tags: [Analytics]
+      summary: KPI одного аккаунта за период
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BloggerAnalytics"
+          description: OK
+
+  # ── TEAM ────────────────────────────────────────────────────────────────────
+
+  /team/members:
+    get:
+      tags: [Team]
+      summary: Список членов команды (users с той же workspace)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamMember"
+          description: OK
+
+  /team/members/{user_id}:
+    delete:
+      tags: [Team]
+      summary: Деактивировать участника команды (soft delete — is_active = false)
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Участник деактивирован, users.is_active = false
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /team/invites:
+    get:
+      tags: [Team]
+      summary: Список активных инвайтов
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invite"
+          description: OK
+
+    post:
+      tags: [Team]
+      summary: Создать инвайт-ссылку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [manager, creator]
+                expires_in_days:
+                  type: integer
+                  default: 7
+                  description: Срок действия ссылки
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invite"
+          description: OK
+
+  /team/invites/{token}:
+    delete:
+      tags: [Team]
+      summary: Отозвать инвайт (soft delete — revoked_at = now)
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: OK
+
+  /team/join:
+    post:
+      tags: [Team]
+      summary: Зарегистрироваться по инвайт-токену (менеджер)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, name, email, password]
+              properties:
+                token:
+                  type: string
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: OK
+        "400":
+          description: Токен истёк или уже использован
+
+  # ── CREATOR PORTAL ──────────────────────────────────────────────────────────
+  # Вход креатора БЕЗ PIN: только по токену из invite-ссылки.
+
+  /portal/token-login:
+    post:
+      tags: [Auth]
+      summary: Автологин креатора по токену из invite-ссылки
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: OK
+        "401":
+          description: Токен недействителен или отозван
+
+# ─────────────────────────────────────────────────────────────────────────────
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Не авторизован
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Не найдено
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Конфликт (например, email уже занят)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationError:
+      description: Ошибка валидации
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ValidationError"
+
+  schemas:
+
+    Platform:
+      type: string
+      enum: [TT, YT, IG, TH, PI, VK]
+      description: TT=TikTok, YT=YouTube, IG=Instagram, TH=Threads, PI=Pinterest, VK=VK
+
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          example: UNAUTHORIZED
+        message:
+          type: string
+          example: Invalid credentials
+
+    ValidationError:
+      type: object
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    AuthResponse:
+      type: object
+      description: |
+        Ответ auth endpoints. Refresh token в теле ответа не возвращается:
+        он устанавливается и обновляется через `httpOnly` cookie.
+      required: [access_token, token_type, user]
+      properties:
+        access_token:
+          type: string
+          description: JWT, TTL 15 мин
+        token_type:
+          type: string
+          example: bearer
+        user:
+          $ref: "#/components/schemas/User"
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [owner, manager, creator]
+        workspace_name:
+          type: string
+          example: SeaSilk Content
+          description: Не в users таблице — берётся из связанной организации / первого пользователя-owner
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    UserPlatform:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        is_enabled:
+          type: boolean
+
+    Quota:
+      type: object
+      description: Из таблицы user_api_tokens
+      properties:
+        monthly_balance:
+          type: integer
+          description: Потрачено в текущем месяце
+          example: 1847
+        monthly_allowance:
+          type: integer
+          description: Лимит в месяц (по тарифу)
+          example: 5000
+        purchased_balance:
+          type: integer
+          description: Дополнительно купленные кредиты
+          example: 0
+        spent_total:
+          type: integer
+          description: Потрачено всего за всё время
+          example: 12400
+        refilled_at:
+          type: string
+          format: date-time
+          description: Дата последнего сброса месячного баланса
+        remaining:
+          type: integer
+          description: Вычисляемое поле — сколько осталось
+          example: 3153
+        pct_used:
+          type: integer
+          description: "% использования (0-100)"
+          example: 36
+
+    # ── Креатор (человек) — NEW ──
+    Creator:
+      type: object
+      description: Человек-креатор. Группирует соцаккаунты.
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+          example: Дима Лосев
+        curator:
+          type: string
+          description: Имя менеджера/куратора
+        tags:
+          type: array
+          items:
+            type: string
+          example: ["lifestyle", "топ"]
+        platforms:
+          type: array
+          description: Платформы, на которых у креатора есть аккаунты (денормализовано)
+          items:
+            $ref: "#/components/schemas/Platform"
+        accounts_count:
+          type: integer
+          description: Сколько соцаккаунтов привязано
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    CreatorDetail:
+      allOf:
+        - $ref: "#/components/schemas/Creator"
+        - type: object
+          properties:
+            accounts:
+              type: array
+              items:
+                $ref: "#/components/schemas/BloggerWithStats"
+
+    BloggerWithStats:
+      type: object
+      description: Один соцаккаунт креатора (строка user_bloggers + агрегат из ClickHouse)
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: user_bloggers.id
+        creator_id:
+          type: string
+          format: uuid
+          description: К какому креатору привязан аккаунт
+        blogger_id:
+          type: string
+          format: uuid
+        platform:
+          $ref: "#/components/schemas/Platform"
+        username:
+          type: string
+          example: "@dimaloseff"
+        full_name:
+          type: string
+          example: Дима Лосев
+        status:
+          type: string
+          enum: [active, error, banned]
+          description: >
+            Здоровье аккаунта. active — ок; error — последний парсинг упал
+            (см. last_parse_error, в UI подсветить); banned — аккаунт улетел в бан.
+        last_parse_error:
+          type: string
+          nullable: true
+          description: Текст последней ошибки парсинга (если status = error)
+        is_active:
+          type: boolean
+        collaboration_started_at:
+          type: string
+          format: date
+        tags:
+          type: array
+          items:
+            type: string
+          description: Денормализовано с креатора (для отображения)
+          example: ["lifestyle", "топ"]
+        curator:
+          type: string
+          description: Денормализовано с креатора (для отображения)
+        parsing_status:
+          type: string
+          enum: [pending, parsing, done, error]
+        last_parsing_date:
+          type: string
+          format: date
+          nullable: true
+        stats:
+          $ref: "#/components/schemas/BloggerStats"
+
+    BloggerStats:
+      type: object
+      description: Агрегат из ClickHouse за всё время
+      properties:
+        views:
+          type: integer
+          format: int64
+          example: 11000000
+        videos:
+          type: integer
+          example: 142
+        followers:
+          type: integer
+          format: int64
+          example: 2800000
+        likes:
+          type: integer
+          format: int64
+        comments:
+          type: integer
+          format: int64
+        er:
+          type: number
+          format: float
+          example: 5.9
+          description: "Engagement rate, %"
+        trend:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: Просмотры по последним 12 неделям
+
+    BloggerDetail:
+      allOf:
+        - $ref: "#/components/schemas/BloggerWithStats"
+        - type: object
+          properties:
+            parsing_info:
+              $ref: "#/components/schemas/ParsingInfo"
+            platforms:
+              type: array
+              items:
+                $ref: "#/components/schemas/Platform"
+              description: Все платформы этого блогера
+
+    ParsingInfo:
+      type: object
+      description: Из blogger_parsing_info
+      properties:
+        id:
+          type: string
+          format: uuid
+        is_search_articles:
+          type: boolean
+          description: Искать артикулы WB в видео
+        wb_mode:
+          type: string
+          enum: [relevant, all]
+          description: >
+            Режим парсинга A/B. relevant — только видео по WB-ключевикам;
+            all — весь контент аккаунта.
+        first_parsing_date:
+          type: string
+          format: date
+          nullable: true
+          description: Дата начала backfill (first_parsing_date)
+        last_parsing_date:
+          type: string
+          format: date
+          nullable: true
+        logs:
+          type: string
+          nullable: true
+          description: Последние логи парсинга
+        updated_at:
+          type: string
+          format: date-time
+
+    # ── Расписание автосбора (на воркспейс) — NEW ──
+    Schedule:
+      type: object
+      description: Глобальное расписание автосбора. Одно на воркспейс.
+      required: [enabled, frequency]
+      properties:
+        enabled:
+          type: boolean
+        frequency:
+          type: string
+          enum: [daily, weekly, manual]
+        time:
+          type: string
+          example: "03:00"
+          description: HH:MM 24ч, время запуска
+        limit_per_day:
+          type: integer
+          description: Максимум роликов на аккаунт за прогон
+          example: 50
+        days:
+          type: array
+          items:
+            type: integer
+          description: "Активные дни недели, 0=Пн … 6=Вс (для frequency=weekly)"
+          example: [0, 2, 4]
+
+    # ── Ключевик WB — NEW ──
+    Keyword:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        keyword:
+          type: string
+          example: распаковка
+        scope:
+          type: string
+          enum: [workspace, creator]
+          description: Уровень — словарь воркспейса или список креатора
+        creator_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Заполнен только при scope = creator
+
+    # ── WB-артикул-подмена — NEW ──
+    Article:
+      type: object
+      description: WB-артикул-подмена, привязанный к креатору
+      properties:
+        id:
+          type: string
+          format: uuid
+        creator_id:
+          type: string
+          format: uuid
+        art:
+          type: string
+          description: Номенклатура WB
+          example: "176453829"
+        product:
+          type: string
+          example: Шёлковая пижама
+
+    ParsedContent:
+      type: object
+      description: Строка из ClickHouse parsed_content (один ролик)
+      properties:
+        content_id:
+          type: string
+          description: >
+            Стабильный идентификатор ролика для дедупликации и ссылок.
+            Натуральный ключ — хэш от platform+link.
+        content_date:
+          type: string
+          format: date
+        fullname:
+          type: string
+        blogger_user_name:
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        article:
+          type: string
+          description: Артикул WB (если is_search_articles = true)
+          nullable: true
+        name_product:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          description: Текст/описание поста под роликом
+        views:
+          type: integer
+          format: int64
+        likes:
+          type: integer
+          format: int64
+        comments:
+          type: integer
+          format: int64
+        shares:
+          type: integer
+          format: int64
+          description: Репосты/шеры (канон — shares, не «reposts»)
+        link:
+          type: string
+          format: uri
+        week:
+          type: string
+          example: "2026-W25"
+        month:
+          type: string
+          example: "2026-06"
+        created_at:
+          type: string
+          format: date-time
+
+    AnalyticsSummary:
+      type: object
+      properties:
+        total_views:
+          type: integer
+          format: int64
+        total_videos:
+          type: integer
+        avg_er:
+          type: number
+          format: float
+        growth_views_pct:
+          type: number
+          format: float
+          description: "Рост просмотров vs предыдущий период, %"
+        platforms:
+          type: array
+          items:
+            type: object
+            properties:
+              platform:
+                $ref: "#/components/schemas/Platform"
+              views:
+                type: integer
+                format: int64
+              share_pct:
+                type: number
+                format: float
+        series:
+          type: array
+          description: Временной ряд по granularity
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+                example: "2026-W25"
+              views:
+                type: integer
+                format: int64
+              videos:
+                type: integer
+
+    BloggerAnalytics:
+      type: object
+      properties:
+        blogger_id:
+          type: string
+          format: uuid
+        total_views:
+          type: integer
+          format: int64
+        total_videos:
+          type: integer
+        avg_er:
+          type: number
+          format: float
+        top_video:
+          $ref: "#/components/schemas/ParsedContent"
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+              views:
+                type: integer
+                format: int64
+
+    TeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [owner, manager]
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    Invite:
+      type: object
+      properties:
+        token:
+          type: string
+        role:
+          type: string
+          enum: [manager, creator]
+        url:
+          type: string
+          example: "https://smip.ru/join?t=TOKEN"
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        joined_count:
+          type: integer
+          description: Сколько человек уже зарегистрировалось по этой ссылке
+
+    # ── WB-продажи (moat «контент→продажи») — ЗАГЛУШКА, Фаза 2 ──
+    WbSale:
+      type: object
+      x-status: planned
+      description: >
+        PLANNED (Фаза 2). Атрибуция «контент → продажи WB» на артикул-подмену.
+        В MVP не реализуется — на фронте мок. Эндпоинтов пока нет; схема
+        зафиксирована, чтобы разработчик видел целевую форму.
+      properties:
+        art:
+          type: string
+          description: Артикул WB
+        product:
+          type: string
+        creator_id:
+          type: string
+          format: uuid
+        platform:
+          $ref: "#/components/schemas/Platform"
+        views:
+          type: integer
+          format: int64
+        orders:
+          type: integer
+        buyouts:
+          type: integer
+          description: Выкупы
+        revenue:
+          type: number
+          description: Выручка, ₽
+        cac:
+          type: number
+          description: Маркетинг-затраты на выкуп, ₽
+        cpm:
+          type: number
+          description: Стоимость 1000 просмотров, ₽
+        mom_pct:
+          type: number
+          description: Выручка month-over-month, %

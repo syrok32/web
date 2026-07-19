@@ -13,5 +13,13 @@ export default defineConfig({
   server: {
     port: 5173,
     open: false,
+    // Dev: proxy the SPA's same-origin /api-v2 calls to the FastAPI backend so
+    // there are no CORS issues and VITE_API_BASE can stay as the default path.
+    proxy: {
+      '/api-v2': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+    },
   },
 })

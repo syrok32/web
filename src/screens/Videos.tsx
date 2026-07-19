@@ -72,7 +72,7 @@ export function AppVideos() {
       if (sort === 'views') return b.views - a.views
       if (sort === 'likes') return b.likes - a.likes
       if (sort === 'comments') return b.comments - a.comments
-      if (sort === 'reposts') return b.reposts - a.reposts
+      if (sort === 'shares') return b.shares - a.shares
       if (sort === 'er') return parseFloat(b.er.replace(',', '.')) - parseFloat(a.er.replace(',', '.'))
       return 0
     })()
@@ -101,7 +101,7 @@ export function AppVideos() {
                   { key: 'views', label: 'Просмотры' },
                   { key: 'likes', label: 'Лайки' },
                   { key: 'comments', label: 'Комм.' },
-                  { key: 'reposts', label: 'Репосты' },
+                  { key: 'shares', label: 'Репосты' },
                   { key: 'er', label: 'ER' },
                 ],
                 sortedRows,
@@ -182,7 +182,7 @@ export function AppVideos() {
                   <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('views')}>Просмотры{sortArrow('views')}</th>
                   <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('likes')}>Лайки{sortArrow('likes')}</th>
                   <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('comments')}>Комм.{sortArrow('comments')}</th>
-                  <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('reposts')}>Репосты{sortArrow('reposts')}</th>
+                  <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('shares')}>Репосты{sortArrow('shares')}</th>
                   <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleSort('er')}>ER{sortArrow('er')}</th>
                   {FEATURES.ai && <th className="r">AI</th>}
                   <th></th>
@@ -255,7 +255,7 @@ export function AppVideos() {
                           </td>
                           <td className="r num">{fmt(v.likes)}</td>
                           <td className="r num">{fmt(v.comments)}</td>
-                          <td className="r num">{fmt(v.reposts)}</td>
+                          <td className="r num">{fmt(v.shares)}</td>
                           <td className="r">
                             <span className="chip accent" style={{ height: 20, fontSize: 11 }}>
                               {v.er}

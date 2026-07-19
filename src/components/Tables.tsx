@@ -2,29 +2,20 @@
 
 import { useState } from 'react'
 import { fmt, fmtR } from '@/lib/format'
-import type { Worker } from '@/data/types'
-import { ALL_VIDEOS, WORKERS } from '@/data/mock'
+import { getAllVideos } from '@/api/client'
+import { useApi } from '@/lib/useApi'
+import { useStore } from '@/lib/useStore'
+import { store } from '@/data/store'
+import { ErrorState, RowsSkeleton } from '@/components/States'
 import { Av, Ic, Plat, PLAT_MAP, statusChip } from './ui'
 
-const MSHORT: Record<string, string> = { Март: 'Мар', Апрель: 'Апр', Май: 'Май', Июн: 'Июн' }
-
-function breakdown(w: Worker, mode: string): string[] {
-  const last = w.months[w.months.length - 1]
-  if (mode === 'month') return w.months.map(([l, r, v]) => `${MSHORT[l] || l} ${fmtR(r)}·${v}`)
-  if (mode === 'week') {
-    const splits = [0.18, 0.24, 0.27, 0.31]
-    const base = ['Н21', 'Н22', 'Н23', 'Н24']
-    return splits.map((s, i) => `${base[i]} ${fmtR(Math.round(last[1] * s))}·${Math.max(1, Math.round(last[2] * s))}`)
-  }
-  if (mode === 'day') {
-    const days: Array<[string, number]> = [
-      ['1 июн', 0.14],
-      ['2 июн', 0.41],
-      ['3 июн', 0.28],
-    ]
-    return days.map(([l, s]) => `${l} ${fmtR(Math.round(last[1] * s))}·${Math.max(1, Math.round(last[2] * s))}`)
-  }
-  return [`${fmtR(w.views)} · ${w.videos} рол.`]
+// Trend %: derived from the creator's real sparkline (first→last). With no
+// sparkline movement (fresh backend) this is an honest 0 — never fabricated.
+function trendPct(trend: number[]): number {
+  if (trend.length < 2) return 0
+  const first = trend[0]
+  const last = trend[trend.length - 1]
+  return first > 0 ? Math.round(((last - first) / first) * 100) : 0
 }
 
 const AGG: Array<[string, string]> = [
@@ -34,9 +25,7 @@ const AGG: Array<[string, string]> = [
   ['period', 'Период'],
 ]
 
-const PERIOD_LABEL: Record<string, string> = { '7': '7 дней', '30': '30 дней', '90': '90 дней' }
-
-export function WhoWorked({ period = '30' }: { period?: string }) {
+export function WhoWorked({ period = '30 дней' }: { period?: string }) {
   const [mode, setMode] = useState('month')
   const modeLabel: Record<string, string> = { day: 'по дням', week: 'по неделям', month: 'по месяцам', period: 'период' }
   const trendPill = (t: number) => (
@@ -52,8 +41,8 @@ export function WhoWorked({ period = '30' }: { period?: string }) {
     </span>
   )
 
-  // Only show creators, not curators
-  const workers = WORKERS.filter((w) => w.role === 'Креатор')
+  // Real creators from the store (empty on a fresh backend → honest empty state).
+  const creators = useStore(() => store.getCreators())
 
   return (
     <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
@@ -61,7 +50,7 @@ export function WhoWorked({ period = '30' }: { period?: string }) {
         <div>
           <div style={{ fontSize: 15, fontWeight: 500 }}>Кто отработал</div>
           <div className="muted" style={{ fontSize: 12, marginTop: 4, maxWidth: 480 }}>
-            Активность креаторов · {PERIOD_LABEL[period] ?? `${period} дней`}
+            Активность креаторов · {period}
           </div>
         </div>
         <div className="tabs">
@@ -90,22 +79,29 @@ export function WhoWorked({ period = '30' }: { period?: string }) {
             </tr>
           </thead>
           <tbody>
-            {workers.map((w) => (
-              <tr key={w.u}>
+            {creators.length === 0 ? (
+              <tr>
+                <td colSpan={10}>
+                  <div className="muted" style={{ padding: '40px 24px', textAlign: 'center', fontSize: 13 }}>
+                    Пока нет креаторов — активность появится после добавления и парсинга
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              creators.map((c) => (
+              <tr key={c.id}>
                 <td>
                   <div style={{ display: 'flex', gap: 13, alignItems: 'flex-start' }}>
-                    <Av name={w.name} size={36} />
+                    <Av name={c.name} size={36} />
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: 500 }}>{w.name}</div>
+                      <div style={{ fontSize: 14, fontWeight: 500 }}>{c.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }} className="num">
-                        {w.u}
+                        {c.h}
                       </div>
                       <div className="bk" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 6px', marginTop: 6 }}>
-                        {breakdown(w, mode).map((s, j) => (
-                          <span key={j} className="bkseg num">
-                            {s}
-                          </span>
-                        ))}
+                        <span className="bkseg num">
+                          {fmtR(c.views)} · {c.videos} рол.
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -115,20 +111,21 @@ export function WhoWorked({ period = '30' }: { period?: string }) {
                     {modeLabel[mode]}
                   </span>
                 </td>
-                <td className="r num">{w.videos}</td>
+                <td className="r num">{c.videos}</td>
                 <td className="r num" style={{ fontWeight: 600 }}>
-                  {fmtR(w.views)}
+                  {fmtR(c.views)}
                 </td>
-                <td className="r num">{w.er}</td>
-                <td className="r num">{fmt(w.comments)}</td>
-                <td className="r num">{fmt(w.reposts)}</td>
+                <td className="r num">{c.er}</td>
+                <td className="r num">{fmt(c.comments)}</td>
+                <td className="r num">{fmt(c.shares)}</td>
                 <td>
-                  <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>{w.best}</span>
+                  <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>—</span>
                 </td>
-                <td className="r">{trendPill(w.trend)}</td>
-                <td>{statusChip(w.status)}</td>
+                <td className="r">{trendPill(trendPct(c.trend))}</td>
+                <td>{statusChip(c.status)}</td>
               </tr>
-            ))}
+              ))
+            )}
           </tbody>
         </table>
       </div>
@@ -145,7 +142,8 @@ const VSORT: Array<[string, string]> = [
 
 export function AllVideos() {
   const [sort, setSort] = useState('date')
-  const rows = [...ALL_VIDEOS].sort((a, b) => {
+  const { data, loading, error, reload } = useApi(getAllVideos, [])
+  const rows = [...(data ?? [])].sort((a, b) => {
     if (sort === 'views') return b.views - a.views
     if (sort === 'com') return b.com - a.com
     if (sort === 'er') return parseFloat(b.er.replace(',', '.')) - parseFloat(a.er.replace(',', '.'))
@@ -169,6 +167,11 @@ export function AllVideos() {
         </div>
       </div>
 
+      {loading ? (
+        <RowsSkeleton rows={8} />
+      ) : error ? (
+        <ErrorState desc="Не получилось загрузить базу роликов." onRetry={reload} />
+      ) : (
       <div className="dtwrap">
         <table className="dtable" style={{ minWidth: 1180 }}>
           <thead>
@@ -190,8 +193,17 @@ export function AllVideos() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((v, i) => (
-              <tr key={v.ti}>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={14}>
+                  <div className="muted" style={{ padding: '40px 24px', textAlign: 'center', fontSize: 13 }}>
+                    Пока нет роликов — они появятся после парсинга
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              rows.map((v, i) => (
+              <tr key={v.ti + i}>
                 <td>
                   <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
                     {v.d}
@@ -237,14 +249,16 @@ export function AllVideos() {
                 </td>
                 <td className="r num">{fmt(v.likes)}</td>
                 <td className="r num">{fmt(v.com)}</td>
-                <td className="r num">{fmt(v.rep)}</td>
+                <td className="r num">{fmt(v.shares)}</td>
                 <td className="r num">{v.er}</td>
                 <td>{statusChip(v.status)}</td>
               </tr>
-            ))}
+              ))
+            )}
           </tbody>
         </table>
       </div>
+      )}
     </div>
   )
 }

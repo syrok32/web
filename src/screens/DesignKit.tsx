@@ -36,7 +36,7 @@ function Swatch({ c, n, v, border }: { c: string; n: string; v: string; border?:
 
 const ICONS = [
   'home', 'users', 'video', 'chart', 'search', 'plus', 'arrow', 'chevron', 'download', 'filter', 'sort', 'check', 'cross', 'play',
-  'link', 'eye', 'heart', 'msg', 'repost', 'clock', 'grid', 'list', 'dots', 'refresh', 'sparkle', 'zap', 'trend', 'alert', 'user',
+  'link', 'eye', 'heart', 'msg', 'share', 'clock', 'grid', 'list', 'dots', 'refresh', 'sparkle', 'zap', 'trend', 'alert', 'user',
   'calendar', 'mail', 'bell', 'settings', 'lock',
 ]
 

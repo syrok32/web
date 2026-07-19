@@ -1,10 +1,12 @@
 // CuratorAnalytics.tsx — per-curator analytics: aggregated views, ER, creator lists, detail panel.
 
 import { useState } from 'react'
-import { CREATORS } from '@/data'
 import { fmt } from '@/lib/format'
+import { store } from '@/data/store'
+import { useStore } from '@/lib/useStore'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, Spark, Stat } from '@/components/ui'
+import { EmptyState } from '@/components/States'
 import type { Creator } from '@/data/types'
 
 // ── Derived type ──────────────────────────────────────────────────────────────
@@ -31,8 +33,9 @@ function avgEr(creators: Creator[]): number {
 }
 
 function useCuratorStats(): CuratorRow[] {
+  const creators = useStore(() => store.getCreators())
   const grouped = new Map<string, Creator[]>()
-  for (const c of CREATORS) {
+  for (const c of creators) {
     const key = c.curator ?? 'Без куратора'
     if (!grouped.has(key)) grouped.set(key, [])
     grouped.get(key)!.push(c)
@@ -67,9 +70,12 @@ function MiniBar({ value, max, color = 'var(--accent-2)' }: { value: number; max
 // ── Main screen ────────────────────────────────────────────────────────────────
 export function AppCuratorAnalytics() {
   const rows = useCuratorStats()
-  const [selected, setSelected] = useState<string | null>(rows[0]?.name ?? null)
+  const [selected, setSelected] = useState<string | null>(null)
+  // Fall back to the top-ranked curator until the user picks one — data hydrates
+  // asynchronously, so the initial render may be empty before rows arrive.
+  const activeName = selected ?? rows[0]?.name ?? null
   const maxViews = rows[0]?.views ?? 1
-  const detail = rows.find((r) => r.name === selected)
+  const detail = rows.find((r) => r.name === activeName)
 
   return (
     <Shell active="curator-analytics">
@@ -80,6 +86,11 @@ export function AppCuratorAnalytics() {
         <h1 className="disp" style={{ fontSize: 30 }}>Аналитика по кураторам</h1>
       </div>
 
+      {rows.length === 0 ? (
+        <div className="glass" style={{ padding: 0 }}>
+          <EmptyState title="Нет данных по кураторам" desc="Данные появятся после добавления креаторов с назначенным куратором." />
+        </div>
+      ) : (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 24, alignItems: 'start' }}>
         {/* ── Ranking table ── */}
         <div className="glass" style={{ overflow: 'hidden' }}>
@@ -99,7 +110,7 @@ export function AppCuratorAnalytics() {
                 <tr
                   key={r.name}
                   onClick={() => setSelected(r.name)}
-                  style={{ borderBottom: '1px solid var(--line)', cursor: 'pointer', background: selected === r.name ? 'var(--surface-2)' : undefined, transition: 'background 0.15s' }}
+                  style={{ borderBottom: '1px solid var(--line)', cursor: 'pointer', background: activeName === r.name ? 'var(--surface-2)' : undefined, transition: 'background 0.15s' }}
                 >
                   <td style={{ padding: '12px 18px', color: 'var(--ink-4)' }}>{i + 1}</td>
                   <td style={{ padding: '12px 12px' }}>
@@ -190,6 +201,7 @@ export function AppCuratorAnalytics() {
           </div>
         )}
       </div>
+      )}
     </Shell>
   )
 }

@@ -3,10 +3,30 @@ import { store, parseLinks } from '@/data/store'
 import { parseWbArticles } from '@/lib/wb'
 import { fbCuratorOpts } from '@/components/Filters'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
-import { Av, Ic } from '@/components/ui'
+import { Av, Ic, Plat } from '@/components/ui'
 import { useToast } from '@/lib/toast'
-import type { Creator, SocialAccount, WbMode } from '@/data/types'
+import type { AccountStatus, Creator, SocialAccount, WbMode } from '@/data/types'
 import React from 'react'
+
+// SocialAccount no longer carries a URL (id-based model). Synthesize a platform
+// URL from platform + username so the link textarea round-trips through
+// parseLinks/detectPlatform exactly as before.
+const PLAT_URL: Record<string, string> = {
+  YT: 'https://youtube.com/',
+  TT: 'https://tiktok.com/',
+  IG: 'https://instagram.com/',
+  VK: 'https://vk.com/',
+  TH: 'https://threads.net/',
+  PI: 'https://pinterest.com/',
+}
+const accountUrl = (a: SocialAccount): string => (PLAT_URL[a.platform] ?? 'https://') + a.username
+
+// Account health badge meta (dot + label, not colour alone). Error/banned get a red highlight.
+const ACC_STATUS: Record<AccountStatus, { label: string; color: string }> = {
+  active: { label: 'Активен', color: 'var(--good)' },
+  error: { label: 'Ошибка', color: 'var(--warn)' },
+  banned: { label: 'Забанен', color: 'var(--bad)' },
+}
 
 export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose: () => void; onSaved: () => void }) {
   const toast = useToast()
@@ -15,7 +35,7 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
   const [tagInput, setTagInput] = useState(c.tags.join(', '))
   const curatorOpts = fbCuratorOpts().filter(([v]) => v !== 'all').map(([, l]) => l)
   const [linksRaw, setLinksRaw] = useState(() =>
-    (c.accounts ?? []).map((a) => a.url).filter(Boolean).join('\n')
+    (c.accounts ?? []).map(accountUrl).filter(Boolean).join('\n')
   )
   const [wbRaw, setWbRaw] = useState(() => store.getArticles(c.h).map((a) => a.art).join('\n'))
   const [wbKeywords, setWbKeywords] = useState((c.wbKeywords ?? []).join(', '))
@@ -28,9 +48,27 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
     const parsedLinks = parseLinks(linksRaw)
     const newAccounts: SocialAccount[] = parsedLinks
       .filter((p) => p.platform)
-      .map((p) => {
-        const existing = (c.accounts ?? []).find((a) => a.url === p.url)
-        return existing ?? { platform: p.platform!, url: p.url, handle: p.handle || p.url, status: 'active' as const }
+      .map((p, i): SocialAccount => {
+        const username = p.handle || p.url
+        // Reuse the existing account (keeps its id/stats/status) when the link is
+        // unchanged; otherwise fall back to a platform+username match.
+        const existing = (c.accounts ?? []).find(
+          (a) => accountUrl(a) === p.url || (a.platform === p.platform && a.username === username),
+        )
+        return (
+          existing ?? {
+            id: `${c.id}_${p.platform!.toLowerCase()}_${i}`,
+            creatorId: c.id,
+            platform: p.platform!,
+            username,
+            fullName: name.trim() || c.name,
+            status: 'active',
+            isActive: true,
+            followers: 0,
+            parsingStatus: 'pending',
+            stats: { views: 0, videos: 0, likes: 0, comments: 0, shares: 0, er: '—', trend: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] },
+          }
+        )
       })
     const plats = [...new Set(newAccounts.map((a) => a.platform))] as typeof c.plats
     store.setArticles(c.h, wbCodes)
@@ -96,6 +134,35 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
         <div>
           <div className="upper" style={{ marginBottom: 8 }}>Площадки <span style={{ textTransform: 'none', letterSpacing: 0, color: 'var(--ink-4)', fontSize: 10 }}>· ссылки</span></div>
           <MultiLinkInput value={linksRaw} onChange={setLinksRaw} />
+          {(c.accounts ?? []).length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+              {(c.accounts ?? []).map((a) => {
+                const st = ACC_STATUS[a.status]
+                const bad = a.status === 'error' || a.status === 'banned'
+                return (
+                  <div
+                    key={a.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 9,
+                      padding: '7px 10px',
+                      borderRadius: 9,
+                      border: `1px solid ${bad ? st.color : 'var(--line)'}`,
+                      background: a.status === 'error' ? 'rgba(255,94,94,0.08)' : 'var(--fill-1)',
+                    }}
+                  >
+                    <Plat p={a.platform} />
+                    <span style={{ fontSize: 12, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.username}</span>
+                    <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                      <span style={{ width: 7, height: 7, borderRadius: 999, background: st.color }} />
+                      <span style={{ fontSize: 11, fontWeight: 500, color: st.color }}>{st.label}</span>
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

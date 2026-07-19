@@ -3,8 +3,10 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DATALENS_PRICE, INVOICES, TEAM, TIERS } from '@/data'
+import { DATALENS_PRICE, INVOICES, TIERS } from '@/data'
 import type { Invite, InviteRole } from '@/data'
+import { useApi } from '@/lib/useApi'
+import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite } from '@/api/client'
 import { priceNum } from '@/lib/format'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, Plat, statusChip } from '@/components/ui'
@@ -144,12 +146,14 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
 // ── 07a · Команда ───────────────────────────────────────────────────────────
 export function AppTeam() {
   const toast = useToast()
-  const allInvites = useStore(() => store.getInvites())
-  const invites = useMemo(() => allInvites.filter((i) => !i.revoked), [allInvites])
+  const { data: teamData } = useApi(getTeam, [])
+  const members = teamData ?? []
+  const { data: invitesData, reload: reloadInvites } = useApi(getInvites, [])
+  const invites = useMemo(() => (invitesData ?? []).filter((i) => !i.revoked), [invitesData])
   const [inviteOpen, setInviteOpen] = useState(false)
 
-  const copyInvite = async (token: string) => {
-    const ok = await copy(INVITE_BASE + token)
+  const copyInvite = async (inv: Invite) => {
+    const ok = await copy(inv.url ?? INVITE_BASE + inv.token)
     ok ? toast.success('Ссылка-приглашение скопирована') : toast.error('Не удалось скопировать')
   }
 
@@ -158,10 +162,15 @@ export function AppTeam() {
       {inviteOpen && (
         <InviteModal
           onClose={() => setInviteOpen(false)}
-          onCreate={(role, ttl) => {
-            const inv = store.createInvite(role, ttl)
+          onCreate={async (role, ttl) => {
             setInviteOpen(false)
-            copyInvite(inv.token)
+            try {
+              const inv = await apiCreateInvite(role, ttl)
+              reloadInvites()
+              copyInvite(inv)
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Не удалось создать приглашение')
+            }
           }}
         />
       )}
@@ -181,7 +190,7 @@ export function AppTeam() {
             Аккаунт
           </div>
           <h1 className="disp" style={{ fontSize: 30 }}>
-            Команда<span className="muted"> · 5</span>
+            Команда<span className="muted"> · {members.length}</span>
           </h1>
         </div>
         <div className="muted" style={{ fontSize: 12 }}>
@@ -203,7 +212,7 @@ export function AppTeam() {
               </tr>
             </thead>
             <tbody>
-              {TEAM.map((m) => (
+              {members.map((m) => (
                 <tr key={m.mail}>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
@@ -233,41 +242,6 @@ export function AppTeam() {
                   </td>
                 </tr>
               ))}
-              <tr>
-                <td>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
-                    <div className="av" style={{ width: 36, height: 36, fontSize: 13, borderStyle: 'dashed', color: 'var(--ink-4)', background: 'transparent' }}>
-                      <Ic n="mail" size={15} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--ink-3)' }}>kirill@seasilk.ru</div>
-                      <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
-                        Приглашение отправлено · 2 дня назад
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td>{roleChip('Менеджер')}</td>
-                <td className="r num" style={{ color: 'var(--ink-4)' }}>
-                  —
-                </td>
-                <td>
-                  <span className="muted" style={{ fontSize: 12 }}>
-                    —
-                  </span>
-                </td>
-                <td>
-                  <span className="chip" style={{ height: 24, fontSize: 11 }}>
-                    <span className="dot" />
-                    Ожидает
-                  </span>
-                </td>
-                <td className="r">
-                  <button type="button" className="btn sm ghost" style={{ height: 30 }} onClick={() => toast.success('Приглашение отозвано')}>
-                    Отозвать
-                  </button>
-                </td>
-              </tr>
             </tbody>
           </table>
         </div>
@@ -301,8 +275,7 @@ export function AppTeam() {
                   {INVITE_ROLE_LABEL[inv.role]}
                 </span>
                 <span className="num" style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {INVITE_BASE}
-                  {inv.token}
+                  {inv.url ?? INVITE_BASE + inv.token}
                 </span>
                 <span className="muted" style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <Ic n="calendar" size={11} />
@@ -312,7 +285,7 @@ export function AppTeam() {
                   <Ic n="user" size={11} />
                   присоединилось: {inv.joined}
                 </span>
-                <button type="button" className="iconbtn" style={{ width: 30, height: 30, cursor: 'pointer' }} onClick={() => copyInvite(inv.token)} aria-label="Скопировать ссылку">
+                <button type="button" className="iconbtn" style={{ width: 30, height: 30, cursor: 'pointer' }} onClick={() => copyInvite(inv)} aria-label="Скопировать ссылку">
                   <Ic n="copy" size={13} />
                 </button>
                 <button
@@ -320,7 +293,7 @@ export function AppTeam() {
                   className="btn sm ghost"
                   style={{ height: 30 }}
                   onClick={() => {
-                    store.revokeInvite(inv.token)
+                    apiRevokeInvite(inv.token).then(reloadInvites).catch(() => {})
                     toast.success('Приглашение отозвано')
                   }}
                 >

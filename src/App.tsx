@@ -4,11 +4,11 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ThemeProvider, ThemeToggle } from './lib/theme'
 import { AuthProvider, RequireAuth } from './lib/auth'
+import { SessionBootstrap } from './lib/bootstrap'
 import { SettingsProvider } from './lib/settings'
 import { ToastProvider } from './lib/toast'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { ROUTES } from './routes'
-import { AppProfile } from './screens/Profile'
+import { ROUTES, PROFILE_ELEMENT } from './routes'
 import { ScreensIndex } from './screens/ScreensIndex'
 
 function NotFound() {
@@ -32,6 +32,7 @@ export default function App() {
         <SettingsProvider>
           <AuthProvider>
             <ToastProvider>
+              <SessionBootstrap />
               <ThemeToggle />
               <Routes>
                 {ROUTES.map((r) => (
@@ -43,11 +44,7 @@ export default function App() {
                 ))}
                 <Route
                   path="/app/profile/:handle"
-                  element={
-                    <RequireAuth>
-                      <AppProfile />
-                    </RequireAuth>
-                  }
+                  element={<RequireAuth>{PROFILE_ELEMENT}</RequireAuth>}
                 />
                 <Route path="/app" element={<Navigate to="/app/dashboard" replace />} />
                 <Route path="/screens" element={<ScreensIndex />} />

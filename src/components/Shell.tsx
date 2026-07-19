@@ -9,6 +9,8 @@ import type { SessionUser } from '@/lib/auth'
 import { useToast } from '@/lib/toast'
 import { useSettings } from '@/lib/settings'
 import { FEATURES } from '@/lib/flags'
+import { useStore } from '@/lib/useStore'
+import { store } from '@/data/store'
 import { Av, Ic, SmipLogo, SmipWord } from './ui'
 import { QuotaGauge } from './Mvp'
 
@@ -29,8 +31,8 @@ export const NAV: NavGroup[] = [
     items: [
       { id: 'welcome', ic: 'sparkle', l: 'Начало работы' },
       { id: 'dashboard', ic: 'home', l: 'Дашборд' },
-      { id: 'creators', ic: 'users', l: 'Креаторы', c: '142' },
-      { id: 'videos', ic: 'video', l: 'Ролики', c: '1.2k' },
+      { id: 'creators', ic: 'users', l: 'Креаторы' },
+      { id: 'videos', ic: 'video', l: 'Ролики' },
     ],
   },
   {
@@ -125,6 +127,9 @@ export function Shell({
 }) {
   const { values } = useSettings()
   const { user } = useAuth()
+  const creatorCount = useStore(() => store.getCreators().length)
+  const videoCount = useStore(() => store.getVideos().length)
+  const navCounts: Record<string, number> = { creators: creatorCount, videos: videoCount }
   return (
     <div className="dk">
       <div className="app">
@@ -145,13 +150,17 @@ export function Shell({
           {NAV.map((g) => (
             <div className="sb-group" key={g.gp}>
               <div className="sb-label">{g.gp}</div>
-              {g.items.map((it) => (
-                <Link key={it.id} to={NAV_ROUTES[it.id] ?? '/app/dashboard'} className={'sb-item' + (active === it.id ? ' active' : '')}>
-                  <Ic n={it.ic} />
-                  <span>{it.l}</span>
-                  {it.c && <span className="cnt">{it.c}</span>}
-                </Link>
-              ))}
+              {g.items.map((it) => {
+                const n = navCounts[it.id]
+                const badge = n && n > 0 ? String(n) : it.c
+                return (
+                  <Link key={it.id} to={NAV_ROUTES[it.id] ?? '/app/dashboard'} className={'sb-item' + (active === it.id ? ' active' : '')}>
+                    <Ic n={it.ic} />
+                    <span>{it.l}</span>
+                    {badge && <span className="cnt">{badge}</span>}
+                  </Link>
+                )
+              })}
             </div>
           ))}
           <div className="sb-group">

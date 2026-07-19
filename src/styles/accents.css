@@ -1,0 +1,121 @@
+/* accents.css — акцентные компоненты из дизайн-проекта «Крутые компоненты для сайтов»
+   (Акцентные компоненты.dc.html). Портированы поверх существующих .btn / .ps /
+   .chip; используют те же токены (--accent, --ink, --surface-solid, …), поэтому
+   работают в обеих темах. Все анимации отключаются при prefers-reduced-motion. */
+
+/* ── keyframes (префикс acc- чтобы не конфликтовать с существующими) ─────── */
+@keyframes accShine {
+  to { background-position: -30% 0; }
+}
+@keyframes accGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(87, 201, 175, 0); }
+  50% { box-shadow: 0 0 0 6px rgba(87, 201, 175, 0.12), 0 16px 30px -12px rgba(87, 201, 175, 0.45); }
+}
+@keyframes accSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes accNudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+@keyframes accPing {
+  0% { transform: scale(0.55); opacity: 0.75; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes accDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* ── B1 · Shine Sweep — блик по всем primary-CTA при наведении ────────────── */
+.btn.primary {
+  background-image: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.5) 48%, transparent 70%);
+  background-size: 230% 100%;
+  background-repeat: no-repeat;
+  background-position: 135% 0;
+  transition: background-position 0.75s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.18s, box-shadow 0.22s, filter 0.18s;
+}
+.btn.primary:hover {
+  background-position: -30% 0;
+  transform: translateY(-1.5px);
+  box-shadow: 0 16px 34px -12px var(--accent-soft);
+}
+.btn.primary:active { transform: translateY(0); }
+
+/* ── B4 · Arrow Nudge — стрелка «зовёт» внутри CTA ────────────────────────── */
+.btn.primary:hover .acc-nudge,
+.acc-nudge-always { animation: accNudge 1.8s ease-in-out infinite; }
+.acc-nudge, .acc-nudge-always { display: inline-flex; line-height: 1; }
+
+/* ── B2 · Glow Pulse — дышащее свечение для главного акцента страницы ─────── */
+.btn.acc-glow { animation: accGlow 3.4s ease-in-out infinite; }
+.btn.acc-glow .acc-glow-dot {
+  width: 7px; height: 7px; border-radius: 999px; flex: 0 0 auto;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  animation: accDot 1.8s ease-in-out infinite;
+}
+
+/* ── B3 · Conic Ring — бегущая рамка вокруг элемента «в работе» ───────────── */
+.acc-ring {
+  position: relative; padding: 1.7px; border-radius: 999px; overflow: hidden;
+  display: inline-flex;
+}
+.acc-ring::before {
+  content: ''; position: absolute; inset: -70%;
+  background: conic-gradient(from 0deg, transparent 0 52%, var(--accent) 72%, #cff3e8 82%, transparent 100%);
+  animation: accSpin 3.6s linear infinite;
+}
+.acc-ring > * { position: relative; z-index: 1; border-radius: inherit; }
+
+/* ── C1 · Live Pulse — рябь у статуса «Парсинг» (автоматически везде) ─────── */
+.ps.parsing .dot { position: relative; }
+.ps.parsing .dot::after {
+  content: ''; position: absolute; inset: 0; border-radius: 999px;
+  border: 1px solid currentColor;
+  animation: accPing 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+/* ── Add-creator modal (дизайн «Добавить креатора.dc.html») ───────────────── */
+@keyframes accModalIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes accFadeSwap {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.acc-modal-in { animation: accModalIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.acc-fade-swap { animation: accFadeSwap 0.3s ease both; }
+
+/* инпут с зелёным фокус-кольцом из дизайна */
+.add-inp {
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.add-inp:focus,
+.add-inp:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* скроллбар тела модалки */
+.om-body::-webkit-scrollbar { width: 10px; }
+.om-body::-webkit-scrollbar-thumb {
+  background: var(--fill-3);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+/* ── доступность: убираем движение по запросу системы ─────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .btn.primary { background-image: none; transition: none; }
+  .btn.primary:hover { transform: none; }
+  .btn.acc-glow,
+  .btn.acc-glow .acc-glow-dot,
+  .acc-ring::before,
+  .ps.parsing .dot::after,
+  .btn.primary:hover .acc-nudge,
+  .acc-nudge-always { animation: none; }
+  .ps.parsing .dot::after { content: none; }
+}
