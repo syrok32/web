@@ -73,6 +73,8 @@ export const ROUTES: RouteDef[] = [
   { path: '/app/states', label: 'Состояния', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/DataLens'), 'AppStates')) },
   { path: '/app/analytics/creators', label: 'Аналитика · Креаторы', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/CreatorAnalytics'), 'AppCreatorAnalytics')) },
   { path: '/app/analytics/curators', label: 'Аналитика · Кураторы', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/CuratorAnalytics'), 'AppCuratorAnalytics')) },
+  { path: '/app/products', label: 'Продукты', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/Products'), 'AppProducts')) },
+  { path: '/app/analytics/products', label: 'Контент × Продукты', section: '05 · Аналитика', element: lazyEl(pick(() => import('./screens/ContentProducts'), 'AppContentProducts')) },
 
   { path: '/portal', label: 'Кабинет креатора', section: '06 · Портал', element: lazyEl(pick(() => import('./screens/Portal'), 'CreatorPortal')) },
 
@@ -89,3 +91,17 @@ export const ROUTES: RouteDef[] = [
 
 /** Lazy element for the parametric creator-profile route (not in the sitemap). */
 export const PROFILE_ELEMENT = lazyEl(pick(() => import('./screens/Profile'), 'AppProfile'))
+
+/**
+ * Lazy element for the parametric product-card route `/app/products/:id`.
+ *
+ * Deliberately NOT a ROUTES entry: ScreensIndex renders every ROUTES item as a
+ * literal <Link to={r.path}>, so a `:id` path would show up in the sitemap as a
+ * dead card pointing at a product whose id is the string ':id' (and would inflate
+ * the «N экранов» counter). Same reason PROFILE_ELEMENT lives outside ROUTES.
+ *
+ * Registered in App.tsx next to the profile one, mirroring the same pattern:
+ *
+ *   <Route path="/app/products/:id" element={<RequireAuth>{PRODUCT_ELEMENT}</RequireAuth>} />
+ */
+export const PRODUCT_ELEMENT = lazyEl(pick(() => import('./screens/ProductDetail'), 'AppProductDetail'))

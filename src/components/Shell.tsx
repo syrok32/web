@@ -42,6 +42,8 @@ export const NAV: NavGroup[] = [
       { id: 'analytics', ic: 'chart', l: 'DataLens' },
       { id: 'creator-analytics', ic: 'users', l: 'Креаторы' },
       { id: 'curator-analytics', ic: 'target', l: 'Кураторы' },
+      { id: 'products', ic: 'box', l: 'Продукты' },
+      { id: 'product-analytics', ic: 'grid', l: 'Контент × Продукты' },
     ],
   },
   {
@@ -63,6 +65,10 @@ const NAV_ROUTES: Record<string, string> = {
   analytics: '/app/datalens',
   'creator-analytics': '/app/analytics/creators',
   'curator-analytics': '/app/analytics/curators',
+  // active-ключи для новых экранов: Products.tsx и ProductDetail.tsx → 'products',
+  // ContentProducts.tsx → 'product-analytics' (в паре с creator-/curator-analytics).
+  products: '/app/products',
+  'product-analytics': '/app/analytics/products',
   team: '/app/team',
   billing: '/app/billing',
   settings: '/app/settings',
