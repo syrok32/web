@@ -10,7 +10,7 @@ export type Opt = [string, string]
 
 // ── option sets ─────────────────────────────────────────────────────────────
 export const FB_PLATFORM: Opt[] = [
-  ['all', 'Все площадки'], ['TT', 'TikTok'], ['YT', 'YouTube'], ['IG', 'Instagram'], ['VK', 'VK Видео'], ['TH', 'Threads'], ['PI', 'Pinterest'],
+  ['all', 'Все площадки'], ['TT', 'TikTok'], ['YT', 'YouTube'], ['IG', 'Instagram'], ['VK', 'VK Видео'], ['TH', 'Threads'],
 ]
 export const FB_PARSE: Opt[] = [
   ['all', 'Любой статус'], ['ok', 'Активен'], ['parsing', 'Парсинг'], ['partial', 'Частично'], ['error', 'Ошибка'],
@@ -78,7 +78,7 @@ export function filterVideos(list: Video[], f: VideoFilter, sort?: string): Vide
       if (!(
         v.ti.toLowerCase().includes(n) ||
         v.a.toLowerCase().includes(n) ||
-        PLAT_MAP[v.pl].name.toLowerCase().includes(n) ||
+        (v.pl ? PLAT_MAP[v.pl].name.toLowerCase().includes(n) : false) ||
         (v.description?.toLowerCase().includes(n) ?? false) ||
         (v.art?.toLowerCase().includes(n) ?? false)
       )) return false
@@ -193,7 +193,7 @@ export function PlatformPill({
   alignRight?: boolean
 }) {
   const id = 'platmulti'
-  const all: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH', 'PI']
+  const all: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH']
   const sel = value && value.length ? value : all
   const isAll = sel.length === all.length
   const toggle = (p: Platform) => {

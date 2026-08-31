@@ -226,10 +226,16 @@ export function AllVideos() {
                   </span>
                 </td>
                 <td>
-                  <span className="chip" style={{ height: 24, fontSize: 11 }}>
-                    <Plat p={v.pl} />
-                    {PLAT_MAP[v.pl].name}
-                  </span>
+                  {v.pl ? (
+                    <span className="chip" style={{ height: 24, fontSize: 11 }}>
+                      <Plat p={v.pl} />
+                      {PLAT_MAP[v.pl].name}
+                    </span>
+                  ) : (
+                    <span className="muted" style={{ fontSize: 12 }} title="Площадку определить не удалось">
+                      —
+                    </span>
+                  )}
                 </td>
                 <td>
                   <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)' }}>

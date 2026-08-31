@@ -1,7 +1,7 @@
 // ui/index.ts — barrel for the primitive component library.
 export { Ic } from './Icon'
 export type { IconProps } from './Icon'
-export { Plat, PLAT_MAP, PLAT_GLYPH } from './Platform'
+export { Plat, platName, PLAT_MAP, PLAT_GLYPH } from './Platform'
 export type { PlatProps } from './Platform'
 export { Av } from './Avatar'
 export type { AvProps } from './Avatar'

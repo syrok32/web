@@ -18,7 +18,7 @@ import type {
 } from './types'
 
 /** Telegram is a creator CHANNEL (access delivery / notifications), not a parsed platform. */
-export const PARSE_PLATFORMS: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH', 'PI']
+export const PARSE_PLATFORMS: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH']
 
 export const ROLES: Record<string, string> = {
   owner: 'Владелец',

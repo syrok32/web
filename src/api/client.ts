@@ -24,7 +24,7 @@
 // Account:    SocialAccount.status (active|error|banned) + parsing_status.
 
 import { INVOICES, TEAM, TIERS, WB_SALES, WORKERS } from '@/data/mock'
-import { parseLinks, store } from '@/data/store'
+import { detectPlatform, parseLinks, store } from '@/data/store'
 import type { CreatorDraft, NewCreatorInput } from '@/data/store'
 import type {
   AccountStatus,
@@ -308,11 +308,72 @@ function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
   }
 }
 
-function mapContent(v: ContentDTO): Video {
+/** Что лента знает об авторе ролика, разрешив его `user_blogger_id`. */
+interface BloggerRef {
+  name: string
+  handle: string
+  platform: Platform
+  curator: string
+}
+type BloggerIndex = Map<string, BloggerRef>
+
+interface BloggerListItemDTO {
+  id: string
+  creator_id?: string | null
+  blogger_id?: string | null
+  platform: Platform
+  username: string
+  full_name?: string | null
+  curator_name?: string | null
+}
+
+/**
+ * Индекс `user_blogger_id` → (креатор, @хэндл, площадка, куратор).
+ *
+ * Лента (`ParsedContentResponse`) несёт ТОЛЬКО `user_blogger_id` — ни имени, ни
+ * площадки в ней нет. Список креаторов аккаунты тоже не отдаёт
+ * (`CreatorResponse` = platforms + accounts_count), поэтому единственный
+ * источник связки — `GET /bloggers`. Без него четыре колонки ленты пришлось бы
+ * выдумывать: раньше здесь и стоял хардкод `pl: 'TT'`, из-за которого каждая
+ * строка утверждала, что это TikTok (аудит 2026-07-22, п. 5).
+ */
+async function ensureBloggerIndex(): Promise<BloggerIndex> {
+  const m: BloggerIndex = new Map()
+  try {
+    const res = await http<{ total: number; items?: BloggerListItemDTO[] }>('/bloggers?limit=500')
+    // Имя человека знает креатор; у аккаунта есть только его собственное
+    // full_name — берём его запасным вариантом, а не выдумываем.
+    const byCreator = new Map(store.getCreators().map((c) => [c.id, c.name]))
+    for (const b of res.items ?? []) {
+      const ref: BloggerRef = {
+        name: (b.creator_id ? byCreator.get(b.creator_id) : undefined) || b.full_name || b.username,
+        handle: b.username,
+        platform: b.platform,
+        curator: b.curator_name ?? '',
+      }
+      // Ключей два: в контенте встречается и id связки, и сам blogger_id.
+      m.set(String(b.id), ref)
+      if (b.blogger_id) m.set(String(b.blogger_id), ref)
+    }
+  } catch {
+    /* без индекса лента всё равно отрисуется — площадка определится по ссылке */
+  }
+  return m
+}
+
+/** Площадка ролика: сначала аккаунт-владелец, затем сама ссылка, иначе null. */
+function videoPlatform(src: BloggerRef | undefined, link: string): Platform | null {
+  return src?.platform ?? detectPlatform(link ?? '')
+}
+
+function mapContent(v: ContentDTO, idx?: BloggerIndex): Video {
+  const src = idx?.get(String(v.user_blogger_id ?? ''))
   return {
     ti: (v.description ?? '').slice(0, 80) || 'Без названия',
-    a: '',
-    pl: 'TT',
+    a: src?.name ?? '',
+    u: src?.handle || undefined,
+    pl: videoPlatform(src, v.link),
+    link: v.link || undefined,
     views: v.views ?? 0,
     likes: v.likes ?? 0,
     comments: v.comments ?? 0,
@@ -373,7 +434,10 @@ export interface CreateCreatorResult {
 }
 
 /** Full add-creator flow: create the person, then attach each social URL as an account. */
-export async function createCreatorFromDraft(draft: CreatorDraft, opts?: { isSearchArticles?: boolean }): Promise<CreateCreatorResult> {
+export async function createCreatorFromDraft(
+  draft: CreatorDraft,
+  opts?: { isSearchArticles?: boolean; firstParsingDate?: string },
+): Promise<CreateCreatorResult> {
   const links = parseLinks(draft.url).filter((l) => l.url)
   // Пустое имя — берём @handle первой распознанной ссылки (UI обещает «имя
   // подтянем из профиля»); «Новый креатор» — только если и хэндла нет.
@@ -405,9 +469,44 @@ export async function createCreatorFromDraft(draft: CreatorDraft, opts?: { isSea
   } catch {
     full = mapCreator(created)
   }
+
+  // Глубину истории задаём ПОСЛЕ привязки: blogger_id появляется только вместе
+  // с аккаунтом. Ошибку здесь не считаем провалом создания — креатор уже создан
+  // и площадки привязаны, поэтому сообщаем о ней отдельной строкой, а не тостом
+  // «не удалось добавить креатора».
+  if (opts?.firstParsingDate) {
+    for (const a of full.accounts ?? []) {
+      if (!a.bloggerId) continue
+      try {
+        await setBloggerParsing(a.bloggerId, { first_parsing_date: opts.firstParsingDate })
+      } catch (e) {
+        errors.push(
+          `Дата начала сбора для ${a.username}: ${e instanceof Error ? e.message : String(e)}`,
+        )
+      }
+    }
+  }
+
   store.upsertCreator(full)
   store.setLastCreated(full)
   return { creator: full, attached, errors }
+}
+
+/**
+ * Настройки сбора для одного аккаунта: `PATCH /bloggers/{id}/parsing`.
+ *
+ * `first_parsing_date` — единственный способ задать глубину истории, который
+ * бэкенд реально принимает (у парсера нет ни «N последних», ни «всего архива»,
+ * см. аудит 2026-07-22 п. 4). Формат — `YYYY-MM-DD`.
+ */
+export const setBloggerParsing = async (
+  bloggerId: string,
+  patch: { first_parsing_date?: string; is_search_articles?: boolean },
+): Promise<void> => {
+  await http(`/bloggers/${encodeURIComponent(bloggerId)}/parsing`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  })
 }
 
 export const updateCreatorApi = async (
@@ -437,21 +536,29 @@ export const addCreatorAccount = async (creatorId: string, url: string, isSearch
 }
 
 export const getCreatorContent = async (creatorId: string): Promise<Video[]> => {
-  const res = await http<ContentDTO[] | { items?: ContentDTO[] }>(`/creators/${creatorId}/content`)
+  // Индекс нужен и здесь: ролики креатора приходят тем же DTO, а площадку знает
+  // аккаунт. Без явной стрелки `.map(mapContent)` подставил бы индекс массива
+  // вторым аргументом — тип бы не сошёлся, а площадка молча стала бы неверной.
+  const [res, idx] = await Promise.all([
+    http<ContentDTO[] | { items?: ContentDTO[] }>(`/creators/${creatorId}/content`),
+    ensureBloggerIndex(),
+  ])
   const arr = Array.isArray(res) ? res : res.items ?? []
-  return arr.map(mapContent)
+  return arr.map((v) => mapContent(v, idx))
 }
 
-function mapAllVideoRow(v: ContentDTO): AllVideoRow {
+function mapAllVideoRow(v: ContentDTO, idx?: BloggerIndex): AllVideoRow {
+  const src = idx?.get(String(v.user_blogger_id ?? ''))
   return {
     d: v.content_date,
     ti: (v.description ?? '').slice(0, 80) || 'Без названия',
-    by: '',
-    u: '',
-    pl: 'TT',
+    by: src?.name ?? '',
+    u: src?.handle ?? '',
+    pl: videoPlatform(src, v.link),
+    link: v.link || undefined,
     art: v.article ?? '',
     prod: v.article ?? '',
-    cur: '',
+    cur: src?.curator ?? '',
     views: v.views ?? 0,
     likes: v.likes ?? 0,
     com: v.comments ?? 0,
@@ -463,14 +570,20 @@ function mapAllVideoRow(v: ContentDTO): AllVideoRow {
 
 // ── Videos / content (real: /analytics/content) ──────────────────────────────
 export const getVideos = async (): Promise<Video[]> => {
-  const res = await http<{ total: number; items?: ContentDTO[] }>('/analytics/content')
-  const list = (res.items ?? []).map(mapContent)
+  const [res, idx] = await Promise.all([
+    http<{ total: number; items?: ContentDTO[] }>('/analytics/content'),
+    ensureBloggerIndex(),
+  ])
+  const list = (res.items ?? []).map((v) => mapContent(v, idx))
   store.setVideos(list)
   return list
 }
 export const getAllVideos = async (): Promise<AllVideoRow[]> => {
-  const res = await http<{ total: number; items?: ContentDTO[] }>('/analytics/content')
-  return (res.items ?? []).map(mapAllVideoRow)
+  const [res, idx] = await Promise.all([
+    http<{ total: number; items?: ContentDTO[] }>('/analytics/content'),
+    ensureBloggerIndex(),
+  ])
+  return (res.items ?? []).map((v) => mapAllVideoRow(v, idx))
 }
 export const getWorkers = (): Promise<Worker[]> => mock(WORKERS)
 

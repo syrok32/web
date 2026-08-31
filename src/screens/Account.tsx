@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DATALENS_PRICE, INVOICES, TIERS } from '@/data'
-import type { Invite, InviteRole } from '@/data'
+import type { Invite, InviteRole, Platform } from '@/data'
 import { useApi } from '@/lib/useApi'
 import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite } from '@/api/client'
 import { priceNum } from '@/lib/format'
@@ -23,13 +23,32 @@ import { copy } from '@/lib/clipboard'
 
 const INVITE_ROLE_LABEL: Record<InviteRole, string> = { manager: 'Менеджер', creator: 'Креатор' }
 
+// Единственный источник правды по площадкам на этом экране: и список в
+// «Настройках», и счётчик «Площадки» в «Оплате» считаются отсюда — иначе они
+// разъезжаются (Pinterest уже показывался «Подключено», хотя парсера под него нет).
+const PARSE_PLATFORM_ROWS: ReadonlyArray<readonly [Platform, string, string]> = [
+  ['TT', 'TikTok', 'Подключено · API'],
+  ['YT', 'YouTube', 'Подключено · API'],
+  ['IG', 'Instagram', 'Подключено · парсер'],
+  ['VK', 'VK Видео', 'Подключено · API'],
+  ['TH', 'Threads', 'Подключено · парсер'],
+]
+
+// Расписание сбора для всего пространства бэкенд не отдаёт: GET /workspace/schedule
+// → 404, в openapi.json живого API (36 маршрутов) такого пути нет вовсе. Реальны
+// только настройки парсинга на уровне аккаунта (GET|PATCH /bloggers/{id}/parsing)
+// и разовый запуск (POST /parsing-jobs). Поэтому секция ниже — не рабочая, а честная.
+const SYNC_NOT_WIRED = 'В API кабинета пока нет расписания на уровне пространства — периодичность задаётся в карточке креатора'
+
 // ── helpers ─────────────────────────────────────────────────────────────────
-function Toggle({ on, onClick }: { on: boolean; onClick?: () => void }) {
+function Toggle({ on, onClick, disabled, title }: { on: boolean; onClick?: () => void; disabled?: boolean; title?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      disabled={disabled}
+      title={title}
       onClick={onClick}
       style={{
         position: 'relative',
@@ -40,7 +59,8 @@ function Toggle({ on, onClick }: { on: boolean; onClick?: () => void }) {
         display: 'inline-block',
         border: 'none',
         padding: 0,
-        cursor: 'pointer',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.45 : 1,
         background: on ? 'var(--accent)' : 'var(--fill-3)',
         transition: 'background .2s',
       }}
@@ -475,7 +495,7 @@ export function AppBilling() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, margin: '18px 0 0' }}>
               <span className="muted">Площадки</span>
-              <span className="num">все 6</span>
+              <span className="num">все {PARSE_PLATFORM_ROWS.length}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, margin: '12px 0 0' }}>
               <span className="muted">Частота обновления</span>
@@ -654,13 +674,22 @@ function SettingRow({ t, s, children }: { t: string; s?: string; children: React
 
 export function AppSettings() {
   const toast = useToast()
+  const navigate = useNavigate()
   const { values, set } = useSettings()
+
+  // На этом экране нет ни одной настройки с серверным API: всё, что здесь есть,
+  // useSettings кладёт в localStorage и применяет сразу. Кнопка сверху поэтому
+  // говорит именно это, а не «сохранено» вообще.
   return (
     <Shell active="settings">
       <Topstrip
         search="Поиск…"
         actions={
-          <button className="btn sm primary" onClick={() => toast.success('Настройки сохранены')}>
+          <button
+            className="btn sm primary"
+            title="Настройки этого экрана хранятся в браузере и применяются сразу"
+            onClick={() => toast.success('Настройки сохранены в этом браузере')}
+          >
             Сохранить
           </button>
         }
@@ -678,7 +707,11 @@ export function AppSettings() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="glass" style={{ padding: 28 }}>
-            <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 16 }}>Пространство</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, gap: 12 }}>
+              <div style={{ fontSize: 15, fontWeight: 500 }}>Пространство</div>
+              {/* поля из useSettings живут в localStorage — на сервер не уходят */}
+              <span className="muted" style={{ fontSize: 11 }}>Хранится в этом браузере</span>
+            </div>
             <div className="upper" style={{ fontSize: 10, marginBottom: 8 }}>
               Название
             </div>
@@ -694,30 +727,52 @@ export function AppSettings() {
           </div>
 
           <div className="glass" style={{ padding: '20px 28px 6px' }}>
-            <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 8 }}>Синхронизация</div>
-            <SettingRow t="Частота обновления" s="Как часто собирать метрики площадок">
-              <div className="tabs">
-                <button className={values.syncFreq === '1h' ? 'on' : ''} onClick={() => set('syncFreq', '1h')}>
-                  1 ч
-                </button>
-                <button className={values.syncFreq === '4h' ? 'on' : ''} onClick={() => set('syncFreq', '4h')}>
-                  4 ч
-                </button>
-                <button className={values.syncFreq === '12h' ? 'on' : ''} onClick={() => set('syncFreq', '12h')}>
-                  12 ч
-                </button>
-              </div>
-            </SettingRow>
-            <SettingRow t="Ночной полный парсинг" s="Глубокая проверка всех роликов в 06:00">
-              <Toggle on={values.nightParse} onClick={() => set('nightParse', !values.nightParse)} />
-            </SettingRow>
-            <SettingRow t="Автодобавление новых роликов" s="Найденные ролики сразу попадают в ленту">
-              <Toggle on={values.autoAdd} onClick={() => set('autoAdd', !values.autoAdd)} />
-            </SettingRow>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
+              <div style={{ fontSize: 15, fontWeight: 500 }}>Синхронизация</div>
+              <span className="chip muted" style={{ height: 24, fontSize: 11 }}>
+                <span className="dot" />
+                Не подключено
+              </span>
+            </div>
+            <div className="muted" style={{ fontSize: 12, lineHeight: 1.65, padding: '2px 0 14px' }}>
+              Расписание пока настраивается только на уровне отдельного аккаунта. Общая частота сбора появится, когда бэкенд отдаст
+              эндпоинт расписания пространства. Пока периодичность и глубину сбора задавайте в карточке креатора — по каждой площадке
+              отдельно, там же запускается разовый обход.
+            </div>
+
+            {/* Контролы оставлены как макет будущей настройки: выключены и приглушены,
+                чтобы нельзя было «настроить» то, чего бэкенд не принимает. */}
+            <div style={{ opacity: 0.5 }}>
+              <SettingRow t="Частота обновления" s="Как часто собирать метрики площадок">
+                <div className="tabs" title={SYNC_NOT_WIRED}>
+                  {(['1 ч', '4 ч', '12 ч'] as const).map((l) => (
+                    <button key={l} type="button" disabled aria-disabled="true" style={{ cursor: 'not-allowed' }}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </SettingRow>
+              <SettingRow t="Ночной полный парсинг" s="Глубокая перепроверка всех роликов ночью">
+                <Toggle on={false} disabled title={SYNC_NOT_WIRED} />
+              </SettingRow>
+              <SettingRow t="Автодобавление новых роликов" s="Найденные ролики сразу попадают в ленту">
+                <Toggle on={false} disabled title={SYNC_NOT_WIRED} />
+              </SettingRow>
+            </div>
+
+            <div style={{ padding: '14px 0 16px', borderTop: '1px solid var(--line)' }}>
+              <button className="btn sm ghost" onClick={() => navigate('/app/creators')}>
+                <Ic n="user" size={12} />
+                К креаторам — настроить сбор по площадке
+              </button>
+            </div>
           </div>
 
           <div className="glass" style={{ padding: '20px 28px 6px' }}>
-            <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 8 }}>Уведомления</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
+              <div style={{ fontSize: 15, fontWeight: 500 }}>Уведомления</div>
+              <span className="muted" style={{ fontSize: 11 }}>Хранится в этом браузере</span>
+            </div>
             <SettingRow t="Всплески просмотров" s="Письмо при росте > 2× от среднего за день">
               <Toggle on={values.alertSpikes} onClick={() => set('alertSpikes', !values.alertSpikes)} />
             </SettingRow>
@@ -733,16 +788,7 @@ export function AppSettings() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="glass" style={{ padding: '20px 28px 6px' }}>
             <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 8 }}>Площадки парсинга</div>
-            {(
-              [
-                ['TT', 'TikTok', 'Подключено · API'],
-                ['YT', 'YouTube', 'Подключено · API'],
-                ['IG', 'Instagram', 'Подключено · парсер'],
-                ['VK', 'VK Видео', 'Подключено · API'],
-                ['TH', 'Threads', 'Подключено · парсер'],
-                ['PI', 'Pinterest', 'Подключено · парсер'],
-              ] as const
-            ).map(([p, n, s]) => (
+            {PARSE_PLATFORM_ROWS.map(([p, n, s]) => (
               <SettingRow key={p} t={n} s={s}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                   <Plat p={p} />

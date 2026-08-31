@@ -33,15 +33,32 @@ export function AppVideos() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggleExpand = (key: string) => setExpanded((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n })
 
-  const fmtVideoDate = (rel: string) => {
-    const m = rel.match(/(\d+)/)
-    if (!m) return rel.replace(' назад', '')
+  /**
+   * Дата ролика → «28.08.26».
+   *
+   * С бэкенда приходит ISO (`content_date`), но функция изначально писалась под
+   * мок с относительными строками («2 дня назад») и просто брала из строки
+   * первое число. На ISO это ловило «2026» и отматывало 2026 дней назад — то
+   * есть КАЖДАЯ дата в ленте была неверной. Сначала пробуем разобрать дату,
+   * относительный формат остаётся запасным для демо-данных лендинга.
+   */
+  const fmtVideoDate = (raw: string) => {
+    if (!raw) return '—'
+    const dmy = (d: Date) =>
+      `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getFullYear()).slice(2)}`
+
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/)
+    if (iso) return `${iso[3]}.${iso[2]}.${iso[1].slice(2)}`
+
+    const parsed = new Date(raw)
+    if (!Number.isNaN(parsed.getTime())) return dmy(parsed)
+
+    // Относительная строка вида «2 дня назад» — только демо-данные.
+    const m = raw.match(/(\d+)/)
+    if (!m) return raw.replace(' назад', '')
     const date = new Date()
     date.setDate(date.getDate() - parseInt(m[1]))
-    const dd = String(date.getDate()).padStart(2, '0')
-    const mo = String(date.getMonth() + 1).padStart(2, '0')
-    const yy = String(date.getFullYear()).slice(2)
-    return `${dd}.${mo}.${yy}`
+    return dmy(date)
   }
 
   const rows = filterVideos(videos ?? [], { q, platform, creator, curator, parse, tag }, sort === 'date' ? undefined : sort)
@@ -229,14 +246,21 @@ export function AppVideos() {
                           </td>
                           <td>
                             <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                              {cr ? cr.h : '—'}
+                              {/* хэндл аккаунта, снявшего ролик; хэндл креатора — лишь запасной */}
+                              {v.u ? (v.u.startsWith('@') ? v.u : '@' + v.u) : cr ? cr.h : '—'}
                             </span>
                           </td>
                           <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <Plat p={v.pl} />
-                              <span className="num" style={{ fontSize: 11, color: 'var(--ink-3)' }}>{v.pl}</span>
-                            </div>
+                            {v.pl ? (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <Plat p={v.pl} />
+                                <span className="num" style={{ fontSize: 11, color: 'var(--ink-3)' }}>{v.pl}</span>
+                              </div>
+                            ) : (
+                              <span className="muted" style={{ fontSize: 12 }} title="Площадку определить не удалось">
+                                —
+                              </span>
+                            )}
                           </td>
                           <td>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -276,15 +300,30 @@ export function AppVideos() {
                             </td>
                           )}
                           <td className="r">
-                            <a
-                              href="#"
-                              onClick={(e) => e.preventDefault()}
-                              className="btn sm ghost"
-                              style={{ height: 28, fontSize: 11, gap: 4, textDecoration: 'none' }}
-                            >
-                              Перейти
-                              <Ic n="arrow" size={10} />
-                            </a>
+                            {v.link ? (
+                              <a
+                                href={v.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn sm ghost"
+                                style={{ height: 28, fontSize: 11, gap: 4, textDecoration: 'none' }}
+                                title="Открыть ролик на площадке"
+                              >
+                                Перейти
+                                <Ic n="arrow" size={10} />
+                              </a>
+                            ) : (
+                              // Мёртвая кнопка хуже отсутствия кнопки: без ссылки честно гасим её.
+                              <span
+                                className="btn sm ghost"
+                                style={{ height: 28, fontSize: 11, gap: 4, opacity: 0.4, cursor: 'not-allowed' }}
+                                title="Ссылка не пришла с бэкенда"
+                                aria-disabled="true"
+                              >
+                                Перейти
+                                <Ic n="arrow" size={10} />
+                              </span>
+                            )}
                           </td>
                         </tr>
                       </Fragment>

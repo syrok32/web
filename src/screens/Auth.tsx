@@ -12,7 +12,7 @@ import { ChromeSmip, Ic, Plat, PLAT_MAP, SmipLogo } from '@/components/ui'
 import { BrandBackdrop, PixelStar, PuzzleScene } from '@/components/Illustration'
 import { SheetsImport, TgIcon } from '@/components/Mvp'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
-import { parseLinks } from '@/data/store'
+import { parseLinks, store } from '@/data/store'
 import { useToast } from '@/lib/toast'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -93,7 +93,13 @@ export function AppLogin() {
                 </span>
                 Запомнить меня
               </button>
-              <span style={{ fontSize: 12, color: 'var(--ink-2)', cursor: 'pointer' }}>Забыли пароль?</span>
+              <button
+                type="button"
+                onClick={() => toast.info('Восстановление пароля — в разработке')}
+                style={{ fontSize: 12, color: 'var(--ink-2)', cursor: 'pointer', background: 'none', border: 'none', padding: 0, fontFamily: 'inherit' }}
+              >
+                Забыли пароль?
+              </button>
             </div>
             <button type="submit" className={'btn primary lg' + (busy ? ' is-loading' : '')} disabled={busy} style={{ width: '100%', justifyContent: 'center' }}>
               Войти <Ic n="arrow" size={14} />
@@ -103,7 +109,13 @@ export function AppLogin() {
               или
               <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
             </div>
-            <button type="button" className="btn lg" style={{ width: '100%', justifyContent: 'center' }} onClick={() => submit()}>
+            {/* Кнопка не должна выполнять обычный вход под видом Яндекс ID — OAuth не подключён */}
+            <button
+              type="button"
+              className="btn lg"
+              style={{ width: '100%', justifyContent: 'center' }}
+              onClick={() => toast.info('Яндекс ID — в разработке')}
+            >
               Войти через Яндекс ID
             </button>
           </form>
@@ -355,7 +367,7 @@ export function AppOnboarding() {
               Вставьте ссылку <span className="it muted">на креатора</span>
             </h1>
             <div className="muted" style={{ fontSize: 15, marginTop: 14, maxWidth: '46ch', margin: '14px auto 0' }}>
-              Профиль или ролик из TikTok, YouTube, Instagram, VK, Threads или Pinterest. Платформа определится автоматически.
+              Профиль или ролик из TikTok, YouTube, Instagram, VK или Threads. Платформа определится автоматически.
             </div>
 
             <div style={{ marginTop: 36 }}>
@@ -380,8 +392,14 @@ export function AppOnboarding() {
                 <Ic n="arrowL" size={14} />
                 Назад
               </button>
-              <button className="btn primary lg" disabled={!canContinue} aria-disabled={!canContinue} onClick={() => navigate('/app/dashboard')}>
-                {recognized.length > 1 ? `Добавить ${recognized.length} площадки и запустить парсинг` : 'Добавить и запустить парсинг'} <Ic n="arrow" size={14} />
+              {/* Экран сам ничего не создаёт — переносим ссылки в реальный флоу добавления */}
+              <button
+                className="btn primary lg"
+                disabled={!canContinue}
+                aria-disabled={!canContinue}
+                onClick={() => { store.setDraft({ url }); navigate('/app/creators/add') }}
+              >
+                {recognized.length > 1 ? `Продолжить с ${recognized.length} площадками` : 'Продолжить'} <Ic n="arrow" size={14} />
               </button>
             </div>
           </div>

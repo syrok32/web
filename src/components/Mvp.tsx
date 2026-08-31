@@ -247,57 +247,45 @@ export function SheetsGlyph({ size = 18 }: { size?: number }) {
   )
 }
 
-// ── Mock 2-step Google Sheets import ─────────────────────────────────────────
+// ── Google Sheets import — честная заглушка ──────────────────────────────────
+// Импорта таблиц в API кабинета нет (в api/client.ts нет ни одного эндпоинта
+// под sheets/import). Раньше здесь был двухшаговый экран с придуманными
+// «24 креатора · 58 ссылок · 3 дубля» и тостом «Импортировано» без единого
+// запроса — теперь модалка честно говорит, что интеграция ещё не выведена.
+const IMPORT_DISABLED_HINT = 'Импорт из Google Sheets ещё не выведен в API кабинета'
+
 function SheetsImportModal({ onClose }: { onClose: () => void }) {
-  const toast = useToast()
-  const [step, setStep] = useState(1)
-  const [url, setUrl] = useState('')
-  const looksLikeSheet = /docs\.google\.com\/spreadsheets/i.test(url) || url.trim().length > 12
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }} onClick={onClose}>
-      <div className="glass" style={{ width: 500, padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }} onClick={(e) => e.stopPropagation()}>
+      <div className="glass" style={{ width: 500, padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Импорт из Google Sheets">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <div className="upper" style={{ marginBottom: 8 }}>Импорт · шаг {step} из 2</div>
+            <div className="upper" style={{ marginBottom: 8 }}>Импорт</div>
             <h2 className="disp" style={{ fontSize: 26 }}>Google Sheets</h2>
           </div>
           <button className="iconbtn" style={{ width: 34, height: 34 }} onClick={onClose} aria-label="Закрыть">
             <Ic n="cross" size={13} />
           </button>
         </div>
-        {step === 1 ? (
-          <>
-            <div className="muted" style={{ fontSize: 12 }}>
-              Вставьте ссылку на таблицу с доступом «по ссылке». Колонки: имя, ссылки на площадки, куратор.
-            </div>
-            <div className="url-big" style={{ height: 56 }}>
-              <SheetsGlyph size={16} />
-              <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/…" autoFocus style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'var(--ink)', fontFamily: 'var(--ff-mono)', fontSize: 14, minWidth: 0 }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn ghost" onClick={onClose}>Отмена</button>
-              <button className="btn primary" disabled={!looksLikeSheet} aria-disabled={!looksLikeSheet} onClick={() => setStep(2)}>
-                Прочитать таблицу <Ic n="arrow" size={14} />
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--fill-1)', border: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span className="ps ok"><span className="dot" />Прочитано</span>
-              <span className="muted" style={{ fontSize: 12.5 }}>Найдено 24 креатора · 58 ссылок · 3 дубля пропущено</span>
-            </div>
-            <div className="muted" style={{ fontSize: 12 }}>
-              Импортируем 24 креатора и поставим площадки в очередь на парсинг.
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn ghost" onClick={() => setStep(1)}>Назад</button>
-              <button className="btn primary" onClick={() => { onClose(); toast.success('Импортировано 24 креатора — парсинг запущен'); }}>
-                Импортировать 24
-              </button>
-            </div>
-          </>
-        )}
+
+        <div style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--fill-1)', border: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <SheetsGlyph size={16} />
+          <span style={{ fontSize: 13.5, fontWeight: 500 }}>Импорт из Google Sheets ещё не подключён</span>
+          <span className="chip muted" style={{ height: 24, fontSize: 11, marginLeft: 'auto' }}>Скоро</span>
+        </div>
+
+        <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.65 }}>
+          Разбор таблиц реализован на стороне парсера, но в API кабинета этот импорт ещё не выведен — кабинету некуда отправить ссылку на таблицу,
+          поэтому кнопка ниже выключена. Пока добавляйте креаторов через «Добавить креатора»: ссылки на площадки можно вставить списком,
+          по одной в строке.
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button className="btn ghost" onClick={onClose}>Закрыть</button>
+          <button className="btn primary" disabled aria-disabled="true" title={IMPORT_DISABLED_HINT}>
+            Импортировать
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -312,12 +300,15 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
         {modal}
         <SheetsGlyph size={16} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 500 }}>Импорт из Google Sheets</div>
+          <div style={{ fontSize: 14, fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            Импорт из Google Sheets
+            <span className="chip muted" style={{ height: 22, fontSize: 10 }}>Скоро</span>
+          </div>
           <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
-            Тихий мост: загрузите список креаторов и ссылок таблицей
+            Разбор таблиц есть в парсере, но в API кабинета его пока нет
           </div>
         </div>
-        <button className="btn sm ghost" onClick={() => setOpen(true)}>Подключить таблицу</button>
+        <button className="btn sm ghost" onClick={() => setOpen(true)}>Подробнее</button>
       </div>
     )
   }
@@ -334,7 +325,8 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
             onClick={() => setOpen(true)}
           >
             Импорт из Google Sheets
-          </button>
+          </button>{' '}
+          <span style={{ color: 'var(--ink-4)' }}>— скоро</span>
         </span>
       </div>
     )
@@ -354,12 +346,15 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
       {modal}
       <SheetsGlyph size={18} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 500 }}>Импорт из Google Sheets</div>
+        <div style={{ fontSize: 14, fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          Импорт из Google Sheets
+          <span className="chip muted" style={{ height: 22, fontSize: 10 }}>Скоро</span>
+        </div>
         <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-          Уже ведёте креаторов в таблице — перенесите списком, без ручного ввода
+          Разбор таблиц есть в парсере, но в API кабинета его пока нет
         </div>
       </div>
-      <button className="btn sm ghost" onClick={() => setOpen(true)}>Подключить</button>
+      <button className="btn sm ghost" onClick={() => setOpen(true)}>Подробнее</button>
     </div>
   )
 }

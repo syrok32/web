@@ -109,7 +109,7 @@ function TopByDay({
   // No per-day per-item breakdown exists on the API, so the lists show the real
   // current top by real views (honest) rather than fabricated per-day figures.
   const vids = videos
-    .filter((vd) => plats.includes(vd.pl))
+    .filter((vd) => vd.pl !== null && plats.includes(vd.pl))
     .sort((a, b) => b.views - a.views)
     .slice(0, 5)
   const crs = creators
@@ -262,7 +262,7 @@ export function AppDashboard() {
   const videos = videosData ?? []
   const { data: summary } = useApi(getAnalyticsSummary, [])
   const [range, setRange] = useState<DateRange>(() => makeRange(30))
-  const [plats, setPlats] = useState<Platform[]>(['TT', 'YT', 'IG', 'VK', 'TH', 'PI'])
+  const [plats, setPlats] = useState<Platform[]>(['TT', 'YT', 'IG', 'VK', 'TH'])
   const [tags, setTags] = useState<string[]>([])
   const [curator, setCurator] = useState('all')
   const [sort, setSort] = useState('views')

@@ -1,14 +1,13 @@
 // AddFlow.tsx — add-creator flow (links → preview → settings → parsing).
 // Перевёрстан по дизайн-файлу «Добавить креатора.dc.html» (Claude Design):
 // шаг 1 = форма + живой предпросмотр, шаг 2 = карточки-секции, sticky-футер.
-// Вся логика (draft-стор, сабмит с обработкой 402, WB-валидация, теги,
-// бэкфилл, частота) сохранена как была.
+// Настройки шага 2, которые API создания креатора не принимает (куратор,
+// частота, инвайт, бэкфилл), помечены как неотправляемые — не изображаем работу.
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Av, Ic, Plat, PLAT_MAP } from '@/components/ui'
-import { BackfillRow } from '@/components/Mvp'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { AppCreators } from './Creators'
 import { store, parseLinks } from '@/data/store'
@@ -18,7 +17,20 @@ import { fbCuratorOpts } from '@/components/Filters'
 import { useToast } from '@/lib/toast'
 import { plural } from '@/lib/format'
 import { parseWbArticles } from '@/lib/wb'
-import type { WbMode } from '@/data/types'
+import type { ParsingStatus, WbMode } from '@/data/types'
+
+/** YYYY-MM-DD для <input type="date"> (локальная дата, без сдвига в UTC) */
+const isoDate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+const daysAgoIso = (days: number): string => {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  return isoDate(d)
+}
+
+/** Пресеты бэкфилла — все сводятся к одной дате: параметр парсера единственный. */
+const BACKFILL_PRESETS: Array<[number, string]> = [[30, '30 дней'], [90, '90 дней'], [365, 'Год']]
 
 const INPUT_STYLE = {
   width: '100%',
@@ -40,13 +52,31 @@ const SECTION_STYLE = {
 }
 
 /** Заголовок поля: «Имя · необязательно» */
-function LabelRow({ children, optional, required }: { children: ReactNode; optional?: boolean; required?: boolean }) {
+function LabelRow({ children, optional, required, note }: { children: ReactNode; optional?: boolean; required?: boolean; note?: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
       <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>{children}</span>
       {optional && <span style={{ fontSize: 12.5, color: 'var(--ink-4)' }}>необязательно</span>}
       {required && <span className="chip accent" style={{ height: 18, fontSize: 9 }}>обязательно</span>}
+      {note}
     </div>
+  )
+}
+
+/**
+ * Метка для контролов, состояние которых сабмит никуда не передаёт.
+ * POST /creators принимает только display_name + tags, POST …/accounts — url +
+ * is_search_articles. Всё остальное на этом шаге пока не доезжает до бэкенда.
+ */
+function NotWired({ why }: { why: string }) {
+  return (
+    <span
+      className="chip"
+      title={why}
+      style={{ height: 18, fontSize: 9, color: 'var(--ink-4)', borderColor: 'var(--line-3)', cursor: 'help' }}
+    >
+      не отправляется
+    </span>
   )
 }
 
@@ -147,9 +177,9 @@ export function AppAddName() {
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'manual'>('daily')
   const [tagInput, setTagInput] = useState('')
   const [tagSuggestions] = useState<string[]>(() => store.allTags())
+  // Единственный параметр истории у парсера — нижняя отсечка по дате (after_date):
+  // «N последних» и «весь архив» он не умеет, поэтому режим сбора здесь один.
   const [backfillEnabled, setBackfillEnabled] = useState(false)
-  const [backfillMode, setBackfillMode] = useState<'date' | 'count' | 'all'>('date')
-  const [backfillCount, setBackfillCount] = useState(50)
   // WB
   const [wbRaw, setWbRaw] = useState('')
   const [wbKeywords, setWbKeywords] = useState('')
@@ -159,8 +189,9 @@ export function AppAddName() {
   const recognized = parsed.filter((p) => p.platform)
   const canSubmit = recognized.length > 0
   const now = new Date()
-  const monthStart = `01.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`
-  const [backfillDate, setBackfillDate] = useState(monthStart)
+  const todayIso = isoDate(now)
+  // input[type=date] понимает только YYYY-MM-DD — раньше сюда клали DD.MM.YYYY и поле было пустым
+  const [backfillDate, setBackfillDate] = useState(() => isoDate(new Date(now.getFullYear(), now.getMonth(), 1)))
   const curatorOpts = fbCuratorOpts().filter(([v]) => v !== 'all')
   const { valid: wbValid, invalid: wbInvalid } = parseWbArticles(wbRaw)
 
@@ -178,6 +209,7 @@ export function AppAddName() {
     try {
       const { creator: newCreator, attached, errors } = await createCreatorFromDraft(store.getDraft(), {
         isSearchArticles: wbMode === 'all' || wbValid.length > 0,
+        firstParsingDate: backfillDate,
       })
       if (wbValid.length > 0) store.setArticles(newCreator.h, wbValid)
       store.resetDraft()
@@ -226,7 +258,7 @@ export function AppAddName() {
             <SectionHead icon="users" title="Команда" />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 22, alignItems: 'start' }}>
               <div>
-                <LabelRow>Куратор</LabelRow>
+                <LabelRow note={<NotWired why="POST /creators принимает только display_name и tags; в списке — имена кураторов уже загруженных креаторов, без curator_id" />}>Куратор</LabelRow>
                 <div className="add-inp" style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 14px', borderRadius: 14, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
                   <Av name={draft.curator || curatorOpts[0]?.[1] || '?'} size={28} />
                   <select
@@ -241,12 +273,12 @@ export function AppAddName() {
                 </div>
               </div>
               <div>
-                <LabelRow>Доступ креатора</LabelRow>
+                <LabelRow note={<NotWired why="Инвайт-ссылка выдаётся отдельным запросом из карточки креатора; при добавлении этот тумблер никуда не уходит" />}>Доступ креатора</LabelRow>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 14, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
                   <Toggle on={inviteAccess} onClick={() => setInviteAccess((v) => !v)} />
                   <span style={{ fontSize: 14, color: inviteAccess ? 'var(--ink)' : 'var(--ink-4)' }}>Инвайт-ссылка</span>
                 </div>
-                <div className="muted" style={{ fontSize: 11.5, marginTop: 7 }}>Данные появятся в карточке после создания.</div>
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 7 }}>Ссылку для входа креатора выдаст его карточка после создания.</div>
               </div>
             </div>
           </section>
@@ -300,7 +332,7 @@ export function AppAddName() {
 
               {/* частота — сегмент-контрол */}
               <div>
-                <LabelRow>Частота обновления</LabelRow>
+                <LabelRow note={<NotWired why="Расписание автосбора общее на воркспейс (PUT /workspace/schedule); частоты на отдельного креатора в API нет" />}>Частота обновления</LabelRow>
                 <div style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 999, background: 'var(--fill-2)' }}>
                   {([['daily', 'Ежедневно'], ['weekly', 'Еженедельно'], ['manual', 'Вручную']] as const).map(([val, label]) => {
                     const on = frequency === val
@@ -323,32 +355,41 @@ export function AppAddName() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 16px', borderRadius: 16, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 14, fontWeight: 600 }}>Собрать старый контент</div>
-                    <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Бэкфилл за прошлые периоды</div>
+                    <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>История с выбранной даты — единственный режим парсера</div>
                   </div>
                   <Toggle on={backfillEnabled} onClick={() => setBackfillEnabled((v) => !v)} />
                 </div>
                 {backfillEnabled && (
-                  <div className="acc-fade-swap" style={{ marginTop: 8, border: '1.5px solid var(--line-3)', borderRadius: 16, background: 'var(--fill-1)', padding: 8, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {(['date', 'count', 'all'] as const).map((mode) => {
-                      const on = backfillMode === mode
-                      return (
-                        <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, cursor: 'pointer', fontSize: 13.5, background: on ? 'var(--accent-soft)' : 'transparent', transition: 'background .15s' }}>
-                          <input type="radio" name="backfill-mode" checked={on} onChange={() => setBackfillMode(mode)} style={{ display: 'none' }} />
-                          <RadioDot on={on} />
-                          <span style={{ flex: 1 }}>{mode === 'date' ? 'По дате' : mode === 'count' ? 'N последних публикаций' : 'Весь архив'}</span>
-                          {mode === 'date' && on && <input type="date" value={backfillDate} onChange={(e) => setBackfillDate(e.target.value)} onClick={(e) => e.stopPropagation()} style={{ fontSize: 12, padding: '5px 9px', borderRadius: 8, border: '1.5px solid var(--line-3)', background: 'var(--fill-2)', color: 'var(--ink)', outline: 'none', fontFamily: 'var(--ff-mono)' }} />}
-                          {mode === 'count' && on && <input type="number" min={10} max={500} value={backfillCount} onChange={(e) => setBackfillCount(Number(e.target.value))} onClick={(e) => e.stopPropagation()} style={{ width: 72, fontSize: 12, padding: '5px 9px', borderRadius: 8, border: '1.5px solid var(--line-3)', background: 'var(--fill-2)', color: 'var(--ink)', outline: 'none', textAlign: 'right' as const, fontVariantNumeric: 'tabular-nums' }} />}
-                        </label>
-                      )
-                    })}
-                    {backfillMode === 'all' && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 6, padding: '9px 12px', borderRadius: 10, background: 'rgba(255,180,0,0.08)', border: '1px solid rgba(255,180,0,0.22)', fontSize: 12, color: 'var(--warn)' }}>
-                        <Ic n="alert" size={13} />
-                        Превышает лимит тарифа Trial · Подключите Pro для сбора всего архива
+                  <div className="acc-fade-swap" style={{ marginTop: 8, border: '1.5px solid var(--line-3)', borderRadius: 16, background: 'var(--fill-1)', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-2)' }}>Собирать с даты</span>
+                      <div style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 999, background: 'var(--fill-2)' }}>
+                        {BACKFILL_PRESETS.map(([days, label]) => {
+                          const on = backfillDate === daysAgoIso(days)
+                          return (
+                            <button
+                              key={days}
+                              type="button"
+                              onClick={() => setBackfillDate(daysAgoIso(days))}
+                              style={{ padding: '6px 13px', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: 12.5, fontWeight: on ? 600 : 500, fontFamily: 'inherit', background: on ? 'var(--surface-solid)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink-3)', boxShadow: on ? '0 1px 4px rgba(0,0,0,.18)' : 'none', transition: 'all .15s' }}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
                       </div>
-                    )}
-                    <div style={{ margin: 6 }}>
-                      <BackfillRow plan="trial" used={14} />
+                      <input
+                        type="date"
+                        value={backfillDate}
+                        max={todayIso}
+                        aria-label="Дата начала сбора"
+                        onChange={(e) => setBackfillDate(e.target.value)}
+                        style={{ fontSize: 12.5, padding: '7px 10px', borderRadius: 10, border: '1.5px solid var(--line-3)', background: 'var(--fill-2)', color: 'var(--ink)', outline: 'none', fontFamily: 'var(--ff-mono)' }}
+                      />
+                    </div>
+                    <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.55 }}>
+                      Сбор пойдёт с выбранной даты: <span className="num">after_date</span> — единственный параметр истории у парсера,
+                      «N последних роликов» и «весь архив» он не поддерживает.
                     </div>
                   </div>
                 )}
@@ -464,7 +505,7 @@ export function AppAddName() {
             <MultiLinkInput value={draft.url} onChange={(v) => store.setDraft({ url: v })} autoFocus />
             {parsed.length === 0 && (
               <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
-                Поддержка: TikTok · YouTube · Instagram · VK · Threads · Pinterest
+                Поддержка: TikTok · YouTube · Instagram · VK · Threads
               </div>
             )}
           </div>
@@ -504,7 +545,8 @@ export function AppAddName() {
               ))}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, padding: '9px 12px', borderRadius: 10, background: 'var(--accent-soft)', color: 'var(--accent-2)', fontSize: 11.5 }}>
                 <Ic n="sparkle" size={12} />
-                <span>~{recognized.length * 2} кред. профили · ~30–60 кред. видео</span>
+                {/* 2 кредита за привязку площадки — единственная задокументированная цена (profile discovery) */}
+                <span>{recognized.length * 2} кред. — привязка площадок, по 2 за профиль</span>
               </div>
             </div>
           ) : (
@@ -518,12 +560,21 @@ export function AppAddName() {
   )
 }
 
+/** Подписи под реальный parsing_status аккаунта (никаких выдуманных «готово») */
+const PARSE_UI: Record<ParsingStatus, { sub: string; chip: string; cls: string }> = {
+  done: { sub: 'Данные получены', chip: 'Готово', cls: 'ok' },
+  parsing: { sub: 'Собираем данные…', chip: 'Парсинг', cls: 'parsing' },
+  pending: { sub: 'Ожидает очереди', chip: 'В очереди', cls: 'queued' },
+  error: { sub: 'Не удалось собрать', chip: 'Ошибка', cls: 'error' },
+}
+
 export function AppAddParsing() {
   const navigate = useNavigate()
-  const c = store.getLastCreated() ?? { name: 'Новый креатор', h: '@creator', plats: [] as import('@/data/types').Platform[] }
-  const plats = ('plats' in c && c.plats.length > 0) ? c.plats : (['TT', 'YT'] as import('@/data/types').Platform[])
-  const done = plats.slice(0, Math.max(1, plats.length - 1))
-  const progress = Math.round((done.length / plats.length) * 100)
+  const created = store.getLastCreated()
+  // Прогресс — из parsing_status привязанных аккаунтов, а не «n−1 из n готово».
+  const accounts = created?.accounts ?? []
+  const doneCount = accounts.filter((a) => a.parsingStatus === 'done').length
+  const progress = accounts.length > 0 ? Math.round((doneCount / accounts.length) * 100) : 0
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <div style={{ filter: 'brightness(0.35) blur(2px)', position: 'absolute', inset: 0 }}>
@@ -533,57 +584,60 @@ export function AppAddParsing() {
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 40 }}>
         <div className="glass acc-modal-in" style={{ width: 620, padding: 36, display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-            <Av name={c.name} size={56} />
+            <Av name={created?.name ?? 'Креатор'} size={56} />
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 16, fontWeight: 500 }}>{c.name} добавлен</div>
+              <div style={{ fontSize: 16, fontWeight: 500 }}>{created ? `${created.name} добавлен` : 'Креатор добавлен'}</div>
               <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                Собираем данные с площадок — это займёт около минуты
+                Парсинг запущен — статус обновится в карточке креатора
               </div>
             </div>
             <div className="ring" style={{ width: 22, height: 22 }} />
           </div>
 
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 12 }}>
-              <span className="muted">Прогресс парсинга</span>
-              <span className="num">{done.length} / {plats.length} {plats.length === 1 ? 'площадка' : 'площадки'}</span>
+          {accounts.length > 0 && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 12 }}>
+                <span className="muted">Собрано площадок</span>
+                <span className="num">{doneCount} / {accounts.length} {plural(accounts.length, 'площадка', 'площадки', 'площадок')}</span>
+              </div>
+              <div className="prog">
+                <div style={{ width: progress + '%' }} />
+              </div>
             </div>
-            <div className="prog">
-              <div style={{ width: progress + '%' }} />
-            </div>
-          </div>
+          )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {plats.map((p, i) => (
-              <div key={p} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 14, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-solid)' }}>
-                <Plat p={p} lg />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500 }}>{PLAT_MAP[p].name}</div>
-                  <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
-                    {i < done.length ? 'Данные получены' : 'Собираем данные…'}
+            {accounts.map((a) => {
+              const ui = PARSE_UI[a.parsingStatus]
+              return (
+                <div key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 14, borderRadius: 12, border: '1px solid var(--line)', background: 'var(--surface-solid)' }}>
+                  <Plat p={a.platform} lg />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 500 }}>{PLAT_MAP[a.platform].name}</div>
+                    <div className="muted" style={{ fontSize: 11, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {ui.sub}
+                    </div>
                   </div>
+                  <span className={'ps ' + ui.cls}>
+                    {a.parsingStatus === 'done' ? <Ic n="check" size={11} /> : <span className="dot" />}
+                    {ui.chip}
+                  </span>
                 </div>
-                {i < done.length ? (
-                  <span className="ps ok">
-                    <Ic n="check" size={11} />
-                    Готово
-                  </span>
-                ) : (
-                  <span className="ps parsing">
-                    <span className="dot" />
-                    Парсинг
-                  </span>
-                )}
+              )
+            })}
+            {accounts.length === 0 && (
+              <div className="muted" style={{ padding: '14px 6px', textAlign: 'center', fontSize: 12.5, lineHeight: 1.5 }}>
+                Список площадок и их статусы — в карточке креатора.
               </div>
-            ))}
+            )}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="muted" style={{ fontSize: 11 }}>
-              Можно закрыть — продолжим в фоне
+              Можно закрыть — сбор идёт на бэкенде
             </span>
-            <button className="btn primary" onClick={() => navigate('/app/profile/' + ('id' in c ? c.id : c.h.replace('@', '')))}>
-              Перейти к креатору <span className="acc-nudge"><Ic n="arrow" size={14} /></span>
+            <button className="btn primary" onClick={() => navigate(created ? '/app/profile/' + created.id : '/app/creators')}>
+              {created ? 'Перейти к креатору' : 'К списку креаторов'} <span className="acc-nudge"><Ic n="arrow" size={14} /></span>
             </button>
           </div>
         </div>

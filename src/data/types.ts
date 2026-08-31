@@ -6,7 +6,10 @@
 import type { ParseState } from '@/lib/format'
 
 /** Parsed social platforms. Telegram (TG) is a delivery channel, not parsed. */
-export type Platform = 'TT' | 'YT' | 'IG' | 'VK' | 'TH' | 'PI'
+// Площадки, которые парсер РЕАЛЬНО умеет собирать. Pinterest убран: в парсере
+// ноль строк кода под него (аудит 2026-07-22), а предлагать его — значит
+// продать клиенту аккаунт, который никогда не спарсится.
+export type Platform = 'TT' | 'YT' | 'IG' | 'VK' | 'TH'
 export type Channel = 'TG'
 export type PlatformOrChannel = Platform | Channel
 
@@ -142,7 +145,16 @@ export interface Video {
   ti: string
   /** author name */
   a: string
-  pl: Platform
+  /** null — площадку определить не удалось; в UI «—», а не выдуманный TikTok. */
+  pl: Platform | null
+  /** прямая ссылка на ролик (ContentDTO.link); у демо-роликов лендинга её нет */
+  link?: string
+  /**
+   * @хэндл аккаунта, который снял ролик. Именно аккаунта, а не креатора:
+   * у одного человека несколько площадок, и общий хэндл креатора для
+   * YouTube-ролика был бы неверным.
+   */
+  u?: string
   views: number
   likes: number
   comments: number
@@ -182,7 +194,10 @@ export interface AllVideoRow {
   ti: string
   by: string
   u: string
-  pl: Platform
+  /** null — площадку определить не удалось; в UI «—». */
+  pl: Platform | null
+  /** прямая ссылка на ролик */
+  link?: string
   art: string
   prod: string
   cur: string

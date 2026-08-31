@@ -19,11 +19,11 @@ import { useStore } from '@/lib/useStore'
 import { useApi } from '@/lib/useApi'
 import { useToast } from '@/lib/toast'
 import { Shell, Topstrip } from '@/components/Shell'
-import { Av, AreaChart, DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT } from '@/components/ui'
-import { BackfillRow, MvpTgChannel } from '@/components/Mvp'
+import { Av, DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT } from '@/components/ui'
+import { EmptyState } from '@/components/States'
+import { MvpTgChannel } from '@/components/Mvp'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
-import { FB_PERIOD, FilterDrop } from '@/components/Filters'
 import type { Creator, Platform, Video, WbMode } from '@/data/types'
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
@@ -149,17 +149,12 @@ export function AppProfile() {
   const c = useStore(() => store.getCreator(handle ?? '')) ?? fetched
   const navigate = useNavigate()
   const toast = useToast()
-  const [period, setPeriod] = useState('30')
-  const [periodOpen, setPeriodOpen] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [accountMenu, setAccountMenu] = useState<string | null>(null)
   const [vsort, setVSort] = useState('date')
   const [vsortDir, setVSortDir] = useState<'asc' | 'desc'>('desc')
   const [vExpand, setVExpand] = useState<Set<string>>(new Set())
-
-  const PERIOD_LABEL: Record<string, string> = { today: 'сегодня', '7': '7 дней', '30': '30 дней', '90': '90 дней' }
-  const periodLabel = (p: string) => PERIOD_LABEL[p] ?? `${p} дней`
 
   const globalSched = useStore(() => store.getSchedule())
   const schedSummary = globalSched.enabled
@@ -199,13 +194,16 @@ export function AppProfile() {
     upd: a.lastParsingDate ?? '—',
     st: (a.status === 'active' ? 'ok' : 'error') as ParseState,
   }))
-  const platTotal = platRows.reduce((s, r) => s + r.viewsN, 0) || 1
+  // Сумма и делитель разведены: раньше `|| 1` защищал от деления на ноль, но эта
+  // же единица утекала в центр доната — пустой профиль показывал «1,0M» просмотров.
+  const platTotal = platRows.reduce((s, r) => s + r.viewsN, 0)
+  const platDiv = platTotal || 1
   const donutData = platRows.map((r) => ({
     name: PLAT_MAP[r.p].name,
     c: PLAT_SHARE_COLOR[r.p] ?? '#888',
-    pct: (r.viewsN / platTotal) * 100,
+    pct: (r.viewsN / platDiv) * 100,
   }))
-  const fmtM = (v: number) => v.toFixed(1).replace('.', ',') + 'M'
+  const fmtM = (v: number) => (v > 0 ? v.toFixed(1).replace('.', ',') + 'M' : '0')
   const rawRows = (content ?? []).slice(0, 12)
   const sortedVideos = [...rawRows].sort((a, b) => {
     const cmp = (() => {
@@ -225,6 +223,32 @@ export function AppProfile() {
   const arrow = (f: string) => vsort === f ? (vsortDir === 'desc' ? ' ↓' : ' ↑') : ''
   const toggleExpand = (key: string) => setVExpand((s) => {
     const next = new Set(s); next.has(key) ? next.delete(key) : next.add(key); return next
+  })
+
+  // Единственные реальные «события» по креатору — состояние парсинга его аккаунтов
+  // (SocialAccount.parsingStatus / lastParsingDate / status). Аудит-лога у API нет.
+  const PARSE_LOOK: Record<string, { ic: string; bg: string; fg: string; label: string }> = {
+    done: { ic: 'check', bg: 'rgba(91,227,166,0.12)', fg: 'var(--good)', label: 'Парсинг завершён' },
+    parsing: { ic: 'refresh', bg: 'var(--fill-2)', fg: 'var(--ink-2)', label: 'Идёт парсинг' },
+    pending: { ic: 'clock', bg: 'var(--fill-2)', fg: 'var(--ink-3)', label: 'В очереди на парсинг' },
+    error: { ic: 'alert', bg: 'rgba(255,94,94,0.12)', fg: 'var(--bad)', label: 'Ошибка парсинга' },
+  }
+  const UNKNOWN_LOOK = { ic: 'clock', bg: 'var(--fill-2)', fg: 'var(--ink-3)', label: 'Статус парсинга не пришёл' }
+  const parseLog = (c.accounts ?? []).map((a) => {
+    const look = PARSE_LOOK[a.parsingStatus] ?? UNKNOWN_LOOK
+    const flags = [
+      a.status === 'banned' ? 'аккаунт заблокирован' : '',
+      a.status === 'error' ? 'аккаунт с ошибкой' : '',
+      a.isActive ? '' : 'сбор на паузе',
+    ].filter(Boolean)
+    return {
+      key: a.id,
+      look,
+      label: look.label,
+      title: `${PLAT_MAP[a.platform]?.name ?? a.platform} · @${a.username.replace(/^@/, '')}`,
+      when: a.lastParsingDate,
+      note: flags.join(' · '),
+    }
   })
 
   return (
@@ -249,18 +273,9 @@ export function AppProfile() {
           <Ic n="chevron" size={11} />
           <span style={{ color: 'var(--ink-2)' }}>{c.name}</span>
         </div>
-        <div style={{ position: 'relative' }}>
-          {periodOpen != null && <div onClick={() => setPeriodOpen(null)} style={{ position: 'fixed', inset: 0, zIndex: 20 }} />}
-          <FilterDrop
-            label="Период"
-            value={period}
-            options={FB_PERIOD.filter(([v]) => v !== 'today' && v !== 'custom')}
-            onChange={setPeriod}
-            open={periodOpen}
-            setOpen={setPeriodOpen}
-            alignRight
-          />
-        </div>
+        {/* Фильтр периода убран: на этой странице он ничего не фильтровал — метрики
+            аккаунтов приходят агрегатами за всё время, и подпись «30 дней» их врала.
+            Вернуть, когда у API появятся метрики с параметром периода. */}
       </div>
 
       {/* ── Hero ────────────────────────────────────────────────────────────── */}
@@ -270,15 +285,17 @@ export function AppProfile() {
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <div className="disp" style={{ fontSize: 32, whiteSpace: 'nowrap' }}>{c.name}</div>
-              <ParseStatus s={c.status} t={'Обновлено · ' + c.updated} />
+              {/* Без реальной даты не приписываем «Обновлено · —» — пилюля сама скажет статус. */}
+              <ParseStatus s={c.status} t={c.updated && c.updated !== '—' ? 'Обновлено · ' + c.updated : undefined} />
               <span className="chip" style={{ height: 26, color: globalSched.enabled ? 'var(--ink-2)' : 'var(--ink-4)' }} title="Глобальное расписание сбора — настройки пространства">
                 <Ic n="clock" size={11} />
                 Автосбор: {schedSummary}
               </span>
             </div>
+            {/* Города в модели креатора нет — «Москва» была подставлена вручную. */}
             <div className="num" style={{ color: 'var(--ink-3)', fontSize: 13, marginTop: 8 }}>
-              {c.h} · Москва
-              {c.tags.length > 0 && <span style={{ color: 'var(--ink-4)' }}> · {c.tags.join(' · ')}</span>}
+              {c.h}
+              {c.curator && c.curator !== '—' && <span style={{ color: 'var(--ink-4)' }}> · куратор {c.curator}</span>}
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 16 }}>
               {c.plats.map((p) => (
@@ -336,17 +353,22 @@ export function AppProfile() {
               ['Репосты', fmtFull(c.shares), ''],
               ['Ср. ER', c.er, ''],
             ] as Array<[string, string, string]>
-          ).map(([l, v, d]) => (
-            <div className="mcell" key={l}>
-              <div className="l">{l}</div>
-              <div className="v disp" style={{ fontSize: 34, letterSpacing: '-0.03em' }}>{v}</div>
-              {d && <div className="d up">↗ {d}</div>}
-            </div>
-          ))}
+          ).map(([l, v, d]) => {
+            // «+0» — не прирост, а отсутствие данных: рисовать зелёную стрелку нельзя.
+            const delta = d && d !== '+0' && d !== '0' && d !== '+0%' ? d : ''
+            return (
+              <div className="mcell" key={l}>
+                <div className="l">{l}</div>
+                <div className="v disp" style={{ fontSize: 34, letterSpacing: '-0.03em' }}>{v}</div>
+                {delta && <div className="d up">↗ {delta}</div>}
+              </div>
+            )
+          })}
         </div>
         <div style={{ display: 'flex', gap: 20, marginTop: 16, fontSize: 12, color: 'var(--ink-3)' }}>
-          <span style={{ color: 'var(--accent)' }}><Ic n="sparkle" size={12} /> +{c.today} новых сегодня</span>
-          <span><Ic n="clock" size={12} /> Следующий синк через 2 ч</span>
+          {c.today > 0 && <span style={{ color: 'var(--accent)' }}><Ic n="sparkle" size={12} /> +{c.today} новых сегодня</span>}
+          {/* Время следующего сбора берём из реального расписания, а не «через 2 ч». */}
+          <span><Ic n="clock" size={12} /> {globalSched.enabled ? `Следующий сбор — в ${globalSched.time}` : 'Автосбор выключен'}</span>
         </div>
       </div>
 
@@ -359,25 +381,17 @@ export function AppProfile() {
       </div>
 
       {/* ── Динамика ────────────────────────────────────────────────────────── */}
-      <div className="glass" style={{ padding: 28 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
-          <div>
-            <div style={{ fontSize: 16, fontWeight: 600 }}>Динамика</div>
-            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>По метрикам · {periodLabel(period)}</div>
-          </div>
+      {/* График убран: пять «серий» были одним литеральным массивом, умноженным на
+          разные константы, с осью «март · апрель · май». Снимков метрик аккаунта
+          по дням бэкенд не хранит, поэтому рисовать здесь нечего. */}
+      <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '24px 28px 0' }}>
+          <div style={{ fontSize: 16, fontWeight: 600 }}>Динамика</div>
         </div>
-        <AreaChart
-          data={[6, 8, 7, 10, 9, 12, 11, 14, 13, 17, 16, 20, 22, 21, 26, 28, 26, 32, 34, 38, 42, 40, 46, 48, 52, 56]}
-          h={186}
-          labels={['март', 'апрель', 'май']}
-          series={[
-            { name: 'Просмотры', color: 'var(--accent-2)', data: [6, 8, 7, 10, 9, 12, 11, 14, 13, 17, 16, 20, 22, 21, 26, 28, 26, 32, 34, 38, 42, 40, 46, 48, 52, 56].map((v) => v * 600000) },
-            { name: 'Лайки', color: 'var(--warn)', data: [6, 8, 7, 10, 9, 12, 11, 14, 13, 17, 16, 20, 22, 21, 26, 28, 26, 32, 34, 38, 42, 40, 46, 48, 52, 56].map((v) => Math.round(v * 3800)) },
-            { name: 'Комм.', color: 'var(--good)', data: [6, 8, 7, 10, 9, 12, 11, 14, 13, 17, 16, 20, 22, 21, 26, 28, 26, 32, 34, 38, 42, 40, 46, 48, 52, 56].map((v) => Math.round(v * 180)) },
-            { name: 'Репосты', color: 'var(--lav-2)', data: [6, 8, 7, 10, 9, 12, 11, 14, 13, 17, 16, 20, 22, 21, 26, 28, 26, 32, 34, 38, 42, 40, 46, 48, 52, 56].map((v) => Math.round(v * 320)) },
-            { name: 'Подписчики', color: 'var(--ink-3)', data: [6, 8, 7, 10, 9, 12, 11, 14, 13, 17, 16, 20, 22, 21, 26, 28, 26, 32, 34, 38, 42, 40, 46, 48, 52, 56].map((v) => Math.round(v * 1800)) },
-          ]}
-          sumLabel="Сумма"
+        <EmptyState
+          icon="chart"
+          title="Графика пока нет"
+          desc="Динамика появится, когда бэкенд начнёт сохранять ежедневные снимки метрик аккаунта. Сейчас таких данных нет — и мы не рисуем выдуманный график."
         />
       </div>
 
@@ -387,7 +401,7 @@ export function AppProfile() {
           {/* Donut */}
           <div style={{ padding: '24px 28px 24px', borderRight: '1px solid var(--line)', flexShrink: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Доля площадок</div>
-            <div className="muted" style={{ fontSize: 12, marginBottom: 16 }}>Доля просмотров · {periodLabel(period)}</div>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 16 }}>Доля просмотров · за всё время</div>
             <DonutGauge
               size={196}
               center={fmtM(platTotal)}
@@ -399,7 +413,7 @@ export function AppProfile() {
                 <div key={r.p} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ width: 8, height: 8, borderRadius: 999, background: PLAT_SHARE_DOT[r.p as Platform], flex: '0 0 auto' }} />
                   <span style={{ fontSize: 12, color: 'var(--ink-2)', flex: 1 }}>{PLAT_MAP[r.p].name}</span>
-                  <span className="num" style={{ fontSize: 12, color: 'var(--ink-4)' }}>{Math.round((r.viewsN / platTotal) * 100)}%</span>
+                  <span className="num" style={{ fontSize: 12, color: 'var(--ink-4)' }}>{Math.round((r.viewsN / platDiv) * 100)}%</span>
                 </div>
               ))}
             </div>
@@ -421,7 +435,7 @@ export function AppProfile() {
                 <span className="r"></span>
               </div>
               {platRows.map((r) => {
-                const pct = Math.round((r.viewsN / platTotal) * 100)
+                const pct = Math.round((r.viewsN / platDiv) * 100)
                 const menuKey = r.p
                 return (
                   <div key={r.p} className="pbrow">
@@ -481,9 +495,11 @@ export function AppProfile() {
                 )
               })}
             </div>
-            <div style={{ padding: '0 16px 20px' }}>
-              <BackfillRow plan="pro" used={186} />
-            </div>
+            {platRows.length === 0 && (
+              <div className="muted" style={{ fontSize: 12.5, margin: '4px 16px 20px', padding: '14px 16px', border: '1px dashed var(--line-3)', borderRadius: 12 }}>
+                У креатора ещё нет привязанных аккаунтов — добавьте площадку, чтобы здесь появились её метрики.
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -525,16 +541,35 @@ export function AppProfile() {
                   <Fragment key={key}>
                     <tr>
                       <td>
-                        <span className="chip" style={{ height: 22, fontSize: 11 }}>
-                          <Plat p={v.pl} />
-                          {PLAT_MAP[v.pl].name}
-                        </span>
+                        {/* pl === null — площадку определить не удалось; подставлять
+                            «по умолчанию» нельзя, показываем прочерк. */}
+                        {v.pl ? (
+                          <span className="chip" style={{ height: 22, fontSize: 11 }}>
+                            <Plat p={v.pl} />
+                            {PLAT_MAP[v.pl].name}
+                          </span>
+                        ) : (
+                          <span className="muted" style={{ fontSize: 12 }} title="Площадку определить не удалось">—</span>
+                        )}
                       </td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <span className="vchip" style={{ background: `linear-gradient(150deg, hsl(${v.hue || (i * 47) % 360} 30% 38%), #0a0a0c)`, cursor: 'pointer', width: 36, height: 36, minWidth: 36 }}>
-                            <Ic n="play" size={9} />
-                          </span>
+                          {v.link ? (
+                            <a
+                              className="vchip"
+                              href={v.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Открыть ролик"
+                              style={{ background: `linear-gradient(150deg, hsl(${v.hue || (i * 47) % 360} 30% 38%), #0a0a0c)`, cursor: 'pointer', width: 36, height: 36, minWidth: 36 }}
+                            >
+                              <Ic n="play" size={9} />
+                            </a>
+                          ) : (
+                            <span className="vchip" style={{ background: `linear-gradient(150deg, hsl(${v.hue || (i * 47) % 360} 30% 38%), #0a0a0c)`, opacity: 0.5, width: 36, height: 36, minWidth: 36 }} title="Ссылка не пришла с бэкенда">
+                              <Ic n="play" size={9} />
+                            </span>
+                          )}
                           <span style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 }}>{v.ti}</span>
                         </div>
                       </td>
@@ -545,11 +580,22 @@ export function AppProfile() {
                       <td className="r num">{fmt(v.shares)}</td>
                       <td className="r"><span className="chip accent" style={{ height: 18, fontSize: 11 }}>{v.er}</span></td>
                       <td>
-                        {v.description ? (
-                          <button type="button" className="iconbtn" style={{ width: 26, height: 26 }} title={expanded ? 'Свернуть' : 'Описание'} onClick={() => toggleExpand(key)}>
-                            <Ic n={expanded ? 'chevron' : 'chevDn'} size={11} />
-                          </button>
-                        ) : null}
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                          {v.link ? (
+                            <a className="iconbtn" style={{ width: 26, height: 26 }} href={v.link} target="_blank" rel="noopener noreferrer" title="Перейти к ролику" aria-label="Перейти к ролику">
+                              <Ic n="link" size={11} />
+                            </a>
+                          ) : (
+                            <span className="iconbtn" style={{ width: 26, height: 26, opacity: 0.4, cursor: 'default', color: 'var(--ink-4)' }} title="Ссылка не пришла с бэкенда" aria-disabled="true">
+                              <Ic n="link" size={11} />
+                            </span>
+                          )}
+                          {v.description ? (
+                            <button type="button" className="iconbtn" style={{ width: 26, height: 26 }} title={expanded ? 'Свернуть' : 'Описание'} onClick={() => toggleExpand(key)}>
+                              <Ic n={expanded ? 'chevron' : 'chevDn'} size={11} />
+                            </button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                     {expanded && v.description && (
@@ -562,35 +608,57 @@ export function AppProfile() {
                   </Fragment>
                 )
               })}
+              {sortedVideos.length === 0 && (
+                <tr>
+                  <td colSpan={9} style={{ padding: '22px 24px' }}>
+                    <span className="muted" style={{ fontSize: 12.5 }}>
+                      Роликов пока нет — они появятся после первого успешного парсинга площадок креатора.
+                    </span>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
       {/* ── История обновлений ──────────────────────────────────────────────── */}
-      <div className="glass" style={{ padding: 24 }}>
-        <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 16 }}>История обновлений</div>
-        {(
-          [
-            { t: 'Найдено 3 новых ролика', s: 'TikTok · 4 мин назад', ic: 'video' },
-            { t: 'Подписчики +1 240', s: 'все площадки · 4 мин назад', ic: 'trend' },
-            { t: 'Доступ креатора отправлен в Telegram', s: 'куратор · 1 ч назад', ic: 'check' },
-            { t: 'Полный парсинг завершён', s: 'сегодня в 06:00', ic: 'check' },
-            { t: 'Добавлена площадка YouTube', s: 'менеджер · вчера в 14:22', ic: 'plus' },
-            { t: 'Обновлены артикулы WB', s: 'менеджер · вчера в 13:10', ic: 'box' },
-            { t: 'Создан аккаунт в пространстве', s: '14.06.2026', ic: 'check' },
-          ] as const
-        ).map((e, i) => (
-          <div key={i} style={{ display: 'flex', gap: 12, padding: '12px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-            <div style={{ width: 32, height: 32, borderRadius: 8, display: 'grid', placeItems: 'center', flex: '0 0 auto', background: 'rgba(91,227,166,0.12)', color: 'var(--good)' }}>
-              <Ic n={e.ic} size={14} />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 500 }}>{e.t}</div>
-              <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>{e.s}</div>
-            </div>
+      {/* Семь «событий» здесь были захардкожены и совпадали у каждого креатора.
+          Аудит-лога у бэкенда нет, поэтому показываем то, что реально приходит в
+          SocialAccount: статус и дату последнего парсинга каждой площадки. */}
+      <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '24px 24px 0' }}>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>История обновлений</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+            Последний парсинг по каждой площадке — других событий бэкенд пока не отдаёт
           </div>
-        ))}
+        </div>
+        {parseLog.length === 0 ? (
+          <EmptyState
+            icon="clock"
+            title="Событий пока нет"
+            desc="Журнала действий по креатору бэкенд не ведёт. Как только у аккаунтов появится статус и дата парсинга, они окажутся здесь."
+          />
+        ) : (
+          <div style={{ padding: '4px 24px 20px' }}>
+            {parseLog.map((e, i) => (
+              <div key={e.key} style={{ display: 'flex', gap: 12, padding: '12px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}>
+                <div style={{ width: 32, height: 32, borderRadius: 8, display: 'grid', placeItems: 'center', flex: '0 0 auto', background: e.look.bg, color: e.look.fg }}>
+                  <Ic n={e.look.ic} size={14} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 500 }}>{e.label}</div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
+                    {e.title}
+                    {' · '}
+                    {e.when ? e.when : 'дата парсинга не пришла'}
+                    {e.note && ` · ${e.note}`}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </Shell>
   )

@@ -149,7 +149,6 @@ export function detectPlatform(url: string): Platform | null {
   if (u.includes('youtu')) return 'YT'
   if (u.includes('instagr')) return 'IG'
   if (u.includes('threads')) return 'TH'
-  if (u.includes('pinterest') || u.includes('pin.it')) return 'PI'
   if (u.includes('vk.com') || u.includes('vk.ru') || u.includes('vkvideo') || u.includes('vkvideo.ru')) return 'VK'
   return null
 }

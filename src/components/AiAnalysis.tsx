@@ -39,7 +39,7 @@ export function AiAnalysisModal({ v, onClose }: { v: Video; onClose: () => void 
   const ideas = [
     `Перемонтируй хук: вынеси результат в первые 2 сек («${v.ti.slice(0, 22)}…»)`,
     `Сделай серию: 3 коротких на тему «${v.prod || 'продукт'}» с разными болями`,
-    `Добавь явный CTA на ${PLAT_MAP[v.pl].name} — оффер + артикул в описании`,
+    `Добавь явный CTA${v.pl ? ` на ${PLAT_MAP[v.pl].name}` : ''} — оффер + артикул в описании`,
   ]
 
   return (
@@ -52,10 +52,14 @@ export function AiAnalysisModal({ v, onClose }: { v: Video; onClose: () => void 
             </div>
             <h2 className="disp" style={{ fontSize: 22 }}>{v.ti}</h2>
             <div className="muted" style={{ fontSize: 12, marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span className="chip" style={{ height: 22, fontSize: 11 }}>
-                <Plat p={v.pl} />
-                {PLAT_MAP[v.pl].name}
-              </span>
+              {v.pl ? (
+                <span className="chip" style={{ height: 22, fontSize: 11 }}>
+                  <Plat p={v.pl} />
+                  {PLAT_MAP[v.pl].name}
+                </span>
+              ) : (
+                <span className="muted" title="Площадку определить не удалось">—</span>
+              )}
               {v.a}
             </div>
           </div>

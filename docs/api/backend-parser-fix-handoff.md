@@ -104,3 +104,64 @@ curl -XPOST /api-v2/creators/{id}/accounts -H 'Authorization: Bearer <t>' \
 # 3) очередь parser.parse_requests должна уйти в 0, worker обработать событие
 # 4) GET /api-v2/creators/{id}/content -> total>0  ; /analytics/summary -> >0
 ```
+
+---
+
+# 🔴 БЛОКЕР 0 — регистрация падает с 500 (обнаружено 2026-08-31)
+
+**Симптом:** `POST /api-v2/auth/register` → `500 Internal Server Error` на любом теле.
+Новый клиент физически не может завести аккаунт: продукт закрыт на входе.
+
+**Причина — рассинхрон ORM и схемы БД.** Модель `user_api_tokens` содержит колонки
+`monthly_reserved` и `purchased_reserved`, которых нет в таблице. Трейс:
+
+```
+sqlalchemy.exc.ProgrammingError: asyncpg.exceptions.UndefinedColumnError:
+column "monthly_reserved" of relation "user_api_tokens" does not exist
+[SQL: INSERT INTO user_api_tokens (user_id, monthly_remaining, purchased_remaining,
+      monthly_reserved, purchased_reserved, monthly_allowance, spent_total, refilled_at) ...]
+```
+
+Фактические колонки в БД (`parser_soc_db`):
+`id, user_id, monthly_remaining, purchased_remaining, monthly_allowance, spent_total,
+refilled_at, created_at, updated_at` — двух `*_reserved` нет.
+
+`alembic_version` = `e645f3d6f26f`, и это единственная миграция в
+`app/db/postgres/alembic/versions/` — то есть колонки добавили в модель,
+**а миграцию не написали**.
+
+**Правильное исправление** — новая alembic-ревизия:
+
+```python
+def upgrade() -> None:
+    op.add_column("user_api_tokens", sa.Column(
+        "monthly_reserved", sa.Integer(), nullable=False, server_default="0"))
+    op.add_column("user_api_tokens", sa.Column(
+        "purchased_reserved", sa.Integer(), nullable=False, server_default="0"))
+
+def downgrade() -> None:
+    op.drop_column("user_api_tokens", "purchased_reserved")
+    op.drop_column("user_api_tokens", "monthly_reserved")
+```
+
+**Разблокировать локально прямо сейчас** (обходной путь, миграцию всё равно нужно написать):
+
+```sql
+ALTER TABLE user_api_tokens
+  ADD COLUMN IF NOT EXISTS monthly_reserved  integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS purchased_reserved integer NOT NULL DEFAULT 0;
+```
+
+**Проверка:** `POST /api-v2/auth/register` → 200 и в ответе `access_token`.
+
+**Заодно про кредиты.** В аудите 2026-07-22 сказано «эндпоинта пополнения нет нигде» —
+это больше не так: в API появился `POST /api-v2/internal/workspaces/{workspace_id}/quota/refill`
+(`QuotaRefillRequest`). Это снимает прежний блокер «фронт не может пополнить квоту»:
+нужен только внешний (не `internal`) маршрут либо доступ к нему из кабинета.
+
+**Расписания воркспейса в API нет.** Таблица `workspace_schedules` в БД есть, но среди
+36 маршрутов `/api-v2` нет ни `GET`, ни `PUT /workspace/schedule` — фронтовые
+`getSchedule()`/`saveSchedule()` бьют в несуществующий адрес (404). Пока эндпоинта нет,
+экран «Настройки → Синхронизация» на сайте честно помечен как неподключённый.
+Настройки уровня аккаунта при этом реальны: `PATCH /bloggers/{id}/parsing`
+(`is_search_articles`, `first_parsing_date`) и `POST /parsing-jobs` (`user_blogger_id`, `after_date`).

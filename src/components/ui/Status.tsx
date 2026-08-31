@@ -64,8 +64,14 @@ export function VideoMini({ v }: { v: Video }) {
     <div className="vmini">
       <div className="vmini-top">
         <span className="vmini-plat">
-          <Plat p={v.pl} />
-          {PLAT_MAP[v.pl].name}
+          {v.pl ? (
+            <>
+              <Plat p={v.pl} />
+              {PLAT_MAP[v.pl].name}
+            </>
+          ) : (
+            <span className="muted" title="Площадку определить не удалось">—</span>
+          )}
         </span>
         <span className="vmini-dur num">{v.dur}</span>
       </div>

@@ -23,7 +23,7 @@
 //                 buyout_sum → buyoutSum; остальное 1:1.
 // ProductDailyRow:record_date | date → date (yyyy-mm-dd).
 // VideoRow:       content_date → date, creator_fullname | creator_username →
-//                 creator, platform (код TT/YT/IG/VK/TH/PI либо имя площадки).
+//                 creator, platform (код TT/YT/IG/VK/TH либо имя площадки).
 // Coverage:       { total_videos, with_articles, with_substitution }
 //                 → { totalVideos, withArticles, withSubstitution }.
 //
@@ -225,7 +225,7 @@ function rows<T>(res: ListDTO<T>): T[] {
   return res?.items ?? []
 }
 
-const PLATFORM_CODES: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH', 'PI']
+const PLATFORM_CODES: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH']
 
 /**
  * Площадка ролика: код (`TT`) как есть, имя площадки (`tiktok`) — через тот же
