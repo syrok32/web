@@ -160,6 +160,9 @@ export function Topstrip({
 }) {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
+  // Реальная дата последних данных из /me; без неё чип не показываем (ADR-002).
+  const lastParsedAt = useStore(() => store.getLastParsedAt())
+  const syncLabel = sync ?? (lastParsedAt ? `Данные на ${lastParsedAt.split('-').reverse().join('.')}` : undefined)
   return (
     <div className="topstrip">
       <SidebarTrigger className="-ml-1 shrink-0" aria-label="Свернуть или развернуть меню (Ctrl/⌘+B)" />
@@ -176,10 +179,10 @@ export function Topstrip({
         />
       </label>
       <div className="spacer" />
-      {sync && (
-        <span className="chip">
+      {syncLabel && (
+        <span className="chip" title="Последний сбор данных по вашим креаторам">
           <Ic n="refresh" size={11} />
-          {sync}
+          {syncLabel}
         </span>
       )}
       {actions}

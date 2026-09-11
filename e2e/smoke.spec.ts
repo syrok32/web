@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { createCreator, loginAsFreshOwner, loginUi, makePortalCreator, registerOwner, sidebarLink } from './helpers'
 
 // Public routes should render without runtime errors.
 const PUBLIC = ['/', '/login', '/signup', '/onboarding', '/creator-login', '/design-kit', '/screens']
@@ -24,11 +25,6 @@ const APP = [
   '/portal',
 ]
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.locator('button[type="submit"]').click() // creds are prefilled
-  await expect(page).toHaveURL(/\/app\/dashboard/)
-}
 
 test.describe('public pages render without errors', () => {
   for (const path of PUBLIC) {
@@ -42,82 +38,70 @@ test.describe('public pages render without errors', () => {
   }
 })
 
-test('signed-out user is redirected from a protected route to /login', async ({ page }) => {
-  await page.goto('/app/dashboard')
-  await expect(page).toHaveURL(/\/login/)
-})
 
-test('login lands on the dashboard', async ({ page }) => {
-  await login(page)
-  await expect(page.getByText('Доброе утро')).toBeVisible()
+test('login lands on the dashboard', async ({ page, request }) => {
+  await loginAsFreshOwner(page, request)
+  await expect(page.getByRole('heading', { name: /Добр(ое|ый)/ })).toBeVisible()
 })
 
 test.describe('authenticated cabinet routes render without errors', () => {
-  test('every /app + /portal route mounts', async ({ page }) => {
-    await login(page)
+  test('every /app + /portal route mounts', async ({ page, request }) => {
+    await loginAsFreshOwner(page, request)
     for (const path of APP) {
       const errors: string[] = []
       const onErr = (e: Error) => errors.push(String(e))
       page.on('pageerror', onErr)
       await page.goto(path)
-      await expect(page.locator('.dk').first()).toBeVisible()
+      await expect(page.locator('#root')).not.toBeEmpty()
       expect(errors, `${path}: ${errors.join('\n')}`).toHaveLength(0)
       page.off('pageerror', onErr)
     }
   })
 })
 
-test('REGRESSION: filter dropdown opens ABOVE the cards (not behind)', async ({ page }) => {
-  await login(page)
-  // Open the platforms multi-select on the dashboard filter row.
+test('REGRESSION: filter dropdown opens ABOVE the cards (not behind)', async ({ page, request }) => {
+  await loginAsFreshOwner(page, request)
   await page.locator('button.fpill', { hasText: 'Площадки' }).click()
   const pop = page.locator('.fpop')
   await expect(pop).toBeVisible()
-  // If the popover were behind the translucent KPI cards, this click would
-  // fail Playwright's actionability check (element covered) — so it guards the fix.
   await pop.locator('button.fopt', { hasText: 'TikTok' }).click()
 })
 
-test('sidebar navigation switches sections', async ({ page }) => {
-  await login(page)
-  await page.locator('.sb-item', { hasText: 'Креаторы' }).click()
+test('sidebar navigation switches sections', async ({ page, request }) => {
+  await loginAsFreshOwner(page, request)
+  await sidebarLink(page, 'Креаторы').click()
   await expect(page).toHaveURL(/\/app\/creators$/)
-  await page.locator('.sb-item', { hasText: 'Ролики' }).click()
+  await sidebarLink(page, 'Ролики').click()
   await expect(page).toHaveURL(/\/app\/videos/)
-  await page.locator('.sb-item', { hasText: 'DataLens' }).click()
+  await sidebarLink(page, 'DataLens').click()
   await expect(page).toHaveURL(/\/app\/datalens/)
 })
 
-test('creators list loads from api and a row opens the profile', async ({ page }) => {
-  await login(page)
+test('creators list loads from api and a row opens the profile', async ({ page, request }) => {
+  const owner = await loginAsFreshOwner(page, request)
+  await createCreator(request, owner.token, 'Строка E2E')
   await page.goto('/app/creators')
-  const firstRow = page.locator('table.tbl tbody tr').first()
-  await expect(firstRow).toBeVisible() // waits out the loading skeleton
-  await firstRow.click()
+  const row = page.locator('[data-slot=data-table] tbody tr', { hasText: 'Строка E2E' })
+  await expect(row).toBeVisible()
+  await row.click()
   await expect(page).toHaveURL(/\/app\/profile\//)
 })
 
-test('add-creator flow steps forward', async ({ page }) => {
-  await login(page)
+test('add-creator flow steps forward', async ({ page, request }) => {
+  await loginAsFreshOwner(page, request)
   await page.goto('/app/creators/add')
-  // single-screen flow: a recognized link enables the submit → parsing
   await page.locator('textarea').first().fill('https://tiktok.com/@stepforward')
   await page.getByRole('button', { name: /Добавить и запустить парсинг/ }).click()
   await expect(page).toHaveURL(/\/app\/creators\/add\/parsing/)
 })
 
-test('billing → pay flow opens the tariff modal', async ({ page }) => {
-  await login(page)
+test('billing → pay flow opens the tariff modal', async ({ page, request }) => {
+  await loginAsFreshOwner(page, request)
   await page.goto('/app/billing')
   await page.getByRole('button', { name: /Сменить тариф/ }).click()
   await expect(page).toHaveURL(/\/app\/billing\/pay/)
 })
 
-test('creator login lands on the portal', async ({ page }) => {
-  await page.goto('/creator-login')
-  await page.locator('button[type="submit"]').click()
-  await expect(page).toHaveURL(/\/portal/)
-})
 
 test('theme toggle flips the html theme class', async ({ page }) => {
   await page.goto('/')
@@ -125,4 +109,21 @@ test('theme toggle flips the html theme class', async ({ page }) => {
   await expect(html).toHaveClass(/theme-light/)
   await page.locator('.theme-toggle').click()
   await expect(html).toHaveClass(/theme-dark/)
+})
+
+// Эти сценарии начинаются без сессии — сбрасываем storageState общего владельца.
+test.describe('signed-out', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('signed-out user is redirected from a protected route to /login', async ({ page }) => {
+    await page.goto('/app/dashboard')
+    await expect(page).toHaveURL(/\/login/)
+  })
+
+  test('creator login lands on the portal', async ({ page, request }) => {
+    const owner = await registerOwner(request)
+    const creator = await makePortalCreator(request, owner.token)
+    await loginUi(page, creator.email, undefined, '/creator-login')
+    await expect(page).toHaveURL(/\/portal/)
+  })
 })

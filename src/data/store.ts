@@ -103,6 +103,7 @@ export interface CreatorDraft {
 
 let draft: CreatorDraft = { name: '', surname: '', url: '' }
 let lastCreated: Creator | null = null
+let lastParsedAt: string | null = null
 
 // ── billing state (which tier is active + DataLens add-on + payment method) ──
 export type PaymentKind = 'card' | 'invoice'
@@ -313,6 +314,12 @@ export const store = {
     emit()
   },
   getLastCreated: (): Creator | null => lastCreated,
+  /** Дата последних данных в скоупе пользователя (GET /me → last_parsed_at, YYYY-MM-DD) */
+  getLastParsedAt: (): string | null => lastParsedAt,
+  setLastParsedAt(v: string | null): void {
+    lastParsedAt = v
+    emit()
+  },
   createFromDraft(): Creator {
     const name = [draft.name, draft.surname].filter(Boolean).join(' ').trim() || 'Новый креатор'
     const parsed = parseLinks(draft.url)

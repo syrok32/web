@@ -456,7 +456,7 @@ export function AppCreatorLogin() {
                 {error}
               </div>
             )}
-            <button className="btn primary lg" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} disabled={busy}>
+            <button type="submit" className="btn primary lg" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} disabled={busy}>
               {busy ? 'Входим…' : 'Войти в кабинет'} <Ic n="arrow" size={14} />
             </button>
           </form>

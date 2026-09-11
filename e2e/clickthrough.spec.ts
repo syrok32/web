@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { loginAsFreshOwner } from './helpers'
 
 // "Пройди сам и прокликай" — automated: for every route, click every interactive
 // element and assert nothing throws (no uncaught exceptions). Each click starts
@@ -32,13 +33,8 @@ const APP = [
 ]
 
 const CLICKABLE =
-  'button:visible, a[href]:visible, .btn:visible, .fpill:visible, .tabs button:visible, .sb-item:visible, [role="button"]:visible'
+  'button:visible, a[href]:visible, .btn:visible, .fpill:visible, .tabs button:visible, [data-sidebar="menu-button"]:visible, [role="button"]:visible'
 
-async function login(page: Page) {
-  await page.goto('/login')
-  await page.locator('button[type="submit"]').click()
-  await expect(page).toHaveURL(/\/app\/dashboard/)
-}
 
 async function clickThrough(page: Page, route: string) {
   await page.goto(route)
@@ -66,13 +62,13 @@ for (const route of PUBLIC) {
 }
 
 for (const route of APP) {
-  test(`no-crash clickthrough · ${route}`, async ({ page }) => {
+  test(`no-crash clickthrough · ${route}`, async ({ page, request }) => {
     // modal-over-blurred-screen routes (add-creator, pay) render two full screens
     // and re-goto per click, so the no-crash sweep needs extra headroom.
     test.setTimeout(120_000)
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
-    await login(page)
+    await loginAsFreshOwner(page, request)
     await clickThrough(page, route)
     expect(errors, errors.join('\n')).toHaveLength(0)
   })

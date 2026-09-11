@@ -40,6 +40,7 @@ import type {
   Video,
 } from '@/data/types'
 import type { SessionUser } from '@/lib/auth'
+import type { ParseState } from '@/lib/format'
 import { clearSession, getToken, setToken } from '@/lib/session'
 
 /** Base URL of the SMIP BFF. Configure via Vite env (VITE_API_BASE). */
@@ -166,6 +167,11 @@ interface CreatorDTO {
   accounts_count: number
   is_active: boolean
   created_at: string
+  /** B5: сводка по активным аккаунтам креатора (в списке и в карточке) */
+  stats?: { followers: number; videos: number; views: number; likes: number; comments: number; shares: number; er: number }
+  accounts_status?: { active: number; error: number; banned: number }
+  parsing?: { pending: number; parsing: number; done: number; error: number }
+  last_parsing_date?: string | null
 }
 interface AccountStatsDTO {
   views?: number
@@ -254,6 +260,19 @@ function slugify(name: string): string {
     .slice(0, 20)
   return s || 'creator'
 }
+/** Статус креатора по сводке B5 (когда аккаунтов в ответе нет — список креаторов). */
+function rollupStatus(dto: CreatorDTO): ParseState {
+  const p = dto.parsing
+  const a = dto.accounts_status
+  if (!p || !a) return dto.is_active ? 'ok' : 'error'
+  const bad = a.error + a.banned + p.error
+  if (p.parsing + p.pending > 0) return 'parsing'
+  if (bad > 0) return p.done > 0 ? 'partial' : 'error'
+  return 'ok'
+}
+
+const fmtDay = (iso: string): string => iso.split('-').reverse().join('.')
+
 function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
   const accounts = (accountDtos ?? []).map((a) => mapAccount(a, dto.id))
   const agg = accounts.reduce(
@@ -267,6 +286,8 @@ function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
     }),
     { followers: 0, videos: 0, views: 0, likes: 0, comments: 0, shares: 0 },
   )
+  // В списке аккаунтов нет — цифры и статус из сводки B5; в карточке считаем по аккаунтам.
+  const roll = accounts.length === 0 && dto.stats ? dto.stats : null
   const primary = accounts[0]
   const slug = slugify(dto.display_name)
   return {
@@ -280,18 +301,18 @@ function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
     accounts,
     wbKeywords: [],
     wbMode: 'relevant',
-    followers: agg.followers,
+    followers: roll ? roll.followers : agg.followers,
     growth: '+0',
     growthPct: '+0%',
-    videos: agg.videos,
-    views: agg.views,
-    likes: agg.likes,
-    comments: agg.comments,
-    shares: agg.shares,
-    er: erPct(agg.views, agg.likes, agg.comments, agg.shares),
+    videos: roll ? roll.videos : agg.videos,
+    views: roll ? roll.views : agg.views,
+    likes: roll ? roll.likes : agg.likes,
+    comments: roll ? roll.comments : agg.comments,
+    shares: roll ? roll.shares : agg.shares,
+    er: roll ? (roll.views > 0 ? roll.er.toFixed(1) + '%' : '—') : erPct(agg.views, agg.likes, agg.comments, agg.shares),
     today: 0,
-    status: creatorStatus(accounts, dto.is_active),
-    updated: '—',
+    status: accounts.length ? creatorStatus(accounts, dto.is_active) : rollupStatus(dto),
+    updated: dto.last_parsing_date ? fmtDay(dto.last_parsing_date) : '—',
     trend: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     role: 'creator',
     tg: { connected: false, access: 'none', notify: false },
@@ -926,6 +947,22 @@ function mapUser(u: AuthUserDTO): SessionUser {
     title: TITLE_BY_ROLE[u.role],
     isSuperuser: u.is_superuser === true,
   }
+}
+
+/** GET /me: дата последних данных в скоупе и признак админа платформы. */
+export async function getMe(): Promise<{ lastParsedAt: string | null; isSuperuser: boolean }> {
+  const d = await http<AuthUserDTO & { last_parsed_at?: string | null }>('/me')
+  return { lastParsedAt: d.last_parsed_at ?? null, isSuperuser: d.is_superuser === true }
+}
+
+/** GET /analytics/curators (владелец/менеджер, в скоупе): свод по кураторам. */
+export async function getCuratorAnalytics(): Promise<
+  Array<{ curatorId: string; name: string; creators: number; videos: number; views: number; er: number }>
+> {
+  const d = await http<{ items: Array<{ curator_id: string; name: string | null; creators_count: number; videos: number; views: number; er: number }> }>(
+    '/analytics/curators',
+  )
+  return (d.items ?? []).map((x) => ({ curatorId: x.curator_id, name: x.name ?? '—', creators: x.creators_count, videos: x.videos, views: x.views, er: x.er }))
 }
 
 export async function apiLogin(email: string, password: string): Promise<SessionUser> {

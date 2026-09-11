@@ -30,3 +30,6 @@ pnpm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# e2e: сессия общего владельца (global-setup)
+/e2e/.auth
