@@ -13,7 +13,7 @@ const clone = <T>(v: T): T => (typeof structuredClone === 'function' ? structure
 
 // Seed: one active invite so the team screen shows a realistic state on first load.
 const SEED_INVITES: Invite[] = [
-  { token: 'k49o8akmtwmgf7sox2', role: 'manager', createdAt: '20.06.2026', expiresAt: '27.06.2026', joined: 0 },
+  { id: 'k49o8akmtwmgf7sox2', token: 'k49o8akmtwmgf7sox2', role: 'manager', createdAt: '20.06.2026', expiresAt: '27.06.2026', joined: 0 },
 ]
 
 // stable empty ref for creators with no articles (safe useSyncExternalStore snapshot)
@@ -340,7 +340,7 @@ export const store = {
     const fmtDate = (d: Date) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`
     const token = Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8)
     // OpenAPI InviteCreated.url — only known here at creation time.
-    const inv: Invite = { token, url: INVITE_BASE + token, role, createdAt: fmtDate(now), expiresAt: fmtDate(exp), joined: 0 }
+    const inv: Invite = { id: token, token, url: INVITE_BASE + token, role, createdAt: fmtDate(now), expiresAt: fmtDate(exp), joined: 0 }
     invites = [inv, ...invites]
     emit()
     return inv

@@ -6,7 +6,7 @@ import { Fragment, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
-import { ApiError, apiCreatorLoginByToken, apiLogin, apiManagerJoin, apiSignup } from '@/api/client'
+import { ApiError, apiLogin, apiManagerJoin, apiSignup } from '@/api/client'
 import { PARSE_PLATFORMS } from '@/data'
 import { ChromeSmip, Ic, Plat, PLAT_MAP, SmipLogo } from '@/components/ui'
 import { BrandBackdrop, PixelStar, PuzzleScene } from '@/components/Illustration'
@@ -393,23 +393,25 @@ export function AppOnboarding() {
 export function AppCreatorLogin() {
   const navigate = useNavigate()
   const { login } = useAuth()
-  const toast = useToast()
-  const [code, setCode] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // Креатор входит по email и паролю, которые задал, приняв приглашение (POST /team/invites/accept).
+  // Входа по коду в API нет — /portal/token-login удалён на бэкенде.
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
-    // Accept either a raw access code or a full portal link — take the last path segment.
-    const token = code.trim().split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop() ?? ''
-    if (!token) return setError('Вставьте код или ссылку из приглашения')
+    if (!EMAIL_RE.test(email)) return setError('Введите email из приглашения')
+    if (password.length < 8) return setError('Пароль — минимум 8 символов')
     setError('')
     setBusy(true)
     try {
-      login(await apiCreatorLoginByToken(token))
-      navigate('/portal', { replace: true })
-    } catch {
-      setError('Ссылка недействительна или отозвана. Запросите новую у менеджера.')
+      const u = await apiLogin(email, password)
+      login(u)
+      navigate(u.role === 'creator' ? '/portal' : '/app/dashboard', { replace: true })
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 401 ? 'Неверный email или пароль' : 'Не удалось войти. Попробуйте ещё раз.')
     } finally {
       setBusy(false)
     }
@@ -428,23 +430,24 @@ export function AppCreatorLogin() {
             <h1 className="disp" style={{ fontSize: 42 }}>
               Ваш кабинет<span className="it muted"> креатора</span>
             </h1>
-            <div className="muted" style={{ fontSize: 14, marginTop: 10 }}>
-              Вставьте код или ссылку из приглашения — либо просто откройте ссылку, которую прислал менеджер
+            <div className="muted" style={{ fontSize: 14, marginTop: 10, maxWidth: '40ch' }}>
+              Войдите по email и паролю, которые вы задали по ссылке-приглашению от менеджера.
             </div>
           </div>
 
           <form style={{ marginTop: 38 }} onSubmit={submit}>
             <div className="field">
-              <label>Код доступа или ссылка</label>
-              <div className={'input' + (code ? ' filled' : '')}>
+              <label htmlFor="creator-email">Email</label>
+              <div className={'input' + (email ? ' filled' : '')}>
+                <Ic n="mail" size={15} />
+                <input id="creator-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@mail.ru" />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="creator-password">Пароль</label>
+              <div className={'input' + (password ? ' filled' : '')}>
                 <Ic n="lock" size={15} />
-                <input
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="Код или ссылка из приглашения"
-                  autoComplete="one-time-code"
-                  style={{ fontFamily: code ? 'var(--ff-mono)' : undefined }}
-                />
+                <input id="creator-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Минимум 8 символов" />
               </div>
             </div>
             {error && (
@@ -453,47 +456,22 @@ export function AppCreatorLogin() {
                 {error}
               </div>
             )}
-            <button type="submit" className={'btn primary lg' + (busy ? ' is-loading' : '')} disabled={busy || !code.trim()} style={{ width: '100%', justifyContent: 'center' }}>
-              Войти в кабинет <Ic n="arrow" size={14} />
+            <button className="btn primary lg" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }} disabled={busy}>
+              {busy ? 'Входим…' : 'Войти в кабинет'} <Ic n="arrow" size={14} />
             </button>
           </form>
-
           <div style={{ marginTop: 'auto', paddingTop: 36, fontSize: 13, color: 'var(--ink-3)' }}>
-            Не получили приглашение?{' '}
-            <span style={{ color: 'var(--ink)', fontWeight: 500, cursor: 'pointer' }} onClick={() => toast.info('Свяжитесь с менеджером, который вас добавил')}>
-              Напишите менеджеру →
-            </span>
+            Ещё не задали пароль? Откройте ссылку-приглашение из письма менеджера.
           </div>
         </div>
-
         <div className="pane brand-side">
-          <div className="brand-sky" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} aria-hidden="true">
-            <div className="bstar-halo" />
-            <div style={{ position: 'absolute', right: -120, top: -60, opacity: 0.045, transform: 'rotate(-8deg)' }}>
-              <SmipLogo size={520} />
-            </div>
-          </div>
-          <div style={{ position: 'relative', zIndex: 1, margin: 'auto 0', width: '100%' }}>
-            <div className="chip" style={{ marginBottom: 22 }}>
-              <span className="dot" style={{ background: 'var(--accent)' }} />
-              Личный кабинет
-            </div>
-            <h2 className="disp" style={{ fontSize: 50, maxWidth: '15ch' }}>
-              Видьте свой <span className="chrome" style={{ fontSize: 50 }}>результат</span> в реальном времени
+          <BrandBackdrop />
+          <div style={{ position: 'relative', zIndex: 1, margin: 'auto 0' }}>
+            <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
+              Свои ролики и метрики — <span className="chrome" style={{ fontSize: 48 }}>в одном месте</span>
             </h2>
             <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
-              Метрики по всем площадкам и личный план на месяц — в одном месте.
-            </div>
-            <div className="kpi" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginTop: 32 }}>
-              {([['Просмотры · 30д', '8,4M', 'eye'], ['Ср. ER', '7,2%', 'zap'], ['План месяца', '74%', 'target'], ['Новые сегодня', '3', 'sparkle']] as Array<[string, string, string]>).map(([l, v, ic]) => (
-                <div className="glass" key={l} style={{ padding: 16 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                    <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', background: 'var(--accent-soft)', color: 'var(--accent-2)' }}><Ic n={ic} size={14} /></span>
-                    <span className="upper" style={{ fontSize: 10 }}>{l}</span>
-                  </div>
-                  <div className="disp" style={{ fontSize: 30, marginTop: 10, letterSpacing: '-0.03em' }}>{v}</div>
-                </div>
-              ))}
+              Просмотры, лайки и ER по всем вашим площадкам — без таблиц и пересылок.
             </div>
           </div>
         </div>

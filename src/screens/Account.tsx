@@ -24,7 +24,12 @@ import type { PaymentMethod } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { copy } from '@/lib/clipboard'
 
-const INVITE_ROLE_LABEL: Record<InviteRole, string> = { manager: 'Менеджер', creator: 'Креатор' }
+const INVITE_ROLE_LABEL: Record<InviteRole, string> = { manager: 'Менеджер', curator: 'Куратор', creator: 'Креатор' }
+const INVITE_ROLE_HINT: Record<InviteRole, string> = {
+  manager: 'Ведёт кураторов и их креаторов, видит аналитику своей части команды, выдаёт доступы.',
+  curator: 'Ведёт своих креаторов: добавляет аккаунты, запускает парсинг, смотрит их аналитику.',
+  creator: 'Лёгкий портал: свои ролики и метрики, свои ссылки.',
+}
 
 // Единственный источник правды по площадкам на этом экране: и список в
 // «Настройках», и счётчик «Площадки» в «Оплате» считаются отсюда — иначе они
@@ -135,12 +140,15 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
             <button className={role === 'manager' ? 'on' : ''} onClick={() => setRole('manager')}>
               Менеджер
             </button>
+            <button className={role === 'curator' ? 'on' : ''} onClick={() => setRole('curator')}>
+              Куратор
+            </button>
             <button className={role === 'creator' ? 'on' : ''} onClick={() => setRole('creator')}>
               Креатор
             </button>
           </div>
           <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
-            {role === 'manager' ? 'Добавляет и удаляет креаторов, видит всю аналитику, выдаёт доступы.' : 'Лёгкий портал: свои метрики, личный план и свои ссылки.'}
+            {INVITE_ROLE_HINT[role]}
           </div>
         </div>
 
@@ -346,7 +354,7 @@ export function AppTeam() {
                   className="btn sm ghost"
                   style={{ height: 30 }}
                   onClick={() => {
-                    apiRevokeInvite(inv.token).then(reloadInvites).catch(() => {})
+                    apiRevokeInvite(inv.id).then(reloadInvites).catch(() => {})
                     toast.success('Приглашение отозвано')
                   }}
                 >

@@ -18,8 +18,10 @@ export type TgAccess = 'active' | 'sent' | 'none'
 export type WbMode = 'relevant' | 'all'
 
 /** Invite link a manager generates for a manager or creator to join the workspace. */
-export type InviteRole = 'manager' | 'creator'
+export type InviteRole = 'manager' | 'curator' | 'creator'
 export interface Invite {
+  /** id инвайта — по нему отзыв (DELETE /team/invites/{id}) */
+  id: string
   token: string
   role: InviteRole
   /**

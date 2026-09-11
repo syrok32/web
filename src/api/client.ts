@@ -495,6 +495,16 @@ export async function createCreatorFromDraft(
     }
   }
 
+  // «Добавить и запустить парсинг»: привязка аккаунта сама задачу не создаёт — запускаем явно,
+  // после даты бэкфилла, чтобы задача взяла нужное окно. 402 (нет кредитов) уходит в errors.
+  for (const a of full.accounts ?? []) {
+    try {
+      await startParsing(a.id)
+    } catch (e) {
+      errors.push(`Запуск парсинга ${a.username}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
   store.upsertCreator(full)
   store.setLastCreated(full)
   return { creator: full, attached, errors }
@@ -741,9 +751,10 @@ interface InviteDTO {
 }
 function mapInvite(i: InviteDTO): Invite {
   return {
+    id: i.id,
     token: i.token ?? i.id,
     url: i.url,
-    role: (i.role === 'manager' ? 'manager' : 'creator') as InviteRole,
+    role: (i.role === 'manager' || i.role === 'curator' ? i.role : 'creator') as InviteRole,
     createdAt: fmtDate(i.created_at),
     expiresAt: fmtDate(i.expires_at),
     joined: 0,
@@ -772,8 +783,9 @@ export const createInvite = async (
   })
   return mapInvite(dto)
 }
-export const revokeInvite = (token: string): Promise<void> =>
-  http(`/team/invites/${token}`, { method: 'DELETE' })
+/** Отзыв по id инвайта (сырой токен в URL больше не передаётся). */
+export const revokeInvite = (inviteId: string): Promise<void> =>
+  http(`/team/invites/${encodeURIComponent(inviteId)}`, { method: 'DELETE' })
 
 // ── Billing (no endpoints yet — local/next-pass) ─────────────────────────────
 // (getInvoices / getTiers удалены — §3 мёртвый код; тарифы экраны берут из store/константы)
@@ -903,11 +915,8 @@ export async function apiCreatorLogin(login: string, password: string): Promise<
 }
 
 /** Creator portal: one-time onboarding token → session (OpenAPI: /portal/token-login). */
-export async function apiCreatorLoginByToken(token: string): Promise<SessionUser> {
-  const res = await http<AuthResponse>('/portal/token-login', { method: 'POST', body: JSON.stringify({ token }) })
-  setToken(res.access_token)
-  return mapUser(res.user)
-}
+// Вход креатора по коду (/portal/token-login) удалён на бэкенде: креатор входит по email и паролю,
+// заданным при принятии инвайта (apiLogin).
 
 /** POST /auth/logout (best-effort) then clear the local session/token. */
 export async function apiLogout(): Promise<void> {

@@ -7,7 +7,7 @@ import { useToast } from '@/lib/toast'
 import { parseLinks, store } from '@/data/store'
 import { useAuth } from '@/lib/auth'
 import { useApi } from '@/lib/useApi'
-import { addCreatorAccount, apiCreatorLoginByToken, getCreator, getCreatorContent } from '@/api/client'
+import { addCreatorAccount, getCreator, getCreatorContent } from '@/api/client'
 import { PortalShell } from '@/components/Shell'
 import { DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, VideoMini } from '@/components/ui'
 import type { Video } from '@/data/types'
@@ -80,14 +80,7 @@ export function CreatorPortal() {
   const shareRows = (c?.accounts ?? []).map((a) => ({ p: a.platform, views: a.stats.views }))
   const shareTotal = shareRows.reduce((s, x) => s + x.views, 0) || 1
 
-  // Auto-login via token URL (?t=TOKEN) — sends creator straight in without PIN
-  useEffect(() => {
-    const token = new URLSearchParams(location.search).get('t')
-    if (!token || isAuthenticated) return
-    apiCreatorLoginByToken(token)
-      .then((user) => { login(user); navigate('/portal', { replace: true }) })
-      .catch(() => { toast.error('Ссылка недействительна или отозвана'); navigate('/creator-login', { replace: true }) })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Автовход по ?t= удалён: /portal/token-login на бэкенде больше нет — креатор входит по email и паролю.
   return (
     <PortalShell active="home">
       {submitOpen && (
