@@ -1,6 +1,6 @@
 // Profile.tsx — creator profile page. From dark-app2.jsx (AppProfile).
 
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fmt, fmtFull, fmtR } from '@/lib/format'
 import type { ParseState } from '@/lib/format'
@@ -26,6 +26,7 @@ import { EmptyState } from '@/components/States'
 import { MvpTgChannel } from '@/components/Mvp'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
+import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { Creator, Platform, Video, WbMode } from '@/data/types'
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
@@ -145,6 +146,179 @@ function WbSection({ c }: { c: Creator }) {
   )
 }
 
+// ── Ролики креатора ─────────────────────────────────────────────────────────
+// F6.3: та же таблица кабинета, что на «Роликах» и «Креаторах» (ADR-005):
+// сортировка кликом по заголовку, выбор колонок, пагинация.
+type CreatorVideoRow = Video & { rid: string }
+
+function CreatorVideos({ videos, total, onAll }: { videos: Video[]; total: number; onAll: () => void }) {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggle = (k: string) =>
+    setExpanded((s) => {
+      const n = new Set(s)
+      n.has(k) ? n.delete(k) : n.add(k)
+      return n
+    })
+  const rows: CreatorVideoRow[] = videos.map((v, i) => ({ ...v, rid: `${v.link || v.ti}::${i}` }))
+
+  const num = (id: 'views' | 'likes' | 'comments' | 'shares', label: string): DataColumn<CreatorVideoRow> => ({
+    id,
+    header: label,
+    accessorFn: (v: CreatorVideoRow) => v[id],
+    cell: ({ row }) => <span style={{ fontWeight: id === 'views' ? 600 : 400 }}>{id === 'views' ? fmtR(row.original.views) : fmt(row.original[id])}</span>,
+    sortDescFirst: true,
+    meta: { label, numeric: true },
+  })
+
+  const columns: DataColumn<CreatorVideoRow>[] = [
+    {
+      id: 'platform',
+      header: 'Площадка',
+      accessorFn: (v: CreatorVideoRow) => v.pl ?? '',
+      cell: ({ row }) =>
+        row.original.pl ? (
+          <span className="chip" style={{ height: 22, fontSize: 11 }}>
+            <Plat p={row.original.pl} />
+            {PLAT_MAP[row.original.pl].name}
+          </span>
+        ) : (
+          // pl === null — площадку определить не удалось; подставлять «по умолчанию» нельзя.
+          <span className="muted" style={{ fontSize: 12 }} title="Площадку определить не удалось">
+            —
+          </span>
+        ),
+      meta: { label: 'Площадка' },
+    },
+    {
+      id: 'title',
+      header: 'Ролик',
+      accessorFn: (v: CreatorVideoRow) => v.ti,
+      cell: ({ row }) => {
+        const v = row.original
+        const isOpen = expanded.has(v.rid)
+        return (
+          <div className="min-w-0">
+            <div className="truncate font-medium text-foreground">{v.ti}</div>
+            {v.description && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggle(v.rid)
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  marginTop: 3,
+                  cursor: 'pointer',
+                  color: 'var(--ink-4)',
+                  fontSize: 11,
+                  lineHeight: 1.5,
+                  textAlign: 'left',
+                  display: 'block',
+                  width: '100%',
+                  whiteSpace: isOpen ? 'normal' : 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: isOpen ? 'unset' : 'ellipsis',
+                }}
+                title={isOpen ? 'Свернуть описание' : 'Показать описание целиком'}
+              >
+                {isOpen ? v.description : v.description.length > 48 ? v.description.slice(0, 48) + '…' : v.description}
+              </button>
+            )}
+          </div>
+        )
+      },
+      meta: { label: 'Ролик', hideable: false, className: 'min-w-64' },
+    },
+    {
+      id: 'date',
+      header: 'Дата',
+      accessorFn: (v: CreatorVideoRow) => {
+        const t = new Date(v.d).getTime()
+        return Number.isNaN(t) ? 0 : t
+      },
+      cell: ({ row }) => (
+        <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
+          {row.original.d.replace(' назад', '')}
+        </span>
+      ),
+      sortDescFirst: true,
+      meta: { label: 'Дата' },
+    },
+    num('views', 'Просмотры'),
+    num('likes', 'Лайки'),
+    num('comments', 'Комм.'),
+    num('shares', 'Репосты'),
+    {
+      id: 'er',
+      header: 'ER',
+      accessorFn: (v: CreatorVideoRow) => parseFloat(v.er.replace(',', '.')) || 0,
+      cell: ({ row }) => (
+        <span className="chip accent" style={{ height: 18, fontSize: 11 }}>
+          {row.original.er}
+        </span>
+      ),
+      sortDescFirst: true,
+      meta: { label: 'ER', numeric: true },
+    },
+    {
+      id: 'open',
+      header: '',
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.link ? (
+          <a
+            className="iconbtn"
+            style={{ width: 26, height: 26 }}
+            href={row.original.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Перейти к ролику"
+            aria-label="Перейти к ролику"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Ic n="link" size={11} />
+          </a>
+        ) : (
+          <span className="iconbtn" style={{ width: 26, height: 26, opacity: 0.4, cursor: 'default', color: 'var(--ink-4)' }} title="Ссылка не пришла с бэкенда" aria-disabled="true">
+            <Ic n="link" size={11} />
+          </span>
+        ),
+      meta: { label: 'Ссылка', numeric: true, hideable: false },
+    },
+  ]
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>Ролики</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{total} всего</div>
+        </div>
+        <button type="button" className="btn sm ghost" onClick={onAll}>
+          Все ролики <Ic n="arrow" size={12} />
+        </button>
+      </div>
+      <DataTable
+        tableId="creator-videos"
+        columns={columns}
+        data={rows}
+        getRowId={(v) => v.rid}
+        defaultSort={{ id: 'date', desc: true }}
+        empty={
+          <div className="glass" style={{ padding: '22px 24px' }}>
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              Роликов пока нет — они появятся после первого успешного парсинга площадок креатора.
+            </span>
+          </div>
+        }
+      />
+    </div>
+  )
+}
+
 export function AppProfile() {
   const { handle } = useParams()
   const { data: fetched } = useApi(() => getCreator(handle ?? ''), [handle])
@@ -154,9 +328,6 @@ export function AppProfile() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [accountMenu, setAccountMenu] = useState<string | null>(null)
-  const [vsort, setVSort] = useState('date')
-  const [vsortDir, setVSortDir] = useState<'asc' | 'desc'>('desc')
-  const [vExpand, setVExpand] = useState<Set<string>>(new Set())
 
   const globalSched = useStore(() => store.getSchedule())
   const schedSummary = globalSched.enabled
@@ -195,6 +366,7 @@ export function AppProfile() {
     rep: fmt(a.stats.shares),
     er: a.stats.er,
     upd: a.lastParsingDate ?? '—',
+    err: a.lastError?.message ?? null,
     st: (a.status === 'active' ? 'ok' : 'error') as ParseState,
   }))
   // Сумма и делитель разведены: раньше `|| 1` защищал от деления на ноль, но эта
@@ -208,25 +380,6 @@ export function AppProfile() {
   }))
   const fmtM = (v: number) => (v > 0 ? v.toFixed(1).replace('.', ',') + 'M' : '0')
   const rawRows = (content ?? []).slice(0, 12)
-  const sortedVideos = [...rawRows].sort((a, b) => {
-    const cmp = (() => {
-      if (vsort === 'views') return b.views - a.views
-      if (vsort === 'likes') return b.likes - a.likes
-      if (vsort === 'comments') return b.comments - a.comments
-      if (vsort === 'shares') return b.shares - a.shares
-      if (vsort === 'er') return parseFloat(b.er.replace(',', '.')) - parseFloat(a.er.replace(',', '.'))
-      return 0
-    })()
-    return vsortDir === 'asc' ? -cmp : cmp
-  })
-  const toggleVSort = (field: string) => {
-    if (vsort === field) setVSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))
-    else { setVSort(field); setVSortDir('desc') }
-  }
-  const arrow = (f: string) => vsort === f ? (vsortDir === 'desc' ? ' ↓' : ' ↑') : ''
-  const toggleExpand = (key: string) => setVExpand((s) => {
-    const next = new Set(s); next.has(key) ? next.delete(key) : next.add(key); return next
-  })
 
   // Единственные реальные «события» по креатору — состояние парсинга его аккаунтов
   // (SocialAccount.parsingStatus / lastParsingDate / status). Аудит-лога у API нет.
@@ -243,6 +396,8 @@ export function AppProfile() {
       a.status === 'banned' ? 'аккаунт заблокирован' : '',
       a.status === 'error' ? 'аккаунт с ошибкой' : '',
       a.isActive ? '' : 'сбор на паузе',
+      // F4.6: почему именно не собралось — текст последней упавшей задачи
+      a.lastError?.message ? `ошибка: ${a.lastError.message}` : '',
     ].filter(Boolean)
     return {
       key: a.id,
@@ -356,7 +511,9 @@ export function AppProfile() {
         </div>
 
         {/* KPI grid */}
-        <div className="mgrid" style={{ gridTemplateColumns: 'repeat(7, 1fr)', marginTop: 30 }}>
+        {/* Семь жёстких колонок резали длинные числа («1 215 349» → «1 215 3»).
+            Колонки подстраиваются по ширине, а размер числа — по месту. */}
+        <div className="mgrid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))', marginTop: 30 }}>
           {(
             [
               ['Подписчики', fmtFull(c.followers), c.growth],
@@ -373,7 +530,7 @@ export function AppProfile() {
             return (
               <div className="mcell" key={l}>
                 <div className="l">{l}</div>
-                <div className="v disp" style={{ fontSize: 34, letterSpacing: '-0.03em' }}>{v}</div>
+                <div className="v disp" style={{ fontSize: 'clamp(20px, 2vw, 32px)', letterSpacing: '-0.03em', whiteSpace: 'nowrap' }} title={v}>{v}</div>
                 {delta && <div className="d up">↗ {delta}</div>}
               </div>
             )
@@ -472,7 +629,18 @@ export function AppProfile() {
                     <span className="r num">{r.com}</span>
                     <span className="r num">{r.rep}</span>
                     <span className="r num" style={{ fontWeight: 600 }}>{r.er}</span>
-                    <span className="r"><ParseStatus s={r.st} t={r.upd} /></span>
+                    <span className="r">
+                      <ParseStatus s={r.st} t={r.upd} />
+                      {/* F4.6: текст ошибки последней задачи парсинга — иначе «Внимание» без причины */}
+                      {r.err && (
+                        <span
+                          style={{ display: 'block', fontSize: 10.5, color: 'var(--bad)', marginTop: 3, maxWidth: 160, whiteSpace: 'normal', lineHeight: 1.35 }}
+                          title={r.err}
+                        >
+                          {r.err}
+                        </span>
+                      )}
+                    </span>
                     <span className="r">
                       <div style={{ position: 'relative', display: 'inline-block' }}>
                         <button
@@ -515,120 +683,7 @@ export function AppProfile() {
       {/* ── WB артикулы ─────────────────────────────────────────────────────── */}
       {FEATURES.wb && <WbSection c={c} />}
 
-      {/* ── Ролики ──────────────────────────────────────────────────────────── */}
-      <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '20px 24px 14px' }}>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 500 }}>Ролики</div>
-            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{c.videos} всего</div>
-          </div>
-          <button type="button" className="btn sm ghost" onClick={() => navigate('/app/videos')}>
-            Все ролики <Ic n="arrow" size={12} />
-          </button>
-        </div>
-        <div className="dtwrap">
-          <table className="dtable" style={{ minWidth: 860 }}>
-            <thead>
-              <tr>
-                <th>Площадка</th>
-                <th style={{ minWidth: 200 }}>Ролик</th>
-                <th>Дата</th>
-                <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('views')}>Просмотры{arrow('views')}</th>
-                <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('likes')}>Лайки{arrow('likes')}</th>
-                <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('comments')}>Комм.{arrow('comments')}</th>
-                <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('shares')}>Репосты{arrow('shares')}</th>
-                <th className="r" style={{ cursor: 'pointer', userSelect: 'none' }} onClick={() => toggleVSort('er')}>ER{arrow('er')}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedVideos.map((v, i) => {
-                const key = v.ti + i
-                const expanded = vExpand.has(key)
-                return (
-                  <Fragment key={key}>
-                    <tr>
-                      <td>
-                        {/* pl === null — площадку определить не удалось; подставлять
-                            «по умолчанию» нельзя, показываем прочерк. */}
-                        {v.pl ? (
-                          <span className="chip" style={{ height: 22, fontSize: 11 }}>
-                            <Plat p={v.pl} />
-                            {PLAT_MAP[v.pl].name}
-                          </span>
-                        ) : (
-                          <span className="muted" style={{ fontSize: 12 }} title="Площадку определить не удалось">—</span>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          {v.link ? (
-                            <a
-                              className="vchip"
-                              href={v.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Открыть ролик"
-                              style={{ background: `linear-gradient(150deg, hsl(${v.hue || (i * 47) % 360} 30% 38%), #0a0a0c)`, cursor: 'pointer', width: 36, height: 36, minWidth: 36 }}
-                            >
-                              <Ic n="play" size={9} />
-                            </a>
-                          ) : (
-                            <span className="vchip" style={{ background: `linear-gradient(150deg, hsl(${v.hue || (i * 47) % 360} 30% 38%), #0a0a0c)`, opacity: 0.5, width: 36, height: 36, minWidth: 36 }} title="Ссылка не пришла с бэкенда">
-                              <Ic n="play" size={9} />
-                            </span>
-                          )}
-                          <span style={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 }}>{v.ti}</span>
-                        </div>
-                      </td>
-                      <td><span className="num" style={{ fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>{v.d.replace(' назад', '')}</span></td>
-                      <td className="r num" style={{ fontWeight: 600 }}>{fmtR(v.views)}</td>
-                      <td className="r num">{fmt(v.likes)}</td>
-                      <td className="r num">{fmt(v.comments)}</td>
-                      <td className="r num">{fmt(v.shares)}</td>
-                      <td className="r"><span className="chip accent" style={{ height: 18, fontSize: 11 }}>{v.er}</span></td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                          {v.link ? (
-                            <a className="iconbtn" style={{ width: 26, height: 26 }} href={v.link} target="_blank" rel="noopener noreferrer" title="Перейти к ролику" aria-label="Перейти к ролику">
-                              <Ic n="link" size={11} />
-                            </a>
-                          ) : (
-                            <span className="iconbtn" style={{ width: 26, height: 26, opacity: 0.4, cursor: 'default', color: 'var(--ink-4)' }} title="Ссылка не пришла с бэкенда" aria-disabled="true">
-                              <Ic n="link" size={11} />
-                            </span>
-                          )}
-                          {v.description ? (
-                            <button type="button" className="iconbtn" style={{ width: 26, height: 26 }} title={expanded ? 'Свернуть' : 'Описание'} onClick={() => toggleExpand(key)}>
-                              <Ic n={expanded ? 'chevron' : 'chevDn'} size={11} />
-                            </button>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                    {expanded && v.description && (
-                      <tr>
-                        <td colSpan={9} style={{ padding: '0 16px 14px 56px' }}>
-                          <div style={{ fontSize: 12, color: 'var(--ink-3)', lineHeight: 1.6, maxWidth: 680 }}>{v.description}</div>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                )
-              })}
-              {sortedVideos.length === 0 && (
-                <tr>
-                  <td colSpan={9} style={{ padding: '22px 24px' }}>
-                    <span className="muted" style={{ fontSize: 12.5 }}>
-                      Роликов пока нет — они появятся после первого успешного парсинга площадок креатора.
-                    </span>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <CreatorVideos videos={rawRows} total={c.videos} onAll={() => navigate('/app/videos')} />
 
       {/* ── История обновлений ──────────────────────────────────────────────── */}
       {/* Семь «событий» здесь были захардкожены и совпадали у каждого креатора.

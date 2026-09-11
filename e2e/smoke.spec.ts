@@ -41,7 +41,8 @@ test.describe('public pages render without errors', () => {
 
 test('login lands on the dashboard', async ({ page, request }) => {
   await loginAsFreshOwner(page, request)
-  await expect(page.getByRole('heading', { name: /Добр(ое|ый)/ })).toBeVisible()
+  // приветствие зависит от времени суток: ночью это «Доброй ночи» — под /Добр(ое|ый)/ оно не подходило
+  await expect(page.getByRole('heading', { name: /Добр(ое|ый|ой)/ })).toBeVisible()
 })
 
 test.describe('authenticated cabinet routes render without errors', () => {

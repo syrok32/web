@@ -30,6 +30,8 @@ export interface Invite {
    * time — the backend does not echo it back on subsequent list calls.
    */
   url?: string
+  /** email, на который выписано приглашение (бэкенд отдаёт его в списке) */
+  email?: string
   /** dd.mm.yyyy */
   createdAt: string
   /** dd.mm.yyyy */
@@ -68,6 +70,11 @@ export interface SocialAccount {
   parsingStatus: ParsingStatus
   /** ISO or display date of the last successful parse (OpenAPI: last_parsing_date) */
   lastParsingDate?: string
+  /**
+   * F4.6: ошибка ПОСЛЕДНЕЙ завершённой задачи парсинга этого аккаунта.
+   * Успешный парсинг после сбоя её гасит, поэтому undefined — «сейчас всё в порядке».
+   */
+  lastError?: { code: string | null; message: string | null }
   /** per-account rollup (OpenAPI: SocialAccount.stats) */
   stats: {
     views: number

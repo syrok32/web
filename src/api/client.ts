@@ -170,6 +170,9 @@ interface AccountStatsDTO {
   trend?: number[]
 }
 interface AccountDTO {
+  // F4.6: ошибка последней завершённой задачи парсинга (null — ошибки нет)
+  last_error_code?: string | null
+  last_error_message?: string | null
   id: string
   creator_id: string | null
   blogger_id: string
@@ -215,6 +218,9 @@ function mapAccount(a: AccountDTO, creatorId: string): SocialAccount {
     followers: s.followers ?? 0,
     parsingStatus: a.parsing_status,
     lastParsingDate: a.last_parsing_date ?? undefined,
+    lastError: a.last_error_code || a.last_error_message
+      ? { code: a.last_error_code ?? null, message: a.last_error_message ?? null }
+      : undefined,
     stats: {
       views: s.views ?? 0,
       videos: s.videos ?? 0,
@@ -374,10 +380,29 @@ function videoPlatform(src: BloggerRef | undefined, link: string): Platform | nu
   return src?.platform ?? detectPlatform(link ?? '')
 }
 
+/**
+ * Заголовок ролика. Своего title у контента нет — есть только описание
+ * (ClickHouse `parsed_content.description`). Если описание пустое (так у всего,
+ * что собрано до появления описаний в парсере), берём хвост ссылки:
+ * «shorts/O3a99HNskNk» полезнее, чем девять строк «Без названия» подряд.
+ */
+function videoTitle(description: string | null | undefined, link: string | null | undefined): string {
+  const d = (description ?? '').trim()
+  if (d) return d.slice(0, 80)
+  const tail = (link ?? '')
+    .split('?')[0]
+    .replace(/\/$/, '')
+    .split('/')
+    .filter(Boolean)
+    .slice(-2)
+    .join('/')
+  return tail || 'Без названия'
+}
+
 function mapContent(v: ContentDTO, idx?: BloggerIndex): Video {
   const src = idx?.get(String(v.user_blogger_id ?? ''))
   return {
-    ti: (v.description ?? '').slice(0, 80) || 'Без названия',
+    ti: videoTitle(v.description, v.link),
     a: src?.name ?? '',
     u: src?.handle || undefined,
     pl: videoPlatform(src, v.link),
@@ -577,7 +602,7 @@ function mapAllVideoRow(v: ContentDTO, idx?: BloggerIndex): AllVideoRow {
   const src = idx?.get(String(v.user_blogger_id ?? ''))
   return {
     d: v.content_date,
-    ti: (v.description ?? '').slice(0, 80) || 'Без названия',
+    ti: videoTitle(v.description, v.link),
     by: src?.name ?? '',
     u: src?.handle ?? '',
     pl: videoPlatform(src, v.link),
@@ -780,6 +805,7 @@ export const getCuratorOptions = async (): Promise<Array<{ id: string; name: str
 interface InviteDTO {
   id: string
   role: string
+  email?: string
   created_at: string
   expires_at: string
   revoked_at: string | null
@@ -802,7 +828,10 @@ function mapInvite(i: InviteDTO): Invite {
   return {
     id: i.id,
     token: i.token ?? i.id,
+    // Сырой токен бэкенд отдаёт ТОЛЬКО при создании; в списке его нет, поэтому
+    // здесь url остаётся пустым — собирать ссылку из id нельзя, она не сработает.
     url: inviteUrl(i.token, i.url),
+    email: i.email,
     role: (i.role === 'manager' || i.role === 'curator' ? i.role : 'creator') as InviteRole,
     createdAt: fmtDate(i.created_at),
     expiresAt: fmtDate(i.expires_at),

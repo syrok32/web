@@ -20,7 +20,7 @@ import { useToast } from '@/lib/toast'
 import { useSettings } from '@/lib/settings'
 import { exportCsv } from '@/lib/exportCsv'
 import { downloadTextPdf } from '@/lib/pdf'
-import { store, INVITE_BASE } from '@/data/store'
+import { store } from '@/data/store'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { TeamMember } from '@/data/types'
 import type { PaymentMethod } from '@/data/store'
@@ -362,7 +362,13 @@ export function AppTeam() {
   const [inviteOpen, setInviteOpen] = useState(false)
 
   const copyInvite = async (inv: Invite) => {
-    const ok = await copy(inv.url ?? INVITE_BASE + inv.token)
+    // Ссылку с токеном бэкенд показывает один раз — при создании. В списке её нет,
+    // и собирать её из id инвайта нельзя: такая ссылка не открывается.
+    if (!inv.url) {
+      toast.error('Ссылка показывается один раз — при создании. Выпустите новую.')
+      return
+    }
+    const ok = await copy(inv.url)
     ok ? toast.success('Ссылка-приглашение скопирована') : toast.error('Не удалось скопировать')
   }
 
@@ -435,8 +441,13 @@ export function AppTeam() {
                   {INVITE_ROLE_LABEL[inv.role]}
                 </span>
                 <span className="num" style={{ fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {inv.url ?? INVITE_BASE + inv.token}
+                  {inv.url ?? inv.email ?? 'приглашение выписано'}
                 </span>
+                {!inv.url && (
+                  <span className="muted" style={{ fontSize: 11 }} title="Токен приглашения хранится только у бэкенда и показывается один раз">
+                    ссылка выдана один раз
+                  </span>
+                )}
                 <span className="muted" style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <Ic n="calendar" size={11} />
                   до {inv.expiresAt}
@@ -445,7 +456,15 @@ export function AppTeam() {
                   <Ic n="user" size={11} />
                   присоединилось: {inv.joined}
                 </span>
-                <button type="button" className="iconbtn" style={{ width: 30, height: 30, cursor: 'pointer' }} onClick={() => copyInvite(inv)} aria-label="Скопировать ссылку">
+                <button
+                  type="button"
+                  className="iconbtn"
+                  style={{ width: 30, height: 30, cursor: inv.url ? 'pointer' : 'not-allowed', opacity: inv.url ? 1 : 0.4 }}
+                  onClick={() => copyInvite(inv)}
+                  disabled={!inv.url}
+                  aria-label="Скопировать ссылку"
+                  title={inv.url ? 'Скопировать ссылку' : 'Ссылка была показана при создании'}
+                >
                   <Ic n="copy" size={13} />
                 </button>
                 <button
