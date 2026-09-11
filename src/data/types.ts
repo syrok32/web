@@ -210,6 +210,10 @@ export interface AllVideoRow {
 }
 
 export interface TeamMember {
+  /** user id (OpenAPI: TeamMemberResponse.id) — нужен для DELETE /team/members/{id} и curator_id */
+  id: string
+  /** raw role key: owner | manager | curator | creator */
+  roleKey: string
   name: string
   mail: string
   role: string

@@ -23,7 +23,6 @@
 //             curator_id; aggregate metrics are derived from `accounts[]`.
 // Account:    SocialAccount.status (active|error|banned) + parsing_status.
 
-import { INVOICES, TEAM, TIERS, WB_SALES, WORKERS } from '@/data/mock'
 import { detectPlatform, parseLinks, store } from '@/data/store'
 import type { CreatorDraft, NewCreatorInput } from '@/data/store'
 import type {
@@ -33,16 +32,12 @@ import type {
   Creator,
   Invite,
   InviteRole,
-  Invoice,
   ParsingStatus,
   Platform,
   Schedule,
   SocialAccount,
   TeamMember,
-  Tier,
   Video,
-  WbSale,
-  Worker,
 } from '@/data/types'
 import type { SessionUser } from '@/lib/auth'
 import { clearSession, getToken, setToken } from '@/lib/session'
@@ -51,7 +46,6 @@ import { clearSession, getToken, setToken } from '@/lib/session'
 export const API_BASE = import.meta.env.VITE_API_BASE ?? '/api-v2'
 
 /** Default simulated latency (ms) for the mock so loading states are visible. */
-const DELAY = 220
 
 /** One entry of a FastAPI 422 validation error (RequestValidationError). */
 export interface FieldError {
@@ -160,10 +154,6 @@ function forceLogout(): void {
     window.location.assign('/login')
   }
 }
-
-/** Resolve a value after a delay (simulated network). */
-const mock = <T>(value: T, ms = DELAY): Promise<T> =>
-  new Promise((resolve) => setTimeout(() => resolve(value), ms))
 
 // ── DTO shapes (spine) + view-model mappers ──────────────────────────────────
 interface CreatorDTO {
@@ -595,7 +585,6 @@ export const getAllVideos = async (): Promise<AllVideoRow[]> => {
   ])
   return (res.items ?? []).map((v) => mapAllVideoRow(v, idx))
 }
-export const getWorkers = (): Promise<Worker[]> => mock(WORKERS)
 
 // ── Analytics summary (real: /analytics/summary) ─────────────────────────────
 interface AnalyticsPlatformDTO {
@@ -690,7 +679,6 @@ export const saveSchedule = async (s: Schedule): Promise<void> => {
 }
 
 // ── WB sales (content → Wildberries) ────────────────────────────────────────
-export const getWbSales = (): Promise<WbSale[]> => mock(WB_SALES)
 
 // ── Team + invites (real) ────────────────────────────────────────────────────
 interface TeamMemberDTO {
@@ -710,6 +698,8 @@ const fmtDate = (iso: string): string => {
 }
 function mapTeamMember(m: TeamMemberDTO): TeamMember {
   return {
+    id: m.id,
+    roleKey: m.role,
     name: m.email ? m.email.split('@')[0] : ROLE_LABEL[m.role] ?? m.role,
     mail: m.email ?? '',
     role: ROLE_LABEL[m.role] ?? m.role,
@@ -724,6 +714,13 @@ export const getTeam = async (): Promise<TeamMember[]> => {
 }
 export const deleteTeamMember = (userId: string): Promise<void> =>
   http(`/team/members/${userId}`, { method: 'DELETE' })
+
+/**
+ * Кандидаты в кураторы — участники команды, кроме креаторов. PATCH /creators
+ * принимает только curator_id, поэтому выбор куратора по имени без этого списка невозможен.
+ */
+export const getCuratorOptions = async (): Promise<Array<{ id: string; name: string }>> =>
+  (await getTeam()).filter((m) => m.roleKey !== 'creator').map((m) => ({ id: m.id, name: m.name }))
 
 interface InviteDTO {
   id: string
@@ -749,10 +746,21 @@ export const getInvites = async (): Promise<Invite[]> => {
   const arr = await http<InviteDTO[]>('/team/invites')
   return (arr ?? []).map(mapInvite)
 }
-export const createInvite = async (role: InviteRole, ttlDays: number): Promise<Invite> => {
+/**
+ * Живой контракт (2026-09-11): инвайт требует `email` получателя и заголовок
+ * `Idempotency-Key`; для роли creator можно сразу передать curator_id и tags.
+ * Креатор появляется в GET /creators только после принятия инвайта.
+ */
+export const createInvite = async (
+  role: InviteRole,
+  ttlDays: number,
+  email: string,
+  extra: { curator_id?: string; tags?: string[] } = {},
+): Promise<Invite> => {
   const dto = await http<InviteDTO>('/team/invites', {
     method: 'POST',
-    body: JSON.stringify({ role, expires_in_days: ttlDays }),
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({ role, expires_in_days: ttlDays, email, ...extra }),
   })
   return mapInvite(dto)
 }
@@ -760,8 +768,7 @@ export const revokeInvite = (token: string): Promise<void> =>
   http(`/team/invites/${token}`, { method: 'DELETE' })
 
 // ── Billing (no endpoints yet — local/next-pass) ─────────────────────────────
-export const getInvoices = (): Promise<Invoice[]> => mock(INVOICES)
-export const getTiers = (): Promise<Tier[]> => mock(TIERS)
+// (getInvoices / getTiers удалены — §3 мёртвый код; тарифы экраны берут из store/константы)
 
 // ── Keywords (real: /workspace/keywords, /creators/{id}/keywords) ─────────────
 export interface KeywordItem {

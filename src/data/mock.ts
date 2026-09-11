@@ -10,7 +10,6 @@ import type {
   ParsingStatus,
   Platform,
   SocialAccount,
-  TeamMember,
   Tier,
   Video,
   WbSale,
@@ -222,15 +221,6 @@ export const ALL_VIDEOS: AllVideoRow[] = [
   { d: '12 мая', ti: 'Цена образа за 30 секунд', by: 'Ларионова Мария', u: '@maria_style', pl: 'TT', art: '441238880', prod: 'Stone Wash hoodie', cur: 'Мария · Куратор', views: 980000, likes: 12400, com: 640, shares: 1180, er: '1,42%', status: 'ok' },
 ]
 
-// ── Team ────────────────────────────────────────────────────────────────────
-export const TEAM: TeamMember[] = [
-  { name: 'Анна Краснова', mail: 'anna@seasilk.ru', role: 'Владелец', creators: 142, last: 'сейчас', st: 'ok' },
-  { name: 'Егор Виноградов', mail: 'egor@seasilk.ru', role: 'Куратор', creators: 64, last: '12 мин назад', st: 'ok' },
-  { name: 'Софья Митина', mail: 'sofia@seasilk.ru', role: 'Куратор', creators: 38, last: '2 ч назад', st: 'ok' },
-  { name: 'Мария Ларионова', mail: 'maria@seasilk.ru', role: 'Куратор', creators: 27, last: 'вчера', st: 'ok' },
-  { name: 'Олег Чащин', mail: 'oleg@seasilk.ru', role: 'Куратор', creators: 13, last: '3 дня назад', st: 'partial' },
-]
-
 export const INVOICES: Invoice[] = [
   { d: '1 июн 2026', n: 'INV-0612', sum: '14 900 ₽', st: 'Оплачен' },
   { d: '1 мая 2026', n: 'INV-0598', sum: '14 900 ₽', st: 'Оплачен' },
@@ -257,12 +247,12 @@ export const TIERS: Tier[] = [
   {
     k: 'free', n: 'Free', pr: '0 ₽', sub: 'Личный старт', cta: 'Начать бесплатно', tone: 'ghost',
     videosPerMonth: 50, aiPerMonth: 10, quotaLimit: 50,
-    q: [['Видео / мес', '50'], ['AI-запросы', '10'], ['Площадки', 'все 6'], ['Обновление', '1× в сутки']],
+    q: [['Видео / мес', '50'], ['AI-запросы', '10'], ['Площадки', 'все 5'], ['Обновление', '1× в сутки']],
   },
   {
     k: 'start', n: 'Старт', pr: '2 900 ₽', m: '/мес', sub: 'Небольшая команда', cta: 'Перейти на Старт', tone: 'ghost',
     videosPerMonth: 1000, aiPerMonth: 200, quotaLimit: 1000,
-    q: [['Видео / мес', '1 000'], ['AI-запросы', '200'], ['Площадки', 'все 6'], ['Обновление', 'каждые 12 ч']],
+    q: [['Видео / мес', '1 000'], ['AI-запросы', '200'], ['Площадки', 'все 5'], ['Обновление', 'каждые 12 ч']],
   },
   {
     k: 'pro', n: 'Pro', pr: '7 900 ₽', m: '/мес', sub: 'Для контент-команд', cta: 'Перейти на Pro', tone: 'primary', featured: true,
