@@ -216,6 +216,8 @@ export interface TeamMember {
   id: string
   /** raw role key: owner | manager | curator | creator */
   roleKey: string
+  /** для куратора — id закреплённого менеджера (ADR-004) */
+  managerId?: string
   name: string
   mail: string
   role: string

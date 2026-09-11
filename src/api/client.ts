@@ -705,6 +705,8 @@ interface TeamMemberDTO {
   role: string
   is_active: boolean
   created_at: string
+  /** куратор → менеджер (ADR-004) */
+  manager_user_id?: string | null
 }
 const ROLE_LABEL: Record<string, string> = { owner: 'Владелец', manager: 'Менеджер', curator: 'Куратор', creator: 'Креатор' }
 const fmtDate = (iso: string): string => {
@@ -718,6 +720,7 @@ function mapTeamMember(m: TeamMemberDTO): TeamMember {
   return {
     id: m.id,
     roleKey: m.role,
+    managerId: m.manager_user_id ?? undefined,
     name: m.email ? m.email.split('@')[0] : ROLE_LABEL[m.role] ?? m.role,
     mail: m.email ?? '',
     role: ROLE_LABEL[m.role] ?? m.role,
@@ -732,6 +735,27 @@ export const getTeam = async (): Promise<TeamMember[]> => {
 }
 export const deleteTeamMember = (userId: string): Promise<void> =>
   http(`/team/members/${userId}`, { method: 'DELETE' })
+
+/** Закрепить куратора за менеджером (только владелец): PATCH /team/members/{id}. null — открепить. */
+export const setCuratorManager = (curatorId: string, managerId: string | null): Promise<void> =>
+  http(`/team/members/${curatorId}`, { method: 'PATCH', body: JSON.stringify({ manager_user_id: managerId }) })
+
+/**
+ * Приглашение уже существующего креатора в портал: POST /creators/{id}/invite.
+ * Креатор задаёт пароль по ссылке и входит по email. Ссылка приходит только в этом ответе.
+ */
+export async function inviteCreatorToPortal(
+  creatorId: string,
+  email: string,
+  expiresInDays: number,
+): Promise<{ url: string; expiresAt: string }> {
+  const dto = await http<{ url?: string; token?: string; expires_at: string }>(`/creators/${creatorId}/invite`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({ email, expires_in_days: expiresInDays }),
+  })
+  return { url: dto.url ?? '', expiresAt: fmtDate(dto.expires_at) }
+}
 
 /**
  * Кандидаты в кураторы — участники команды, кроме креаторов. PATCH /creators

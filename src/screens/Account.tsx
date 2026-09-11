@@ -9,7 +9,8 @@ import { DATALENS_PRICE, TIERS } from '@/data'
 const INVOICES: Array<{ d: string; n: string; sum: string; st: string }> = []
 import type { Invite, InviteRole, Platform } from '@/data'
 import { useApi } from '@/lib/useApi'
-import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite, deleteTeamMember, ApiError } from '@/api/client'
+import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite, deleteTeamMember, setCuratorManager, ApiError } from '@/api/client'
+import { useAuth } from '@/lib/auth'
 import { priceNum } from '@/lib/format'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, Plat, statusChip } from '@/components/ui'
@@ -198,6 +199,9 @@ export function AppTeam() {
   const toast = useToast()
   const { data: teamData, reload: reloadTeam } = useApi(getTeam, [])
   const members = teamData ?? []
+  const { user } = useAuth()
+  const isOwner = user?.teamRole === 'owner'
+  const managers = members.filter((x) => x.roleKey === 'manager')
   const { data: invitesData, reload: reloadInvites } = useApi(getInvites, [])
   const invites = useMemo(() => (invitesData ?? []).filter((i) => !i.revoked), [invitesData])
   const [inviteOpen, setInviteOpen] = useState(false)
@@ -253,6 +257,7 @@ export function AppTeam() {
               <tr>
                 <th style={{ minWidth: 260 }}>Участник</th>
                 <th>Роль</th>
+                <th>Менеджер</th>
                 <th className="r">Креаторы</th>
                 <th>Последняя активность</th>
                 <th>Статус</th>
@@ -274,6 +279,31 @@ export function AppTeam() {
                     </div>
                   </td>
                   <td>{roleChip(m.role)}</td>
+                  <td>
+                    {m.roleKey !== 'curator' ? (
+                      <span className="muted">—</span>
+                    ) : isOwner ? (
+                      // ADR-004: куратор закреплён за менеджером — менеджер видит его креаторов.
+                      <select
+                        aria-label={`Менеджер куратора ${m.name}`}
+                        value={m.managerId ?? ''}
+                        onChange={(e) => {
+                          const next = e.target.value || null
+                          setCuratorManager(m.id, next)
+                            .then(() => { toast.success(next ? 'Куратор закреплён за менеджером' : 'Куратор откреплён'); reloadTeam() })
+                            .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Не удалось сохранить'))
+                        }}
+                        style={{ background: 'var(--fill-1)', border: '1px solid var(--line-3)', borderRadius: 8, padding: '5px 8px', fontSize: 12, color: 'var(--ink)' }}
+                      >
+                        <option value="">Без менеджера</option>
+                        {managers.map((mg) => (
+                          <option key={mg.id} value={mg.id}>{mg.name}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span style={{ fontSize: 12 }}>{managers.find((mg) => mg.id === m.managerId)?.name ?? '—'}</span>
+                    )}
+                  </td>
                   <td className="r num" style={{ fontWeight: 600 }}>
                     {m.creators}
                   </td>
