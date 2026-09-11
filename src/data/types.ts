@@ -9,7 +9,8 @@ import type { ParseState } from '@/lib/format'
 // Площадки, которые парсер РЕАЛЬНО умеет собирать. Pinterest убран: в парсере
 // ноль строк кода под него (аудит 2026-07-22), а предлагать его — значит
 // продать клиенту аккаунт, который никогда не спарсится.
-export type Platform = 'TT' | 'YT' | 'IG' | 'VK' | 'TH'
+// LK — Likee, DZ — Дзен: парсер умеет с F3.9, коды согласованы с client (ADR-006).
+export type Platform = 'TT' | 'YT' | 'IG' | 'VK' | 'TH' | 'LK' | 'DZ'
 export type Channel = 'TG'
 export type PlatformOrChannel = Platform | Channel
 

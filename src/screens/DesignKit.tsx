@@ -85,7 +85,7 @@ export function DesignKit() {
           <span className="upper" style={{ fontSize: 10 }}>
             Площадки
           </span>
-          {['TT', 'YT', 'IG', 'VK', 'TH'].map((p) => (
+          {['TT', 'YT', 'IG', 'VK', 'TH', 'LK', 'DZ'].map((p) => (
             <Plat key={p} p={p} />
           ))}
         </div>

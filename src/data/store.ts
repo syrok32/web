@@ -151,6 +151,8 @@ export function detectPlatform(url: string): Platform | null {
   if (u.includes('instagr')) return 'IG'
   if (u.includes('threads')) return 'TH'
   if (u.includes('vk.com') || u.includes('vk.ru') || u.includes('vkvideo') || u.includes('vkvideo.ru')) return 'VK'
+  if (u.includes('likee')) return 'LK'
+  if (u.includes('dzen.ru') || u.includes('zen.yandex')) return 'DZ'
   return null
 }
 

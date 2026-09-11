@@ -437,6 +437,8 @@ export const PLAT_SHARE_COLOR: Record<string, string> = {
   IG: 'url(#ig-share-grad)', // Instagram pink→violet gradient
   VK: '#0077FF', // VK blue
   TH: '#A9A4AE', // Threads — neutral grey (brand is mono)
+  LK: '#FF4F9A', // Likee pink
+  DZ: '#E0A800', // Дзен — янтарный, чтобы не сливаться с серым Threads
 }
 // Flat fallback for legend dots / non-SVG contexts (gradients need an element).
 export const PLAT_SHARE_DOT: Record<string, string> = {
@@ -445,6 +447,8 @@ export const PLAT_SHARE_DOT: Record<string, string> = {
   IG: '#D62976',
   VK: '#0077FF',
   TH: '#A9A4AE',
+  LK: '#FF4F9A',
+  DZ: '#E0A800',
 }
 
 // ── Donut gauge (3/4-arc share chart) — segments sized by share ──────────────

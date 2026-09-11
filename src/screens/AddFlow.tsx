@@ -456,7 +456,7 @@ export function AppAddName() {
             <MultiLinkInput value={draft.url} onChange={(v) => store.setDraft({ url: v })} autoFocus />
             {parsed.length === 0 && (
               <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
-                Поддержка: TikTok · YouTube · Instagram · VK · Threads
+                Поддержка: TikTok · YouTube · Instagram · VK · Threads · Likee · Дзен
               </div>
             )}
           </div>

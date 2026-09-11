@@ -17,7 +17,7 @@ import type {
 } from './types'
 
 /** Telegram is a creator CHANNEL (access delivery / notifications), not a parsed platform. */
-export const PARSE_PLATFORMS: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH']
+export const PARSE_PLATFORMS: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH', 'LK', 'DZ']
 
 export const ROLES: Record<string, string> = {
   owner: 'Владелец',
@@ -247,12 +247,12 @@ export const TIERS: Tier[] = [
   {
     k: 'free', n: 'Free', pr: '0 ₽', sub: 'Личный старт', cta: 'Начать бесплатно', tone: 'ghost',
     videosPerMonth: 50, aiPerMonth: 10, quotaLimit: 50,
-    q: [['Видео / мес', '50'], ['AI-запросы', '10'], ['Площадки', 'все 5'], ['Обновление', '1× в сутки']],
+    q: [['Видео / мес', '50'], ['AI-запросы', '10'], ['Площадки', 'все 7'], ['Обновление', '1× в сутки']],
   },
   {
     k: 'start', n: 'Старт', pr: '2 900 ₽', m: '/мес', sub: 'Небольшая команда', cta: 'Перейти на Старт', tone: 'ghost',
     videosPerMonth: 1000, aiPerMonth: 200, quotaLimit: 1000,
-    q: [['Видео / мес', '1 000'], ['AI-запросы', '200'], ['Площадки', 'все 5'], ['Обновление', 'каждые 12 ч']],
+    q: [['Видео / мес', '1 000'], ['AI-запросы', '200'], ['Площадки', 'все 7'], ['Обновление', 'каждые 12 ч']],
   },
   {
     k: 'pro', n: 'Pro', pr: '7 900 ₽', m: '/мес', sub: 'Для контент-команд', cta: 'Перейти на Pro', tone: 'primary', featured: true,

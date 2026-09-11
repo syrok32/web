@@ -42,6 +42,8 @@ const PARSE_PLATFORM_ROWS: ReadonlyArray<readonly [Platform, string, string]> = 
   ['IG', 'Instagram', 'Поддерживается парсером'],
   ['VK', 'VK Видео', 'Поддерживается парсером'],
   ['TH', 'Threads', 'Поддерживается парсером'],
+  ['LK', 'Likee', 'Поддерживается парсером'],
+  ['DZ', 'Дзен', 'Поддерживается парсером'],
 ]
 
 // Расписание сбора для всего пространства бэкенд не отдаёт: GET /workspace/schedule

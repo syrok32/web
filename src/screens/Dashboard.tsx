@@ -262,7 +262,7 @@ export function AppDashboard() {
   const videos = videosData ?? []
   const { data: summary, reload: reloadSummary } = useApi(getAnalyticsSummary, [])
   const [range, setRange] = useState<DateRange>(() => makeRange(30))
-  const [plats, setPlats] = useState<Platform[]>(['TT', 'YT', 'IG', 'VK', 'TH'])
+  const [plats, setPlats] = useState<Platform[]>(['TT', 'YT', 'IG', 'VK', 'TH', 'LK', 'DZ'])
   const [tags, setTags] = useState<string[]>([])
   const [curator, setCurator] = useState('all')
   const [sort, setSort] = useState('views')

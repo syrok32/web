@@ -10,7 +10,7 @@ export type Opt = [string, string]
 
 // ── option sets ─────────────────────────────────────────────────────────────
 export const FB_PLATFORM: Opt[] = [
-  ['all', 'Все площадки'], ['TT', 'TikTok'], ['YT', 'YouTube'], ['IG', 'Instagram'], ['VK', 'VK Видео'], ['TH', 'Threads'],
+  ['all', 'Все площадки'], ['TT', 'TikTok'], ['YT', 'YouTube'], ['IG', 'Instagram'], ['VK', 'VK Видео'], ['TH', 'Threads'], ['LK', 'Likee'], ['DZ', 'Дзен'],
 ]
 export const FB_PARSE: Opt[] = [
   ['all', 'Любой статус'], ['ok', 'Активен'], ['parsing', 'Парсинг'], ['partial', 'Частично'], ['error', 'Ошибка'],
@@ -193,7 +193,7 @@ export function PlatformPill({
   alignRight?: boolean
 }) {
   const id = 'platmulti'
-  const all: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH']
+  const all: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH', 'LK', 'DZ']
   const sel = value && value.length ? value : all
   const isAll = sel.length === all.length
   const toggle = (p: Platform) => {

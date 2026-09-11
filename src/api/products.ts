@@ -225,7 +225,7 @@ function rows<T>(res: ListDTO<T>): T[] {
   return res?.items ?? []
 }
 
-const PLATFORM_CODES: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH']
+const PLATFORM_CODES: Platform[] = ['TT', 'YT', 'IG', 'VK', 'TH', 'LK', 'DZ']
 
 /**
  * Площадка ролика: код (`TT`) как есть, имя площадки (`tiktok`) — через тот же
