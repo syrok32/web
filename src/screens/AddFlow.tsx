@@ -4,16 +4,15 @@
 // Настройки шага 2, которые API создания креатора не принимает (куратор,
 // частота, инвайт, бэкфилл), помечены как неотправляемые — не изображаем работу.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Av, Ic, Plat, PLAT_MAP } from '@/components/ui'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { AppCreators } from './Creators'
 import { store, parseLinks } from '@/data/store'
-import { createCreatorFromDraft } from '@/api/client'
+import { createCreatorFromDraft, getCreator } from '@/api/client'
 import { useStore } from '@/lib/useStore'
-import { fbCuratorOpts } from '@/components/Filters'
 import { useToast } from '@/lib/toast'
 import { plural } from '@/lib/format'
 import { parseWbArticles } from '@/lib/wb'
@@ -172,9 +171,7 @@ export function AppAddName() {
   // Шаг 2: WB-секция сворачиваемая (Команда/Сбор всегда открыты — по дизайну)
   const [wbOpen, setWbOpen] = useState(false)
   // Команда
-  const [inviteAccess, setInviteAccess] = useState(true)
   // Сбор контента
-  const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'manual'>('daily')
   const [tagInput, setTagInput] = useState('')
   const [tagSuggestions] = useState<string[]>(() => store.allTags())
   // Единственный параметр истории у парсера — нижняя отсечка по дате (after_date):
@@ -192,7 +189,6 @@ export function AppAddName() {
   const todayIso = isoDate(now)
   // input[type=date] понимает только YYYY-MM-DD — раньше сюда клали DD.MM.YYYY и поле было пустым
   const [backfillDate, setBackfillDate] = useState(() => isoDate(new Date(now.getFullYear(), now.getMonth(), 1)))
-  const curatorOpts = fbCuratorOpts().filter(([v]) => v !== 'all')
   const { valid: wbValid, invalid: wbInvalid } = parseWbArticles(wbRaw)
 
   // Предпросмотр: имя из поля или из @handle первой ссылки (реальное поведение сабмита)
@@ -253,35 +249,8 @@ export function AppAddName() {
       >
         <div className="acc-fade-swap" style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 6 }}>
 
-          {/* ── Команда ── */}
-          <section style={SECTION_STYLE}>
-            <SectionHead icon="users" title="Команда" />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 22, alignItems: 'start' }}>
-              <div>
-                <LabelRow note={<NotWired why="POST /creators принимает только display_name и tags; в списке — имена кураторов уже загруженных креаторов, без curator_id" />}>Куратор</LabelRow>
-                <div className="add-inp" style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 14px', borderRadius: 14, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
-                  <Av name={draft.curator || curatorOpts[0]?.[1] || '?'} size={28} />
-                  <select
-                    value={draft.curator || curatorOpts[0]?.[1] || ''}
-                    onChange={(e) => store.setDraft({ curator: e.target.value })}
-                    style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', fontSize: 14, color: 'var(--ink)', cursor: 'pointer', appearance: 'none' as const }}
-                  >
-                    {curatorOpts.length === 0 && <option value="">Не назначен</option>}
-                    {curatorOpts.map(([, label]) => <option key={label} value={label}>{label}</option>)}
-                  </select>
-                  <Ic n="chevDn" size={12} />
-                </div>
-              </div>
-              <div>
-                <LabelRow note={<NotWired why="Инвайт-ссылка выдаётся отдельным запросом из карточки креатора; при добавлении этот тумблер никуда не уходит" />}>Доступ креатора</LabelRow>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 14, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
-                  <Toggle on={inviteAccess} onClick={() => setInviteAccess((v) => !v)} />
-                  <span style={{ fontSize: 14, color: inviteAccess ? 'var(--ink)' : 'var(--ink-4)' }}>Инвайт-ссылка</span>
-                </div>
-                <div className="muted" style={{ fontSize: 11.5, marginTop: 7 }}>Ссылку для входа креатора выдаст его карточка после создания.</div>
-              </div>
-            </div>
-          </section>
+          {/* F19: секция «Команда» (куратор, инвайт-тогл) убрана — POST /creators не принимает
+              curator_id по имени, а инвайт-ссылки при создании нет. Куратор назначается в карточке. */}
 
           {/* ── Сбор контента ── */}
           <section style={SECTION_STYLE}>
@@ -330,25 +299,7 @@ export function AppAddName() {
                 )}
               </div>
 
-              {/* частота — сегмент-контрол */}
-              <div>
-                <LabelRow note={<NotWired why="Расписание автосбора общее на воркспейс (PUT /workspace/schedule); частоты на отдельного креатора в API нет" />}>Частота обновления</LabelRow>
-                <div style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 999, background: 'var(--fill-2)' }}>
-                  {([['daily', 'Ежедневно'], ['weekly', 'Еженедельно'], ['manual', 'Вручную']] as const).map(([val, label]) => {
-                    const on = frequency === val
-                    return (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setFrequency(val)}
-                        style={{ padding: '8px 16px', borderRadius: 999, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: on ? 600 : 500, fontFamily: 'inherit', background: on ? 'var(--surface-solid)' : 'transparent', color: on ? 'var(--ink)' : 'var(--ink-3)', boxShadow: on ? '0 1px 4px rgba(0,0,0,.18)' : 'none', transition: 'all .15s' }}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+              {/* F19: «Частота обновления» убрана — на уровне креатора её в API нет (расписание — B4). */}
 
               {/* бэкфилл */}
               <div>
@@ -570,7 +521,33 @@ const PARSE_UI: Record<ParsingStatus, { sub: string; chip: string; cls: string }
 
 export function AppAddParsing() {
   const navigate = useNavigate()
-  const created = store.getLastCreated()
+  // F20: опрашиваем GET /creators/{id} каждые 5 с, пока все аккаунты не done/error,
+  // максимум 3 минуты — дальше честно говорим, что сбор идёт дольше обычного.
+  const [created, setCreated] = useState(() => store.getLastCreated())
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!created?.id) return
+    const id = created.id
+    const startedAt = Date.now()
+    let stopped = false
+    const finished = (accs: { parsingStatus: ParsingStatus }[]) =>
+      accs.length > 0 && accs.every((a) => a.parsingStatus === 'done' || a.parsingStatus === 'error')
+    const tick = async () => {
+      if (stopped) return
+      try {
+        const full = await getCreator(id)
+        if (stopped) return
+        if (full) setCreated(full)
+        if (full && finished(full.accounts ?? [])) return
+      } catch {
+        /* сеть моргнула — следующий тик повторит */
+      }
+      if (Date.now() - startedAt > 3 * 60_000) { setSlow(true); return }
+      timer = window.setTimeout(tick, 5000)
+    }
+    let timer = window.setTimeout(tick, 5000)
+    return () => { stopped = true; window.clearTimeout(timer) }
+  }, [created?.id])
   // Прогресс — из parsing_status привязанных аккаунтов, а не «n−1 из n готово».
   const accounts = created?.accounts ?? []
   const doneCount = accounts.filter((a) => a.parsingStatus === 'done').length
@@ -588,10 +565,16 @@ export function AppAddParsing() {
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 16, fontWeight: 500 }}>{created ? `${created.name} добавлен` : 'Креатор добавлен'}</div>
               <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-                Парсинг запущен — статус обновится в карточке креатора
+                {slow
+                  ? 'Сбор идёт дольше обычного — статус обновится в карточке креатора'
+                  : accounts.length > 0 && accounts.every((a) => a.parsingStatus === 'done' || a.parsingStatus === 'error')
+                    ? 'Сбор завершён'
+                    : 'Парсинг запущен — статус обновляется каждые 5 секунд'}
               </div>
             </div>
-            <div className="ring" style={{ width: 22, height: 22 }} />
+            {!slow && !(accounts.length > 0 && accounts.every((a) => a.parsingStatus === 'done' || a.parsingStatus === 'error')) && (
+              <div className="ring" style={{ width: 22, height: 22 }} />
+            )}
           </div>
 
           {accounts.length > 0 && (
