@@ -53,9 +53,9 @@ ADR-006 (распределение логики). Репозитории и в�
 | F3.6 | Даты `content_date` в Europe/Moscow | ✅ `37b6060` |
 | F3.7 | Понятные коды ошибок + русские сообщения в `parse.failed` | ✅ `cbad25e` — 8 кодов: account_not_found/private/banned, rate_limited, platform_unavailable, invalid_request, batch_decision_timeout, parser_error |
 | F3.8 | Ротация прокси | ✅ `bf04198` — после пересборки TikTok `@khaby.lame` (раньше 204) парсится |
-| F3.9 | Likee и Dzen (адаптеры из старого продукта) | ◐ агент |
-| F3.10 | Обновление метрик старых роликов за окно `refresh_days` | ◐ агент |
-| F3.11 | Название/подпись ролика в `content.parsed.items[].description` (сейчас не отправляется — в ленте «Без названия») | ◐ агент |
+| F3.9 | Likee и Dzen (адаптеры из старого продукта) | ✅ parser `44ceb42` — ⚠ живым API не проверено; работает целиком после F4.1 (client: LK/DZ) |
+| F3.10 | Обновление метрик старых роликов за окно `refresh_days` | ✅ `fe00997` — один проход по ленте (ADR-007) |
+| F3.11 | Название/подпись ролика в `content.parsed.items[].description` (сейчас не отправляется — в ленте «Без названия») | ✅ `d535ec2` — все 7 площадок (тесты 190 → 278) |
 
 ## F4 · Логика таблиц в client
 
