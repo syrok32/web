@@ -754,7 +754,7 @@ export async function inviteCreatorToPortal(
     headers: { 'Idempotency-Key': crypto.randomUUID() },
     body: JSON.stringify({ email, expires_in_days: expiresInDays }),
   })
-  return { url: dto.url ?? '', expiresAt: fmtDate(dto.expires_at) }
+  return { url: inviteUrl(dto.token, dto.url) ?? '', expiresAt: fmtDate(dto.expires_at) }
 }
 
 /**
@@ -773,11 +773,23 @@ interface InviteDTO {
   token?: string
   url?: string
 }
+/**
+ * Ссылка-приглашение на ТЕКУЩИЙ адрес сайта. Бэкенд строит url из своего FRONTEND_BASE_URL
+ * (на локальном стенде это прод-домен), поэтому берём только токен и собираем /join?t= сами —
+ * так ссылки работают в любом окружении.
+ */
+function inviteUrl(token: string | undefined, backendUrl?: string): string | undefined {
+  const t = token ?? (backendUrl ? new URL(backendUrl).searchParams.get('t') ?? undefined : undefined)
+  if (!t) return backendUrl
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  return `${origin}/join?t=${encodeURIComponent(t)}`
+}
+
 function mapInvite(i: InviteDTO): Invite {
   return {
     id: i.id,
     token: i.token ?? i.id,
-    url: i.url,
+    url: inviteUrl(i.token, i.url),
     role: (i.role === 'manager' || i.role === 'curator' ? i.role : 'creator') as InviteRole,
     createdAt: fmtDate(i.created_at),
     expiresAt: fmtDate(i.expires_at),
