@@ -507,12 +507,8 @@ export function AppVerifyEmail() {
   const navigate = useNavigate()
   const location = useLocation()
   const { email = 'ваш email' } = (location.state as { email?: string } | null) ?? {}
-  const [cooldown, setCooldown] = useState(0)
-
-  const resend = () => {
-    setCooldown(60)
-    const t = setInterval(() => setCooldown((c) => { if (c <= 1) { clearInterval(t); return 0 } return c - 1 }), 1000)
-  }
+  // F21: эндпоинта повторной отправки письма в API нет, а бэкенд не требует
+  // подтверждения для входа — не изображаем таймер, честно ведём дальше.
 
   return (
     <div className="dk">
@@ -531,24 +527,15 @@ export function AppVerifyEmail() {
           <div style={{ marginTop: 40, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <button
               type="button"
-              className="btn lg"
-              style={{ justifyContent: 'center' }}
-              disabled={cooldown > 0}
-              onClick={resend}
-            >
-              {cooldown > 0 ? `Отправить повторно через ${cooldown} сек` : 'Отправить повторно'}
-            </button>
-            <button
-              type="button"
               className="btn primary lg"
               style={{ justifyContent: 'center' }}
               onClick={() => navigate('/onboarding')}
             >
-              Пропустить (демо) <Ic n="arrow" size={14} />
+              Продолжить <Ic n="arrow" size={14} />
             </button>
           </div>
           <div style={{ marginTop: 'auto', paddingTop: 36, fontSize: 13, color: 'var(--ink-3)', textAlign: 'center' }}>
-            Не пришло? Проверьте папку «Спам»
+            Не пришло? Проверьте папку «Спам». Подтверждение можно завершить позже — кабинет уже доступен.
           </div>
         </div>
         <div className="pane brand-side">
