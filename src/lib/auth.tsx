@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { setToken } from '@/lib/session'
+import { apiLogout } from '@/api/client'
 
 // Coarse auth role drives routing (cabinet vs creator portal). The domain role
 // (owner/curator/creator) carries permissions/labels in the UI.
@@ -72,6 +73,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback((u: SessionUser) => setUser(u), [])
   const loginDemo = useCallback(() => setUser(DEMO_TEAM_USER), [])
   const logout = useCallback(() => {
+    // F16: ревокация refresh-сессии на бэкенде; локально выходим сразу, сеть не блокирует.
+    // apiLogout читает bearer синхронно до первого await, поэтому вызывается до setToken(null).
+    void apiLogout().catch(() => {})
     setToken(null)
     setUser(null)
   }, [])
