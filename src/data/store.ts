@@ -4,7 +4,7 @@
 // and is recreated on full page reload (persistence variant C). The api/ layer
 // reads/writes this store; swapping it for a real backend stays localized.
 
-import type { Article, Creator, Invite, InviteRole, Platform, QuotaAction, Schedule, Tier, TierKey, Video, WbMode } from './types'
+import type { Article, Creator, Invite, InviteRole, Platform, QuotaAction, QuotaState, Schedule, Tier, TierKey, Video, WbMode } from './types'
 import { CREATORS, TIERS, VIDEOS, buildCreatorAccounts, slugFromHandle } from './mock'
 
 type Listener = () => void
@@ -133,7 +133,7 @@ const QUOTA_COST: Record<QuotaAction, number> = { video: 1, profile: 2, reparse:
 let billing: Billing = clone(SEED_BILLING)
 
 // Real quota hydrated from GET /me/quota (null until loaded → billing fallback).
-let realQuota: { used: number; limit: number; pct: number } | null = null
+let realQuota: QuotaState | null = null
 
 // pending selection while the user moves through the Pay flow (select → checkout
 // → success); applied to `billing` only on success so the modals stay in sync.
@@ -404,12 +404,12 @@ export const store = {
   },
 
   // ── quota tracking ────────────────────────────────────────────────────────
-  getQuota(): { used: number; limit: number; pct: number } {
+  getQuota(): QuotaState {
     // До ответа /me/quota — нули, а не сид «1 847 из 5 000» (ADR-002).
-    return realQuota ?? { used: 0, limit: 0, pct: 0 }
+    return realQuota ?? { used: 0, limit: 0, pct: 0, remaining: 0, purchased: 0 }
   },
   /** Hydrate the real quota from the API (see api/client getQuota). */
-  setQuota(q: { used: number; limit: number; pct: number }): void {
+  setQuota(q: QuotaState): void {
     realQuota = q
     emit()
   },

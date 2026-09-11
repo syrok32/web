@@ -1,7 +1,7 @@
 // AppSidebar.tsx — сайдбар кабинета на shadcn/ui (ADR-005): группы по ролям (ADR-004),
 // сворачивание до иконок (Ctrl/⌘+B), меню пользователя с выходом.
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronsUpDown, LogOut, Settings } from 'lucide-react'
+import { ChevronsUpDown, LogOut, Settings, ShieldCheck } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useSettings } from '@/lib/settings'
 import { useStore } from '@/lib/useStore'
@@ -82,6 +82,21 @@ export function AppSidebar({ active }: { active: string }) {
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
+        {user?.isSuperuser && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Платформа</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton isActive={active === 'admin'} tooltip="Админ-консоль" render={<Link to="/app/admin" />}>
+                    <ShieldCheck />
+                    <span>Админ-консоль</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
         {SOON_ITEMS.length > 0 && (
           <SidebarGroup className="opacity-60">
             <SidebarGroupLabel>Скоро</SidebarGroupLabel>

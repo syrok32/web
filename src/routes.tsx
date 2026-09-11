@@ -87,6 +87,8 @@ export const ROUTES: RouteDef[] = [
   { path: '/app/billing/pay/success', label: 'Оплата · успех', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppPaySuccess')) },
   { path: '/app/billing/pay/error', label: 'Оплата · ошибка', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppPayError')) },
   { path: '/app/billing/trial-ending', label: 'Trial заканчивается', section: '08 · Оплата', element: lazyEl(pick(() => import('./screens/Pay'), 'AppTrialEnding')) },
+
+  { path: '/app/admin', label: 'Админ-консоль', section: '09 · Платформа', element: lazyEl(pick(() => import('./screens/Admin'), 'AppAdmin')) },
 ]
 
 /** Lazy element for the parametric creator-profile route (not in the sitemap). */

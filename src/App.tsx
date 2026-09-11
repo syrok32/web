@@ -4,7 +4,7 @@
 import type React from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ThemeProvider, ThemeToggle } from './lib/theme'
-import { AuthProvider, RequireAuth, RequireRole } from './lib/auth'
+import { AuthProvider, RequireAuth, RequireRole, RequireSuperuser } from './lib/auth'
 import { TooltipProvider } from './components/ui-kit/tooltip'
 import { rolesForPath } from './components/app-shell/nav'
 import { SessionBootstrap } from './lib/bootstrap'
@@ -31,6 +31,13 @@ const isProtected = (path: string) => path.startsWith('/app') || path === '/port
 /** /app/* — только сотрудникам с нужной ролью (ADR-004); /portal — любому вошедшему. */
 function guard(path: string, element: React.ReactNode) {
   if (!isProtected(path)) return element
+  if (path.startsWith('/app/admin')) {
+    return (
+      <RequireAuth>
+        <RequireSuperuser>{element}</RequireSuperuser>
+      </RequireAuth>
+    )
+  }
   if (path.startsWith('/app')) {
     return (
       <RequireAuth>

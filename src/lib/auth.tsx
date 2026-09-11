@@ -109,6 +109,14 @@ export function RequireRole({ roles, children }: { roles: TeamRole[]; children: 
   return <>{children}</>
 }
 
+/** Консоль платформы — только админ (users.is_superuser); права проверяет и бэкенд (SuperuserDep). */
+export function RequireSuperuser({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  if (!user) return <Navigate to="/login" replace />
+  if (!user.isSuperuser) return <Navigate to={user.role === 'creator' ? '/portal' : '/app/dashboard'} replace />
+  return <>{children}</>
+}
+
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth()
   const loc = useLocation()

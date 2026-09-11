@@ -25,20 +25,7 @@
 
 import { detectPlatform, parseLinks, store } from '@/data/store'
 import type { CreatorDraft, NewCreatorInput } from '@/data/store'
-import type {
-  AccountStatus,
-  AllVideoRow,
-  Article,
-  Creator,
-  Invite,
-  InviteRole,
-  ParsingStatus,
-  Platform,
-  Schedule,
-  SocialAccount,
-  TeamMember,
-  Video,
-} from '@/data/types'
+import type { AccountStatus, AllVideoRow, Article, Creator, Invite, InviteRole, ParsingStatus, Platform, QuotaState, Schedule, SocialAccount, TeamMember, Video } from '@/data/types'
 import type { SessionUser } from '@/lib/auth'
 import type { ParseState } from '@/lib/format'
 import { clearSession, getToken, setToken } from '@/lib/session'
@@ -674,11 +661,16 @@ interface QuotaDTO {
   pct_used: number
   refilled_at: string | null
 }
-export const getQuota = async (): Promise<{ used: number; limit: number; pct: number }> => {
+export const getQuota = async (): Promise<QuotaState> => {
   const d = await http<QuotaDTO>('/me/quota')
   const limit = d.monthly_allowance ?? 0
-  const used = Math.max(0, limit - (d.monthly_remaining ?? 0))
-  const q = { used, limit, pct: d.pct_used ?? 0 }
+  const purchased = d.purchased_remaining ?? 0
+  const remaining = d.total_remaining ?? (d.monthly_remaining ?? 0) + purchased
+  // Пул = всё, что было доступно в этом цикле: месячный лимит + купленные кредиты.
+  // Без этого воркспейс без месячного тарифа, но с купленными кредитами показывал «0 / 0».
+  const pool = limit + purchased
+  const used = Math.max(0, pool - remaining)
+  const q: QuotaState = { used, limit, purchased, remaining, pct: pool > 0 ? Math.round((used / pool) * 100) : 0 }
   store.setQuota(q)
   return q
 }

@@ -21,6 +21,8 @@ import { useSettings } from '@/lib/settings'
 import { exportCsv } from '@/lib/exportCsv'
 import { downloadTextPdf } from '@/lib/pdf'
 import { store, INVITE_BASE } from '@/data/store'
+import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
+import type { TeamMember } from '@/data/types'
 import type { PaymentMethod } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { copy } from '@/lib/clipboard'
@@ -196,6 +198,157 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
   )
 }
 
+// ── Таблица команды ─────────────────────────────────────────────────────────
+// F6.5: тот же DataTable, что на «Креаторах» и «Роликах» — сортировка кликом,
+// выбор колонок, пагинация и состояние в URL. Свою вёрстку таблицы убрали.
+function TeamTable({
+  members,
+  managers,
+  isOwner,
+  onChanged,
+}: {
+  members: TeamMember[]
+  managers: TeamMember[]
+  isOwner: boolean
+  onChanged: () => void
+}) {
+  const toast = useToast()
+
+  const columns: DataColumn<TeamMember>[] = [
+    {
+      id: 'name',
+      header: 'Участник',
+      accessorFn: (m: TeamMember) => m.name,
+      cell: ({ row }) => (
+        <div className="flex min-w-0 items-center gap-3">
+          <Av name={row.original.name} size={32} />
+          <div className="min-w-0">
+            <div className="truncate font-medium text-foreground">{row.original.name}</div>
+            <div className="truncate font-mono text-xs text-muted-foreground">{row.original.mail}</div>
+          </div>
+        </div>
+      ),
+      meta: { label: 'Участник', hideable: false, className: 'min-w-56' },
+    },
+    {
+      id: 'role',
+      header: 'Роль',
+      accessorFn: (m: TeamMember) => m.role,
+      cell: ({ row }) => roleChip(row.original.role),
+      meta: { label: 'Роль' },
+    },
+    {
+      id: 'manager',
+      header: 'Менеджер',
+      accessorFn: (m: TeamMember) => managers.find((mg) => mg.id === m.managerId)?.name ?? '',
+      cell: ({ row }) => {
+        const m = row.original
+        if (m.roleKey !== 'curator') return <span className="muted">—</span>
+        if (!isOwner) return <span style={{ fontSize: 12 }}>{managers.find((mg) => mg.id === m.managerId)?.name ?? '—'}</span>
+        return (
+          // ADR-004: куратор закреплён за менеджером — менеджер видит его креаторов.
+          <select
+            aria-label={`Менеджер куратора ${m.name}`}
+            value={m.managerId ?? ''}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              const next = e.target.value || null
+              setCuratorManager(m.id, next)
+                .then(() => {
+                  toast.success(next ? 'Куратор закреплён за менеджером' : 'Куратор откреплён')
+                  onChanged()
+                })
+                .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Не удалось сохранить'))
+            }}
+            style={{ background: 'var(--fill-1)', border: '1px solid var(--line-3)', borderRadius: 8, padding: '5px 8px', fontSize: 12, color: 'var(--ink)' }}
+          >
+            <option value="">Без менеджера</option>
+            {managers.map((mg) => (
+              <option key={mg.id} value={mg.id}>
+                {mg.name}
+              </option>
+            ))}
+          </select>
+        )
+      },
+      meta: { label: 'Менеджер' },
+    },
+    {
+      id: 'creators',
+      header: 'Креаторы',
+      accessorFn: (m: TeamMember) => m.creators,
+      cell: ({ row }) => <span style={{ fontWeight: 600 }}>{row.original.creators}</span>,
+      sortDescFirst: true,
+      meta: { label: 'Креаторы', numeric: true },
+    },
+    {
+      id: 'last',
+      header: 'Последняя активность',
+      accessorFn: (m: TeamMember) => m.last,
+      cell: ({ row }) => (
+        <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+          {row.original.last}
+        </span>
+      ),
+      meta: { label: 'Последняя активность' },
+    },
+    {
+      id: 'status',
+      header: 'Статус',
+      enableSorting: false,
+      cell: ({ row }) => statusChip(row.original.st),
+      meta: { label: 'Статус' },
+    },
+    {
+      id: 'actions',
+      header: '',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const m = row.original
+        const isOwnerRow = m.roleKey === 'owner'
+        return (
+          // F18: реальный DELETE /team/members/{id}; владельца удалить нельзя
+          <button
+            type="button"
+            className="iconbtn"
+            style={{ width: 30, height: 30, cursor: isOwnerRow ? 'not-allowed' : 'pointer', opacity: isOwnerRow ? 0.4 : 1 }}
+            title={isOwnerRow ? 'Владельца пространства удалить нельзя' : 'Удалить из команды'}
+            disabled={isOwnerRow}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (!window.confirm(`Удалить ${m.name} из команды? Доступ в кабинет будет закрыт.`)) return
+              deleteTeamMember(m.id)
+                .then(() => {
+                  toast.success(`${m.name} удалён из команды`)
+                  onChanged()
+                })
+                .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Не удалось удалить участника'))
+            }}
+          >
+            <Ic n="cross" size={14} />
+          </button>
+        )
+      },
+      meta: { label: 'Действия', numeric: true, hideable: false },
+    },
+  ]
+
+  return (
+    <DataTable
+      tableId="team"
+      columns={columns}
+      data={members}
+      getRowId={(m) => m.id}
+      defaultSort={{ id: 'creators', desc: true }}
+      empty={
+        <div className="muted" style={{ padding: '32px 24px', textAlign: 'center', fontSize: 13 }}>
+          В команде пока только вы — пригласите менеджера или куратора по ссылке ниже.
+        </div>
+      }
+    />
+  )
+}
+
 // ── 07a · Команда ───────────────────────────────────────────────────────────
 export function AppTeam() {
   const toast = useToast()
@@ -252,93 +405,7 @@ export function AppTeam() {
         {/* F44: «3 места свободно в тарифе Pro» — литерал без источника; лимит мест API не отдаёт */}
       </div>
 
-      <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
-        <div className="dtwrap">
-          <table className="dtable">
-            <thead>
-              <tr>
-                <th style={{ minWidth: 260 }}>Участник</th>
-                <th>Роль</th>
-                <th>Менеджер</th>
-                <th className="r">Креаторы</th>
-                <th>Последняя активность</th>
-                <th>Статус</th>
-                <th className="r"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => (
-                <tr key={m.mail}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
-                      <Av name={m.name} size={36} />
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 14, fontWeight: 500, whiteSpace: 'nowrap' }}>{m.name}</div>
-                        <div className="num" style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>
-                          {m.mail}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td>{roleChip(m.role)}</td>
-                  <td>
-                    {m.roleKey !== 'curator' ? (
-                      <span className="muted">—</span>
-                    ) : isOwner ? (
-                      // ADR-004: куратор закреплён за менеджером — менеджер видит его креаторов.
-                      <select
-                        aria-label={`Менеджер куратора ${m.name}`}
-                        value={m.managerId ?? ''}
-                        onChange={(e) => {
-                          const next = e.target.value || null
-                          setCuratorManager(m.id, next)
-                            .then(() => { toast.success(next ? 'Куратор закреплён за менеджером' : 'Куратор откреплён'); reloadTeam() })
-                            .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Не удалось сохранить'))
-                        }}
-                        style={{ background: 'var(--fill-1)', border: '1px solid var(--line-3)', borderRadius: 8, padding: '5px 8px', fontSize: 12, color: 'var(--ink)' }}
-                      >
-                        <option value="">Без менеджера</option>
-                        {managers.map((mg) => (
-                          <option key={mg.id} value={mg.id}>{mg.name}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span style={{ fontSize: 12 }}>{managers.find((mg) => mg.id === m.managerId)?.name ?? '—'}</span>
-                    )}
-                  </td>
-                  <td className="r num" style={{ fontWeight: 600 }}>
-                    {m.creators}
-                  </td>
-                  <td>
-                    <span className="muted" style={{ fontSize: 12 }}>
-                      {m.last}
-                    </span>
-                  </td>
-                  <td>{statusChip(m.st)}</td>
-                  <td className="r">
-                    {/* F18: реальный DELETE /team/members/{id}; владельца удалить нельзя */}
-                    <button
-                      type="button"
-                      className="iconbtn"
-                      style={{ width: 30, height: 30, cursor: m.roleKey === 'owner' ? 'not-allowed' : 'pointer', opacity: m.roleKey === 'owner' ? 0.4 : 1 }}
-                      title={m.roleKey === 'owner' ? 'Владельца пространства удалить нельзя' : 'Удалить из команды'}
-                      disabled={m.roleKey === 'owner'}
-                      onClick={() => {
-                        if (!window.confirm(`Удалить ${m.name} из команды? Доступ в кабинет будет закрыт.`)) return
-                        deleteTeamMember(m.id)
-                          .then(() => { toast.success(`${m.name} удалён из команды`); reloadTeam() })
-                          .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось удалить участника'))
-                      }}
-                    >
-                      <Ic n="cross" size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <TeamTable members={members} managers={managers} isOwner={isOwner} onChanged={reloadTeam} />
 
       <div className="glass" style={{ padding: 22 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>

@@ -259,6 +259,20 @@ export type TierKey = 'free' | 'start' | 'pro' | 'business'
 
 export type QuotaAction = 'video' | 'profile' | 'reparse'
 
+/** Кредиты воркспейса (GET /me/quota): месячный лимит + купленные. */
+export interface QuotaState {
+  /** списано из общего пула (месяц + купленные) */
+  used: number
+  /** месячный лимит */
+  limit: number
+  /** процент израсходованного от общего пула */
+  pct: number
+  /** всего осталось прямо сейчас: остаток месяца + купленные */
+  remaining: number
+  /** купленные кредиты (не сгорают в конце месяца) */
+  purchased: number
+}
+
 export interface Tier {
   k: TierKey
   n: string
