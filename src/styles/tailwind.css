@@ -46,6 +46,10 @@
   --ui-sidebar-foreground: #f4f4f5;
   --ui-sidebar-accent: #26262b;
   --ui-sidebar-border: #2b2b30;
+  --ui-sidebar-accent-foreground: #f4f4f5;
+  --ui-sidebar-primary: #8fe0ce;
+  --ui-sidebar-primary-foreground: #131318;
+  --ui-sidebar-ring: #5ccfb5;
   --ui-radius: 0.625rem;
 }
 
@@ -83,6 +87,10 @@ html.theme-light {
   --ui-sidebar-foreground: #131318;
   --ui-sidebar-accent: #f1f0ec;
   --ui-sidebar-border: #e6e5e0;
+  --ui-sidebar-accent-foreground: #131318;
+  --ui-sidebar-primary: #127a67;
+  --ui-sidebar-primary-foreground: #ffffff;
+  --ui-sidebar-ring: #1f9e86;
 }
 
 @theme inline {
@@ -119,6 +127,10 @@ html.theme-light {
   --color-sidebar-foreground: var(--ui-sidebar-foreground);
   --color-sidebar-accent: var(--ui-sidebar-accent);
   --color-sidebar-border: var(--ui-sidebar-border);
+  --color-sidebar-accent-foreground: var(--ui-sidebar-accent-foreground);
+  --color-sidebar-primary: var(--ui-sidebar-primary);
+  --color-sidebar-primary-foreground: var(--ui-sidebar-primary-foreground);
+  --color-sidebar-ring: var(--ui-sidebar-ring);
   --radius-sm: calc(var(--ui-radius) - 4px);
   --radius-md: calc(var(--ui-radius) - 2px);
   --radius-lg: var(--ui-radius);
