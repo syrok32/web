@@ -9,7 +9,7 @@ import { DATALENS_PRICE, TIERS } from '@/data'
 const INVOICES: Array<{ d: string; n: string; sum: string; st: string }> = []
 import type { Invite, InviteRole, Platform } from '@/data'
 import { useApi } from '@/lib/useApi'
-import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite } from '@/api/client'
+import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite, deleteTeamMember, ApiError } from '@/api/client'
 import { priceNum } from '@/lib/format'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, Plat, statusChip } from '@/components/ui'
@@ -100,9 +100,13 @@ function roleChip(r: string) {
 }
 
 // ── Invite modal ──────────────────────────────────────────────────────────
-function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (role: InviteRole, ttlDays: number) => void }) {
+const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (role: InviteRole, ttlDays: number, email: string) => void }) {
   const [role, setRole] = useState<InviteRole>('creator')
   const [ttl, setTtl] = useState(30)
+  // Живой контракт требует email получателя (иначе 422) — инвайт именной.
+  const [email, setEmail] = useState('')
+  const emailOk = INVITE_EMAIL_RE.test(email.trim())
   return (
     <div
       style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
@@ -142,6 +146,20 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
 
         <div>
           <div className="upper" style={{ marginBottom: 10 }}>
+            Email получателя
+          </div>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@company.ru"
+            autoFocus
+            style={{ width: '100%', boxSizing: 'border-box', padding: '11px 13px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)', fontSize: 13, color: 'var(--ink)', outline: 'none' }}
+          />
+        </div>
+
+        <div>
+          <div className="upper" style={{ marginBottom: 10 }}>
             Срок действия
           </div>
           <div className="tabs">
@@ -157,7 +175,7 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
           <button className="btn ghost" onClick={onClose}>
             Отмена
           </button>
-          <button className="btn primary" onClick={() => onCreate(role, ttl)}>
+          <button className="btn primary" disabled={!emailOk} title={emailOk ? undefined : 'Укажите email получателя'} onClick={() => onCreate(role, ttl, email.trim())}>
             <Ic n="link" size={13} />
             Создать и скопировать
           </button>
@@ -170,7 +188,7 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
 // ── 07a · Команда ───────────────────────────────────────────────────────────
 export function AppTeam() {
   const toast = useToast()
-  const { data: teamData } = useApi(getTeam, [])
+  const { data: teamData, reload: reloadTeam } = useApi(getTeam, [])
   const members = teamData ?? []
   const { data: invitesData, reload: reloadInvites } = useApi(getInvites, [])
   const invites = useMemo(() => (invitesData ?? []).filter((i) => !i.revoked), [invitesData])
@@ -186,10 +204,10 @@ export function AppTeam() {
       {inviteOpen && (
         <InviteModal
           onClose={() => setInviteOpen(false)}
-          onCreate={async (role, ttl) => {
+          onCreate={async (role, ttl, email) => {
             setInviteOpen(false)
             try {
-              const inv = await apiCreateInvite(role, ttl)
+              const inv = await apiCreateInvite(role, ttl, email)
               reloadInvites()
               copyInvite(inv)
             } catch (e) {
@@ -217,9 +235,7 @@ export function AppTeam() {
             Команда<span className="muted"> · {members.length}</span>
           </h1>
         </div>
-        <div className="muted" style={{ fontSize: 12 }}>
-          3 места свободно в тарифе Pro
-        </div>
+        {/* F44: «3 места свободно в тарифе Pro» — литерал без источника; лимит мест API не отдаёт */}
       </div>
 
       <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
@@ -260,8 +276,21 @@ export function AppTeam() {
                   </td>
                   <td>{statusChip(m.st)}</td>
                   <td className="r">
-                    <button type="button" className="iconbtn" style={{ width: 30, height: 30, cursor: 'pointer' }} onClick={() => toast.info('Меню участника · ' + m.name)}>
-                      <Ic n="dots" size={14} />
+                    {/* F18: реальный DELETE /team/members/{id}; владельца удалить нельзя */}
+                    <button
+                      type="button"
+                      className="iconbtn"
+                      style={{ width: 30, height: 30, cursor: m.roleKey === 'owner' ? 'not-allowed' : 'pointer', opacity: m.roleKey === 'owner' ? 0.4 : 1 }}
+                      title={m.roleKey === 'owner' ? 'Владельца пространства удалить нельзя' : 'Удалить из команды'}
+                      disabled={m.roleKey === 'owner'}
+                      onClick={() => {
+                        if (!window.confirm(`Удалить ${m.name} из команды? Доступ в кабинет будет закрыт.`)) return
+                        deleteTeamMember(m.id)
+                          .then(() => { toast.success(`${m.name} удалён из команды`); reloadTeam() })
+                          .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось удалить участника'))
+                      }}
+                    >
+                      <Ic n="cross" size={14} />
                     </button>
                   </td>
                 </tr>
