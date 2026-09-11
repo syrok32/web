@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fmt, fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
-import { getCreators, getCreator, reparseBlogger } from '@/api/client'
+import { getCreators, getCreator, reparseBlogger, deleteCreatorApi, updateCreatorApi, getCuratorOptions, ApiError } from '@/api/client'
 import { store } from '@/data/store'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, ParseStatus, Plat } from '@/components/ui'
@@ -17,10 +17,22 @@ import type { Creator } from '@/data/types'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 
 // ── Inline curator dropdown ───────────────────────────────────────────────────
-function CuratorCell({ c, onChanged }: { c: Creator; onChanged: () => void }) {
+function CuratorCell({ c, curators, onChanged }: { c: Creator; curators: Array<{ id: string; name: string }>; onChanged: () => void }) {
   const [open, setOpen] = useState(false)
   const toast = useToast()
-  const curatorOpts = fbCuratorOpts().filter(([v]) => v !== 'all').map(([, l]) => l)
+  // F15: PATCH /creators/{id} принимает только curator_id — список берём из участников команды.
+  const curatorOpts = curators.map((m) => m.name)
+  const pick = (name: string) => {
+    const m = curators.find((x) => x.name === name)
+    if (!m) return
+    updateCreatorApi(c.id, { curator_id: m.id })
+      .then(() => {
+        store.updateCreator(c.h, { curator: m.name, curatorId: m.id })
+        toast.success(`Куратор изменён на ${m.name}`)
+        onChanged()
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сменить куратора'))
+  }
 
   return (
     <div style={{ position: 'relative' }}>
@@ -58,10 +70,8 @@ function CuratorCell({ c, onChanged }: { c: Creator; onChanged: () => void }) {
                 className={'fopt' + (name === c.curator ? ' sel' : '')}
                 onClick={(e) => {
                   e.stopPropagation()
-                  store.updateCreator(c.h, { curator: name })
-                  toast.success(`Куратор изменён на ${name}`)
                   setOpen(false)
-                  onChanged()
+                  pick(name)
                 }}
               >
                 <Av name={name} size={18} />
@@ -120,9 +130,12 @@ function RowMenu({ c, onNavigate, onEdit }: { c: Creator; onNavigate: () => void
               className="fopt"
               style={{ color: 'var(--bad)' }}
               onClick={() => {
-                store.archiveCreator(c.h)
-                toast.success(c.name + ' архивирован')
                 setOpen(false)
+                if (!window.confirm(`Архивировать ${c.name}? Аккаунты перестанут собираться.`)) return
+                // F14: реальный DELETE /creators/{id}; deleteCreatorApi сам убирает креатора из store.
+                deleteCreatorApi(c.id)
+                  .then(() => toast.success(c.name + ' архивирован'))
+                  .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось архивировать'))
               }}
             >
               <Ic n="box" size={14} />
@@ -176,6 +189,7 @@ export function AppCreators() {
   const navigate = useNavigate()
   const toast = useToast()
   const { data: creators, loading, error, reload } = useApi(getCreators, [])
+  const { data: curatorOptions } = useApi(getCuratorOptions, [])
   // tick to force re-render after inline curator change (store pub/sub handles this via useApi)
   const [q, setQ] = useState('')
   const [platform, setPlatform] = useState('all')
@@ -344,7 +358,7 @@ export function AppCreators() {
                       </div>
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
-                      <CuratorCell c={c} onChanged={reload} />
+                      <CuratorCell c={c} curators={curatorOptions ?? []} onChanged={reload} />
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>

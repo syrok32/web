@@ -13,6 +13,8 @@ import {
   getCreatorKeywords,
   replaceCreatorKeywords,
   reparseBlogger,
+  deleteCreatorApi,
+  ApiError,
 } from '@/api/client'
 import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
@@ -330,7 +332,18 @@ export function AppProfile() {
                       <Ic n="refresh" size={14} />
                       Запустить парсинг
                     </button>
-                    <button className="fopt" style={{ color: 'var(--bad)' }} onClick={() => { setMenuOpen(false); store.archiveCreator(c.h); toast.success(c.name + ' архивирован'); navigate('/app/creators'); }}>
+                    <button
+                      className="fopt"
+                      style={{ color: 'var(--bad)' }}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        if (!window.confirm(`Архивировать ${c.name}? Аккаунты перестанут собираться.`)) return
+                        // F14: реальный DELETE /creators/{id}; из store креатора убирает deleteCreatorApi.
+                        deleteCreatorApi(c.id)
+                          .then(() => { toast.success(c.name + ' архивирован'); navigate('/app/creators') })
+                          .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось архивировать'))
+                      }}
+                    >
                       <Ic n="box" size={14} />
                       Архивировать
                     </button>
@@ -478,14 +491,8 @@ export function AppProfile() {
                                 <Ic n="refresh" size={14} />
                                 Запустить парсинг
                               </button>
-                              <button className="fopt" onClick={() => { toast.success('Обновление запущено'); setAccountMenu(null) }}>
-                                <Ic n="sparkle" size={14} />
-                                Обновить сейчас
-                              </button>
-                              <button className="fopt" style={{ color: 'var(--bad)' }} onClick={() => { store.removeCreatorPlatform(c.h, r.p as Platform); toast.success(`${PLAT_MAP[r.p].name} архивирован`); setAccountMenu(null) }}>
-                                <Ic n="box" size={14} />
-                                Архивировать аккаунт
-                              </button>
+                              {/* «Обновить сейчас» (тост) и «Архивировать аккаунт» (только store) убраны:
+                                  в API нет DELETE /creators/{id}/accounts/{id} — см. F14 ⛔ в списке работ */}
                             </div>
                           </>
                         )}
