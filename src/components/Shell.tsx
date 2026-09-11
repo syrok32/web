@@ -12,7 +12,8 @@ import { FEATURES } from '@/lib/flags'
 import { useStore } from '@/lib/useStore'
 import { store } from '@/data/store'
 import { Av, Ic, SmipLogo, SmipWord } from './ui'
-import { QuotaGauge } from './Mvp'
+import { SidebarProvider, SidebarTrigger } from './ui-kit/sidebar'
+import { AppSidebar } from './app-shell/AppSidebar'
 
 interface NavItem {
   id: string
@@ -131,69 +132,18 @@ export function Shell({
   children: ReactNode
   mainClass?: string
 }) {
-  const { values } = useSettings()
-  const { user } = useAuth()
-  const creatorCount = useStore(() => store.getCreators().length)
-  const videoCount = useStore(() => store.getVideos().length)
-  const navCounts: Record<string, number> = { creators: creatorCount, videos: videoCount }
+  // Каркас v2 (ADR-005): shadcn Sidebar + старая рабочая область внутри .dk .app,
+  // чтобы экраны на старом CSS продолжали работать до своей миграции.
   return (
     <div className="dk">
-      <div className="app">
-        <aside className="sidebar">
-          <Link to="/" className="sb-logo" aria-label="На главную">
-            <div className="sb-mark">
-              <SmipLogo size={28} />
-            </div>
-            <div>
-              <div className="sb-name">
-                <SmipWord height={15} />
-              </div>
-              <div style={{ fontSize: 10, color: 'var(--ink-4)', textTransform: 'uppercase', letterSpacing: '0.1em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 150 }}>
-                {user?.workspace || values.workspaceName || ''}
-              </div>
-            </div>
-          </Link>
-          {NAV.map((g) => (
-            <div className="sb-group" key={g.gp}>
-              <div className="sb-label">{g.gp}</div>
-              {g.items.map((it) => {
-                const n = navCounts[it.id]
-                const badge = n && n > 0 ? String(n) : it.c
-                return (
-                  <Link key={it.id} to={NAV_ROUTES[it.id] ?? '/app/dashboard'} className={'sb-item' + (active === it.id ? ' active' : '')}>
-                    <Ic n={it.ic} />
-                    <span>{it.l}</span>
-                    {badge && <span className="cnt">{badge}</span>}
-                  </Link>
-                )
-              })}
-            </div>
-          ))}
-          <div className="sb-group">
-            <div className="sb-label">Скоро</div>
-            {!FEATURES.wb && (
-              <div className="sb-item locked" title="Скоро — слой Wildberries: подменные артикулы → заказы, выкупы, CAC/CPM">
-                <Ic n="box" />
-                <span>Wildberries</span>
-                <span className="soon">soon</span>
-              </div>
-            )}
-            {!FEATURES.ai && (
-              <div className="sb-item locked" title="Скоро — AI-разбор роликов: hook/CTA, viral score, идеи">
-                <Ic n="sparkle" />
-                <span>AI-разбор</span>
-                <span className="soon">soon</span>
-              </div>
-            )}
-            {/* F42: «Продюсер · soon» убран — ни флага, ни реализации, ни плана на бэкенде */}
+      <SidebarProvider>
+        <AppSidebar active={active} />
+        <div data-slot="sidebar-inset" className="relative flex min-w-0 w-full flex-1 flex-col">
+          <div className="app app-v2">
+            <main className={mainClass}>{children}</main>
           </div>
-          {user?.role === 'team' && <QuotaGauge />}
-          <div className="sb-foot">
-            <UserMenu fallback={{ name: 'Пользователь', email: '', role: 'team', teamRole: 'owner', workspace: 'SMIP', title: '' }} />
-          </div>
-        </aside>
-        <main className={mainClass}>{children}</main>
-      </div>
+        </div>
+      </SidebarProvider>
     </div>
   )
 }
@@ -201,17 +151,18 @@ export function Shell({
 export function Topstrip({
   search = 'Поиск креаторов, роликов, площадок…',
   actions,
-  sync = 'Синхронизировано 4 мин назад',
+  sync,
 }: {
   search?: string
   actions?: ReactNode
+  /** реальная метка синхронизации из API; без неё чип не показывается (ADR-002) */
   sync?: string
 }) {
   const navigate = useNavigate()
-  const toast = useToast()
   const [q, setQ] = useState('')
   return (
     <div className="topstrip">
+      <SidebarTrigger className="-ml-1 shrink-0" aria-label="Свернуть или развернуть меню (Ctrl/⌘+B)" />
       <label className="search">
         <Ic n="search" size={14} />
         <input
@@ -225,15 +176,13 @@ export function Topstrip({
         />
       </label>
       <div className="spacer" />
-      <span className="chip">
-        <Ic n="refresh" size={11} />
-        {sync}
-      </span>
+      {sync && (
+        <span className="chip">
+          <Ic n="refresh" size={11} />
+          {sync}
+        </span>
+      )}
       {actions}
-      <button className="iconbtn" style={{ cursor: 'pointer' }} onClick={() => toast.info('3 новых уведомления')} aria-label="Уведомления">
-        <Ic n="bell" />
-        <span className="dot">3</span>
-      </button>
     </div>
   )
 }

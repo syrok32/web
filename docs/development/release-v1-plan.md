@@ -71,8 +71,8 @@ ADR-006 (распределение логики). Репозитории и в�
 
 | # | Что | Статус |
 |---|---|---|
-| F5.1 | React 19, Tailwind v4 без preflight, shadcn init (Base UI), токены `--brand` | ☐ |
-| F5.2 | AppShell: сайдбар по ролям, шапка без выдуманных данных, `RequireRole` | ☐ |
+| F5.1 | React 19, Tailwind v4 без preflight, shadcn init (Base UI), токены `--brand` | ✅ 2026-09-11 `9e648bd`, `db49b7f` — токены под префиксом `--ui-*`; 22 примитива в `src/components/ui-kit`; мини-preflight только для `[data-slot]` |
+| F5.2 | AppShell: сайдбар по ролям, шапка без выдуманных данных, `RequireRole` | ✅ 2026-09-11 — shadcn Sidebar (сворачивание Ctrl/⌘+B, меню пользователя), меню и доступ к маршрутам из `app-shell/nav.ts`; «синхронизация»/колокольчик убраны; роль `curator` и `isSuperuser` в сессии. Портал креатора — в F6.9 |
 | F5.3 | `DataTable` (сортировка, фильтры в URL, скрытие колонок, пагинация, строковые действия) | ☐ |
 | F5.4 | Клиент API приведён к реальным роутам (убрать `/team/join`, `/portal/token-login`, `/bloggers/{id}/reparse`, `POST /creators` старого вида; постраничная загрузка креаторов) | ☐ |
 

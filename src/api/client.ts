@@ -831,6 +831,8 @@ interface AuthUserDTO {
   curator_id: string | null
   tags: string[]
   is_active: boolean
+  /** ADR-004: появится в client вместе с F2.5; до этого отсутствует */
+  is_superuser?: boolean
   created_at: string
 }
 interface AuthResponse {
@@ -854,10 +856,11 @@ function mapUser(u: AuthUserDTO): SessionUser {
     name: u.display_name || (u.email ? u.email.split('@')[0] : '') || 'Пользователь',
     email: u.email ?? '',
     role: isCreator ? 'creator' : 'team',
-    teamRole: u.role === 'manager' ? 'manager' : u.role === 'owner' ? 'owner' : undefined,
+    teamRole: u.role === 'owner' || u.role === 'manager' || u.role === 'curator' ? u.role : undefined,
     workspace: u.workspace_name ?? undefined,
     curatorId: u.curator_id ?? undefined,
     title: TITLE_BY_ROLE[u.role],
+    isSuperuser: u.is_superuser === true,
   }
 }
 

@@ -12,7 +12,7 @@ import { apiLogout } from '@/api/client'
 // Coarse auth role drives routing (cabinet vs creator portal). The domain role
 // (owner/curator/creator) carries permissions/labels in the UI.
 export type AuthRole = 'team' | 'creator'
-export type TeamRole = 'owner' | 'manager'
+export type TeamRole = 'owner' | 'manager' | 'curator'
 
 export interface SessionUser {
   /** backend user id (uuid). Present once signed in against the real API. */
@@ -27,6 +27,8 @@ export interface SessionUser {
   /** owning curator id (OpenAPI: user.curator_id) — for creator/curator scoping */
   curatorId?: string
   title?: string
+  /** админ платформы (ADR-004): видит все воркспейсы */
+  isSuperuser?: boolean
 }
 
 interface AuthValue {
@@ -95,6 +97,18 @@ export function useAuth(): AuthValue {
 }
 
 /** Guards a route: bounces unauthenticated users to /login, remembering intent. */
+/**
+ * Доступ к экрану по роли (ADR-004). Креатора уводит в портал, сотрудника без нужной роли —
+ * на дашборд. Это только UX: настоящие права проверяет бэкенд.
+ */
+export function RequireRole({ roles, children }: { roles: TeamRole[]; children: ReactNode }) {
+  const { user } = useAuth()
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role === 'creator') return <Navigate to="/portal" replace />
+  if (!user.teamRole || !roles.includes(user.teamRole)) return <Navigate to="/app/dashboard" replace />
+  return <>{children}</>
+}
+
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth()
   const loc = useLocation()

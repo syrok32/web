@@ -138,3 +138,47 @@ html.theme-light {
   --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+/* Мини-preflight ТОЛЬКО для компонентов shadcn (узлы с data-slot и их потомки), пока глобальный
+ * preflight выключен. В @layer base — ниже утилит Tailwind, поэтому утилиты его перебивают;
+ * старые экраны (без data-slot) не затрагиваются. */
+@layer base {
+  :where([data-slot], [data-slot] *),
+  :where([data-slot], [data-slot] *)::before,
+  :where([data-slot], [data-slot] *)::after {
+    box-sizing: border-box;
+    border: 0 solid var(--ui-border);
+  }
+  :where([data-slot] ul, [data-slot] ol, ul[data-slot], ol[data-slot]) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  :where(button[data-slot], [data-slot] button) {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    margin: 0;
+    padding: 0;
+  }
+  :where([data-slot] a, a[data-slot]) {
+    color: inherit;
+    text-decoration: inherit;
+  }
+  :where([data-slot] svg, svg[data-slot]) {
+    display: block;
+    vertical-align: middle;
+  }
+}
+
+/* Мост каркаса v2: старая сетка .app (сайдбар 232px + main) не нужна — сайдбар теперь shadcn.
+ * Селектор .app.app-v2 сильнее .app из dark.css, поэтому порядок подключения не важен. */
+.app.app-v2 {
+  display: block;
+  height: auto;
+  min-height: 100svh;
+}
+.app.app-v2 > main {
+  min-width: 0;
+}

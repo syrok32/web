@@ -1,9 +1,12 @@
 // App.tsx — SMIP router + global providers. Public routes stay open; everything
 // under /app and the creator /portal is wrapped in <RequireAuth>.
 
+import type React from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ThemeProvider, ThemeToggle } from './lib/theme'
-import { AuthProvider, RequireAuth } from './lib/auth'
+import { AuthProvider, RequireAuth, RequireRole } from './lib/auth'
+import { TooltipProvider } from './components/ui-kit/tooltip'
+import { rolesForPath } from './components/app-shell/nav'
 import { SessionBootstrap } from './lib/bootstrap'
 import { SettingsProvider } from './lib/settings'
 import { ToastProvider } from './lib/toast'
@@ -25,6 +28,19 @@ function NotFound() {
 
 const isProtected = (path: string) => path.startsWith('/app') || path === '/portal'
 
+/** /app/* — только сотрудникам с нужной ролью (ADR-004); /portal — любому вошедшему. */
+function guard(path: string, element: React.ReactNode) {
+  if (!isProtected(path)) return element
+  if (path.startsWith('/app')) {
+    return (
+      <RequireAuth>
+        <RequireRole roles={rolesForPath(path)}>{element}</RequireRole>
+      </RequireAuth>
+    )
+  }
+  return <RequireAuth>{element}</RequireAuth>
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -32,6 +48,7 @@ export default function App() {
         <SettingsProvider>
           <AuthProvider>
             <ToastProvider>
+              <TooltipProvider>
               <SessionBootstrap />
               <ThemeToggle />
               <Routes>
@@ -39,21 +56,22 @@ export default function App() {
                   <Route
                     key={r.path}
                     path={r.path}
-                    element={isProtected(r.path) ? <RequireAuth>{r.element}</RequireAuth> : r.element}
+                    element={guard(r.path, r.element)}
                   />
                 ))}
                 <Route
                   path="/app/profile/:handle"
-                  element={<RequireAuth>{PROFILE_ELEMENT}</RequireAuth>}
+                  element={guard('/app/profile', PROFILE_ELEMENT)}
                 />
                 <Route
                   path="/app/products/:id"
-                  element={<RequireAuth>{PRODUCT_ELEMENT}</RequireAuth>}
+                  element={guard('/app/products', PRODUCT_ELEMENT)}
                 />
                 <Route path="/app" element={<Navigate to="/app/dashboard" replace />} />
                 <Route path="/screens" element={<ScreensIndex />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              </TooltipProvider>
             </ToastProvider>
           </AuthProvider>
         </SettingsProvider>
