@@ -1,0 +1,128 @@
+/* Tailwind v4 + токены shadcn/ui (ADR-005).
+ * Переходный режим: без preflight (он ломает старый CSS — svg display:block, h1–h6, рамки).
+ * Старые стили подключаются ПОСЛЕ и вне слоёв, поэтому перебивают утилиты Tailwind.
+ * Правило: на одном элементе — либо старые классы, либо Tailwind.
+ * Токены shadcn живут под префиксом --ui-*, чтобы не конфликтовать со старыми --accent/--bg. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+
+/* Тёмная тема = на <html> нет класса theme-light (так работает src/lib/theme.tsx). */
+@custom-variant dark (&:where(html:not(.theme-light), html:not(.theme-light) *));
+
+:root {
+  /* dark (по умолчанию в старой системе) */
+  --ui-background: #121214;
+  --ui-foreground: #f4f4f5;
+  --ui-card: #1a1a1d;
+  --ui-card-foreground: #f4f4f5;
+  --ui-popover: #1f1f23;
+  --ui-popover-foreground: #f4f4f5;
+  --ui-primary: #f4f4f5;
+  --ui-primary-foreground: #131318;
+  --ui-secondary: #232327;
+  --ui-secondary-foreground: #f4f4f5;
+  --ui-muted: #232327;
+  --ui-muted-foreground: #a1a1aa;
+  --ui-accent: #26262b;
+  --ui-accent-foreground: #f4f4f5;
+  --ui-destructive: #ff6b5e;
+  --ui-border: #2b2b30;
+  --ui-input: #34343a;
+  --ui-ring: #5ccfb5;
+  --ui-brand: #8fe0ce;
+  --ui-brand-fill: #5ccfb5;
+  --ui-brand-soft: rgba(143, 224, 206, 0.14);
+  --ui-success: #5be3a6;
+  --ui-warning: #ffc85a;
+  --ui-info: #87b4ff;
+  --ui-chart-1: #8fe0ce;
+  --ui-chart-2: #aea0f6;
+  --ui-chart-3: #ffc85a;
+  --ui-chart-4: #87b4ff;
+  --ui-chart-5: #f9a8d4;
+  --ui-sidebar: #161619;
+  --ui-sidebar-foreground: #f4f4f5;
+  --ui-sidebar-accent: #26262b;
+  --ui-sidebar-border: #2b2b30;
+  --ui-radius: 0.625rem;
+}
+
+html.theme-light {
+  --ui-background: #f7f7f5;
+  --ui-foreground: #131318;
+  --ui-card: #ffffff;
+  --ui-card-foreground: #131318;
+  --ui-popover: #ffffff;
+  --ui-popover-foreground: #131318;
+  --ui-primary: #131318;
+  --ui-primary-foreground: #ffffff;
+  --ui-secondary: #f1f0ec;
+  --ui-secondary-foreground: #131318;
+  --ui-muted: #f1f0ec;
+  --ui-muted-foreground: #62616a;
+  --ui-accent: #f1f0ec;
+  --ui-accent-foreground: #131318;
+  --ui-destructive: #d0392b;
+  --ui-border: #e6e5e0;
+  --ui-input: #dcdbd5;
+  --ui-ring: #1f9e86;
+  --ui-brand: #127a67;
+  --ui-brand-fill: #57c9af;
+  --ui-brand-soft: rgba(87, 201, 175, 0.16);
+  --ui-success: #137a4d;
+  --ui-warning: #a15c00;
+  --ui-info: #2563eb;
+  --ui-chart-1: #1f9e86;
+  --ui-chart-2: #6b57d6;
+  --ui-chart-3: #d98e04;
+  --ui-chart-4: #2563eb;
+  --ui-chart-5: #db2777;
+  --ui-sidebar: #fbfbfa;
+  --ui-sidebar-foreground: #131318;
+  --ui-sidebar-accent: #f1f0ec;
+  --ui-sidebar-border: #e6e5e0;
+}
+
+@theme inline {
+  --color-background: var(--ui-background);
+  --color-foreground: var(--ui-foreground);
+  --color-card: var(--ui-card);
+  --color-card-foreground: var(--ui-card-foreground);
+  --color-popover: var(--ui-popover);
+  --color-popover-foreground: var(--ui-popover-foreground);
+  --color-primary: var(--ui-primary);
+  --color-primary-foreground: var(--ui-primary-foreground);
+  --color-secondary: var(--ui-secondary);
+  --color-secondary-foreground: var(--ui-secondary-foreground);
+  --color-muted: var(--ui-muted);
+  --color-muted-foreground: var(--ui-muted-foreground);
+  --color-accent: var(--ui-accent);
+  --color-accent-foreground: var(--ui-accent-foreground);
+  --color-destructive: var(--ui-destructive);
+  --color-border: var(--ui-border);
+  --color-input: var(--ui-input);
+  --color-ring: var(--ui-ring);
+  --color-brand: var(--ui-brand);
+  --color-brand-fill: var(--ui-brand-fill);
+  --color-brand-soft: var(--ui-brand-soft);
+  --color-success: var(--ui-success);
+  --color-warning: var(--ui-warning);
+  --color-info: var(--ui-info);
+  --color-chart-1: var(--ui-chart-1);
+  --color-chart-2: var(--ui-chart-2);
+  --color-chart-3: var(--ui-chart-3);
+  --color-chart-4: var(--ui-chart-4);
+  --color-chart-5: var(--ui-chart-5);
+  --color-sidebar: var(--ui-sidebar);
+  --color-sidebar-foreground: var(--ui-sidebar-foreground);
+  --color-sidebar-accent: var(--ui-sidebar-accent);
+  --color-sidebar-border: var(--ui-sidebar-border);
+  --radius-sm: calc(var(--ui-radius) - 4px);
+  --radius-md: calc(var(--ui-radius) - 2px);
+  --radius-lg: var(--ui-radius);
+  --radius-xl: calc(var(--ui-radius) + 4px);
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}

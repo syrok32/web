@@ -2,6 +2,7 @@
 // Ported from dark-mvp.jsx.
 
 import { useState } from 'react'
+import type { JSX } from 'react'
 import type { Creator, TgAccess } from '@/data/types'
 import { store, PORTAL_BASE } from '@/data/store'
 import { useStore } from '@/lib/useStore'
