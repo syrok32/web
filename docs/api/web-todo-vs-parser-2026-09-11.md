@@ -38,6 +38,7 @@
 | B5 | Роллап-метрики в `CreatorResponse` (список креаторов отдаёт только имя и теги) | `client` | Креаторы, Аналитика · Креаторы/Кураторы, Дашборд |
 | B6 | `platform`, `author`, `is_remix` в `ParsedContent`; `followers` и дневные дельты | `client` | Ролики, карточка креатора, «Динамика» |
 | B7 | `limit ≤ 100` на `GET /bloggers` — сайт шлёт `limit=500` и получает 422 (см. F1) | оба | индекс блогеров |
+| **B8** | **`POST /creators` больше нет (405).** Креатор создаётся инвайтом: `POST /team/invites` `{role: creator, email, curator_id?, tags?}` + заголовок `Idempotency-Key`; в `GET /creators` он появляется только после принятия инвайта (`/team/invites/accept`). Текущий флоу «Добавить креатора» (`createCreatorFromDraft`) не работает; нужно продуктовое решение: переделать add-flow под инвайт по email (и когда/кем привязываются аккаунты) — обнаружено 2026-09-11 | `client` + продукт | добавление креатора, онбординг, F17, F19 |
 
 ## 2. Что добавить на сайте — по приоритету
 
@@ -61,19 +62,19 @@
 | F11 | Кнопка «Продолжить с Яндекс ID» — иконка Telegram; либо убрать кнопку до OAuth, либо поставить правильную иконку | `src/screens/Auth.tsx:234` | |
 | F12 | `/design-kit`: карточка «Цвета» пустая — `flexShrink: 0` на `KitCard` | `src/screens/DesignKit.tsx:18` | |
 
-### P1 — сайт не отправляет то, что показывает как отправленное
+### P1 — сайт не отправляет то, что показывает как отправленное · ✅ сделано 2026-09-11 (см. статусы в строках)
 
-| # | Что сделать | Файл | Нужно от бэкенда |
+| # | Что сделать | Файл | Статус |
 |---|---|---|---|
-| F13 | «Редактировать креатора» → `PATCH /creators/{id}` (сейчас только локальный store) | `src/components/EditCreatorModal.tsx:74-76`, `client.ts:512` | есть |
-| F14 | «Архивировать» → `DELETE /creators/{id}` (сейчас `store.archiveCreator`) | `src/screens/Creators.tsx:123`, `Profile.tsx` | есть |
-| F15 | Inline-смена куратора в таблице креаторов → PATCH | `src/screens/Creators.tsx:61` | поле `curator` в `PATCH /creators` |
-| F16 | Логаут → `POST /auth/logout` (ревокация refresh) | `src/lib/auth.tsx:74`, `client.ts:877` | есть |
-| F17 | «Доступ креатора»: ссылка портала генерируется `Math.random()` на клиенте, «Отправить письмо» — тост. Нужен реальный инвайт-токен креатора | `src/screens/CreatorAccess.tsx`, `store.ts:353-361` | эндпоинт выпуска portal-токена |
-| F18 | Удаление участника команды → `DELETE /team/members/{id}` (кнопка `⋯` — тост) | `src/screens/Account.tsx:259` | есть |
-| F19 | Шаг 2 добавления креатора: куратор, частота, инвайт помечены «не отправляется» — либо отправлять, либо убрать со стадии добавления | `src/screens/AddFlow.tsx:71-81,261,276,335` | поля в `POST /creators` |
-| F20 | Экран «Парсинг запущен»: polling `GET /creators/{id}` до `done/error` вместо статичного снимка | `src/screens/AddFlow.tsx:571` | есть |
-| F21 | `/verify-email`: «Отправить повторно» — только таймер, запроса нет; «Пропустить (демо)» убрать | `src/screens/Auth.tsx:526-535` | эндпоинт resend, если верификация вообще планируется |
+| F13 | «Редактировать креатора» → `PATCH /creators/{id}` (сейчас только локальный store) | `src/components/EditCreatorModal.tsx` | ✅ 2026-09-11 — `display_name`, `tags`, `curator_id`; новые ссылки → `POST …/accounts`. ⛔ удаление аккаунта: в API нет `DELETE /creators/{id}/accounts/{id}`, существующие аккаунты не выбрасываем |
+| F14 | «Архивировать» → `DELETE /creators/{id}` (сейчас `store.archiveCreator`) | `src/screens/Creators.tsx`, `Profile.tsx` | ✅ 2026-09-11 с подтверждением. «Архивировать аккаунт» и «Обновить сейчас» в профиле убраны (⛔ нет эндпоинта) |
+| F15 | Inline-смена куратора в таблице креаторов → PATCH | `src/screens/Creators.tsx` | ✅ 2026-09-11 — кандидаты из `GET /team/members` (кроме креаторов), шлём `curator_id` (`getCuratorOptions` в `client.ts`) |
+| F16 | Логаут → `POST /auth/logout` (ревокация refresh) | `src/lib/auth.tsx` | ✅ 2026-09-11 — сеть не блокирует локальный выход |
+| F17 | «Доступ креатора»: ссылка портала генерируется `Math.random()` на клиенте, «Отправить письмо» — тост | `src/screens/CreatorAccess.tsx` | ✅ 2026-09-11 — фейковая ссылка и кнопка-тост убраны; экран ведёт на «Команда», где инвайт `role=creator` выдаёт бэкенд (см. B8). ⛔ полноценный экран доступа — после решения по B8 |
+| F18 | Удаление участника команды → `DELETE /team/members/{id}` (кнопка `⋯` — тост) | `src/screens/Account.tsx` | ✅ 2026-09-11 — кнопка «удалить» с подтверждением, владельца удалить нельзя. Заодно: инвайт получил поле email + `Idempotency-Key` (иначе 422) |
+| F19 | Шаг 2 добавления креатора: куратор, частота, инвайт помечены «не отправляется» | `src/screens/AddFlow.tsx` | ✅ 2026-09-11 — секция «Команда» и «Частота обновления» убраны. ⚠ сам add-flow не работает из-за B8 |
+| F20 | Экран «Парсинг запущен»: polling `GET /creators/{id}` до `done/error` | `src/screens/AddFlow.tsx` | ✅ 2026-09-11 — каждые 5 с, максимум 3 мин, затем «идёт дольше обычного» |
+| F21 | `/verify-email`: «Отправить повторно» — только таймер; «Пропустить (демо)» убрать | `src/screens/Auth.tsx` | ✅ 2026-09-11 — обе кнопки убраны, осталось «Продолжить». ⛔ resend-эндпоинта в API нет |
 
 ### P2 — парсер уже умеет, сайт не показывает
 
@@ -104,13 +105,16 @@
 | F39 | Оплата ЮKassa: кнопка ведёт сразу на `/success` | `src/screens/Pay.tsx:213` | интеграции нет |
 | F40 | Яндекс ID, восстановление пароля | `Auth.tsx:98,117,232` | тосты «в разработке» |
 | F41 | «Удалить пространство» | `Account.tsx` | тост «обратитесь в поддержку» |
-| F42 | Сайдбар «Продюсер · soon» | `Shell.tsx:188-192` | ни флага, ни реализации |
+| F42 | Сайдбар «Продюсер · soon» | `Shell.tsx` | ✅ 2026-09-11 — пункт убран |
 | F43 | «Синхронизировано N мин назад» в шапке | `Shell.tsx` | нет источника (`last_parsed_at` на `/me`) |
-| F44 | «3 места свободно в тарифе Pro», «Квота Pro — 5 000 кредитов/мес», «Площадки: все 6» | `Account.tsx:217`, `Welcome.tsx`, `mock.ts:260,265` | литералы; площадок 5 |
+| F44 | «3 места свободно в тарифе Pro», «Квота Pro — 5 000 кредитов/мес», «Площадки: все 6» | `Account.tsx`, `Welcome.tsx`, `mock.ts` | ✅ 2026-09-11 — литералы убраны, тарифы «все 5» |
 
 ## 3. Мёртвый код, который можно удалить или подключить
 
-`getWorkers`, `getWbSales`, `getInvoices`, `getTiers` (моки с задержкой 220 мс),
+✅ 2026-09-11 удалены: `getWorkers`, `getWbSales`, `getInvoices`, `getTiers`, `mock()`/`DELAY`, фикстура `TEAM`, `PLAT_URL.PI`.
+Осталось (не трогали — используются лендингом/дизайн-китом или требуют проверки): `apiCreatorLogin`, `createCreator`, `getCreatorAccounts`, `/workspace/keywords`, `AllVideos`, `toast.soon()`, `store.consumeQuota/resetQuota/resetDemo`, `WORKERS`, `ALL_VIDEOS`, `WB_SALES`.
+
+Исходный список: `getWorkers`, `getWbSales`, `getInvoices`, `getTiers` (моки с задержкой 220 мс),
 `apiCreatorLogin`, `createCreator`, `getCreatorAccounts`, три функции `/workspace/keywords`,
 компонент `AllVideos`, `toast.soon()`, `store.consumeQuota/resetQuota/resetDemo`,
 `PLAT_URL.PI` в `EditCreatorModal.tsx:20`, фикстуры `WORKERS`, `ALL_VIDEOS`, `TEAM`, `WB_SALES`.

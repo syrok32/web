@@ -2,6 +2,23 @@
 
 Формат: дата · что изменилось · где. Новые записи сверху.
 
+## 2026-09-11 · P1 (автономный цикл, ветка `web/p1-no-backend`)
+
+- **Найден блокер B8:** `POST /creators` в живом API нет (405); креатор создаётся инвайтом
+  `POST /team/invites` `{role: creator, email}` + `Idempotency-Key` и появляется после принятия.
+  Текущий add-flow не работает — нужно продуктовое решение.
+- F13 — модалка редактирования шлёт `PATCH /creators/{id}` (имя, теги, `curator_id`) и `POST …/accounts` для новых ссылок — `EditCreatorModal.tsx`.
+- F14 — «Архивировать» → `DELETE /creators/{id}` с подтверждением; в профиле убраны «Архивировать аккаунт» / «Обновить сейчас» (нет эндпоинта) — `Creators.tsx`, `Profile.tsx`.
+- F15 — inline-смена куратора шлёт `curator_id`; кандидаты из команды (`getCuratorOptions`) — `Creators.tsx`, `client.ts`, `types.ts` (`TeamMember.id/roleKey`).
+- F16 — логаут вызывает `POST /auth/logout` — `lib/auth.tsx`.
+- F17 — фейковая ссылка портала и кнопка-тост убраны; экран ведёт на «Команда» — `CreatorAccess.tsx`.
+- F18 — удаление участника команды через `DELETE /team/members/{id}`; инвайт получил email + `Idempotency-Key` — `Account.tsx`, `client.ts`.
+- F19 — со второго шага добавления убраны «Команда» и «Частота обновления» — `AddFlow.tsx`.
+- F20 — экран «Парсинг запущен» опрашивает `GET /creators/{id}` каждые 5 с до 3 мин — `AddFlow.tsx`.
+- F21 — `/verify-email`: убраны фиктивный «Отправить повторно» и «Пропустить (демо)» — `Auth.tsx`.
+- §3 — удалены `mock()`, `DELAY`, `getWorkers/getWbSales/getInvoices/getTiers`, фикстура `TEAM`, `PLAT_URL.PI`.
+- F42 — «Продюсер · soon» убран из сайдбара — `Shell.tsx`. F44 — литералы «3 места свободно», «Квота Pro — 5 000», «Площадки: все 6» → убраны / «все 5» — `Account.tsx`, `Welcome.tsx`, `mock.ts`.
+
 ## 2026-09-11
 
 - **P0 из списка работ (F1–F12) закрыт на сайте:**
