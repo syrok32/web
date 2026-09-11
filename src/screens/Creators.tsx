@@ -15,6 +15,8 @@ import { useToast } from '@/lib/toast'
 import { exportCsv } from '@/lib/exportCsv'
 import type { Creator } from '@/data/types'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
+import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
+import { useUrlParam } from '@/components/data-table/url-state'
 
 // ── Inline curator dropdown ───────────────────────────────────────────────────
 function CuratorCell({ c, curators, onChanged }: { c: Creator; curators: Array<{ id: string; name: string }>; onChanged: () => void }) {
@@ -185,27 +187,28 @@ function PlatCell({ c }: { c: Creator }) {
   )
 }
 
+// ER приходит строкой «4,2%» — для сортировки нужно число.
+const erNum = (er: string): number => Number.parseFloat(String(er).replace(',', '.')) || 0
+
 export function AppCreators() {
   const navigate = useNavigate()
   const toast = useToast()
   const { data: creators, loading, error, reload } = useApi(getCreators, [])
   const { data: curatorOptions } = useApi(getCuratorOptions, [])
-  // tick to force re-render after inline curator change (store pub/sub handles this via useApi)
-  const [q, setQ] = useState('')
-  const [platform, setPlatform] = useState('all')
-  const [curator, setCurator] = useState('all')
-  const [parse, setParse] = useState('all')
-  const [tag, setTag] = useState('all')
-  const [sort, setSort] = useState('views')
+  // Фильтры живут в URL (ADR-003: видом таблицы можно поделиться ссылкой).
+  const [q, setQ] = useUrlParam('q')
+  const [platform, setPlatform] = useUrlParam('platform', 'all')
+  const [curator, setCurator] = useUrlParam('curator', 'all')
+  const [parse, setParse] = useUrlParam('status', 'all')
+  const [tag, setTag] = useUrlParam('tag', 'all')
   const [editCreator, setEditCreator] = useState<Creator | null>(null)
-  const rows = filterCreators(creators ?? [], { q, platform, curator, parse, tag }, sort)
+  const rows = filterCreators(creators ?? [], { q, platform, curator, parse, tag })
   const reset = () => {
     setQ('')
     setPlatform('all')
     setCurator('all')
     setParse('all')
     setTag('all')
-    setSort('views')
   }
   const quick: Array<[string, string]> = [
     ['all', 'Все'],
@@ -213,7 +216,94 @@ export function AppCreators() {
     ['parsing', 'Парсинг'],
     ['error', 'Внимание'],
   ]
-  const isEmpty = !loading && !error && (creators?.length ?? 0) === 0
+
+  const num = (id: keyof Creator, label: string, render: (c: Creator) => string | number = (c) => fmt(Number(c[id]) || 0)): DataColumn<Creator> => ({
+    id: String(id),
+    header: label,
+    accessorFn: (c: Creator) => Number(c[id]) || 0,
+    cell: ({ row }) => render(row.original),
+    sortDescFirst: true,
+    meta: { label, numeric: true },
+  })
+
+  const columns: DataColumn<Creator>[] = [
+    {
+      id: 'name',
+      header: 'Креатор',
+      accessorFn: (c: Creator) => c.name,
+      cell: ({ row }) => (
+        <div className="flex min-w-0 items-center gap-3">
+          <Av name={row.original.name} size={32} />
+          <div className="min-w-0">
+            <div className="truncate font-medium text-foreground">{row.original.name}</div>
+            <div className="truncate font-mono text-xs text-muted-foreground">{row.original.h}</div>
+          </div>
+        </div>
+      ),
+      meta: { label: 'Креатор', hideable: false, className: 'min-w-56' },
+    },
+    {
+      id: 'curator',
+      header: 'Куратор',
+      accessorFn: (c: Creator) => c.curator,
+      cell: ({ row }) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <CuratorCell c={row.original} curators={curatorOptions ?? []} onChanged={reload} />
+        </div>
+      ),
+      meta: { label: 'Куратор' },
+    },
+    {
+      id: 'tags',
+      header: 'Теги',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="flex flex-nowrap gap-1">
+          {row.original.tags.slice(0, 2).map((t) => (
+            <span key={t} className="chip" style={{ height: 20, fontSize: 11 }}>{t}</span>
+          ))}
+          {row.original.tags.length > 2 && (
+            <span className="chip muted" style={{ height: 20, fontSize: 11 }}>+{row.original.tags.length - 2}</span>
+          )}
+        </div>
+      ),
+      meta: { label: 'Теги' },
+    },
+    { id: 'plats', header: 'Площадки', enableSorting: false, cell: ({ row }) => <PlatCell c={row.original} />, meta: { label: 'Площадки' } },
+    num('followers', 'Подписчики'),
+    num('videos', 'Ролики', (c) => c.videos),
+    num('views', 'Просмотры'),
+    num('likes', 'Лайки'),
+    num('comments', 'Комм.'),
+    num('shares', 'Репосты'),
+    {
+      id: 'er',
+      header: 'ER',
+      accessorFn: (c: Creator) => erNum(c.er),
+      cell: ({ row }) => row.original.er,
+      sortDescFirst: true,
+      meta: { label: 'ER', numeric: true },
+    },
+    num('today', 'Сегодня', (c) => (c.today > 0 ? `+${c.today}` : '—')),
+    {
+      id: 'status',
+      header: 'Обновление',
+      enableSorting: false,
+      cell: ({ row }) => <ParseStatus s={row.original.status} t={row.original.status === 'ok' ? row.original.updated : undefined} />,
+      meta: { label: 'Обновление' },
+    },
+    {
+      id: 'actions',
+      header: '',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div onClick={(e) => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <RowMenu c={row.original} onNavigate={() => navigate('/app/profile/' + row.original.id)} onEdit={() => setEditCreator(row.original)} />
+        </div>
+      ),
+      meta: { hideable: false },
+    },
+  ]
 
   return (
     <Shell active="creators">
@@ -285,124 +375,47 @@ export function AppCreators() {
           { label: 'Статус', value: parse, options: FB_PARSE, onChange: setParse },
           { label: 'Теги', value: tag, options: fbTagOpts(), onChange: setTag },
         ]}
-        sort={sort}
-        onSort={setSort}
-        sortOptions={[
-          ['views', 'Просмотры'],
-          ['followers', 'Подписчики'],
-          ['videos', 'Ролики'],
-          ['er', 'ER'],
-          ['today', 'Новые сегодня'],
-        ]}
         count={rows.length}
         total={creators?.length}
         onReset={reset}
       />
 
-      <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
-        {loading ? (
+      {loading ? (
+        <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
           <RowsSkeleton rows={7} />
-        ) : error ? (
+        </div>
+      ) : error ? (
+        <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
           <ErrorState desc="Не получилось получить список креаторов с сервера." onRetry={reload} />
-        ) : isEmpty ? (
-          <EmptyState
-            icon="users"
-            title="Пока ни одного креатора"
-            desc="Добавьте первого по ссылке на профиль или ролик — площадка определится сама."
-            action={
-              <button className="btn primary" style={{ marginTop: 6 }} onClick={() => navigate('/app/creators/add')}>
-                <Ic n="plus" size={14} />
-                Добавить креатора
-              </button>
-            }
-          />
-        ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Креатор</th>
-                <th>Куратор</th>
-                <th>Теги</th>
-                <th>Площадки</th>
-                <th className="right">Подписчики</th>
-                <th className="right">Ролики</th>
-                <th className="right">Просмотры</th>
-                <th className="right">Лайки</th>
-                <th className="right">Комм.</th>
-                <th className="right">Репосты</th>
-                <th className="right">ER</th>
-                <th className="right">Сегодня</th>
-                <th>Обновление</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={15}>
-                    <div className="muted" style={{ padding: '40px 24px', textAlign: 'center', fontSize: 13 }}>
-                      Никого нет под выбранные фильтры — сбросьте часть условий
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                rows.map((c) => (
-                  <tr key={c.id} data-href onClick={() => navigate('/app/profile/' + c.id)}>
-                    <td>
-                      <div className="author">
-                        <Av name={c.name} size={32} />
-                        <div>
-                          <div className="name">{c.name}</div>
-                          <div className="handle">{c.h}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <CuratorCell c={c} curators={curatorOptions ?? []} onChanged={reload} />
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {c.tags.slice(0, 2).map((t) => (
-                          <span key={t} className="chip" style={{ height: 20, fontSize: 11 }}>{t}</span>
-                        ))}
-                        {c.tags.length > 2 && (
-                          <span className="chip muted" style={{ height: 20, fontSize: 11 }}>+{c.tags.length - 2}</span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <PlatCell c={c} />
-                    </td>
-                    <td className="num right">{fmt(c.followers)}</td>
-                    <td className="num right">{c.videos}</td>
-                    <td className="num right">{fmt(c.views)}</td>
-                    <td className="num right">{fmt(c.likes)}</td>
-                    <td className="num right">{fmt(c.comments)}</td>
-                    <td className="num right">{fmt(c.shares)}</td>
-                    <td className="num right">{c.er}</td>
-                    <td className="num right">
-                      {c.today > 0 ? (
-                        <span className="chip accent" style={{ height: 20 }}>+{c.today}</span>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td>
-                      <ParseStatus s={c.status} t={c.status === 'ok' ? c.updated : undefined} />
-                    </td>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                        <RowMenu c={c} onNavigate={() => navigate('/app/profile/' + c.id)} onEdit={() => setEditCreator(c)} />
-                        <Ic n="chevron" size={14} />
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        )}
-      </div>
+        </div>
+      ) : (
+        <DataTable
+          tableId="creators"
+          columns={columns}
+          data={rows}
+          getRowId={(c) => c.id}
+          defaultSort={{ id: 'views', desc: true }}
+          onRowClick={(c) => navigate('/app/profile/' + c.id)}
+          empty={
+            (creators?.length ?? 0) === 0 ? (
+              <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+                <EmptyState
+                  icon="users"
+                  title="Пока ни одного креатора"
+                  desc="Добавьте первого по ссылке на профиль или ролик — площадка определится сама."
+                  action={
+                    <button className="btn primary" style={{ marginTop: 6 }} onClick={() => navigate('/app/creators/add')}>
+                      <Ic n="plus" size={14} />
+                      Добавить креатора
+                    </button>
+                  }
+                />
+              </div>
+            ) : undefined
+          }
+          noResults="Никого нет под выбранные фильтры — сбросьте часть условий"
+        />
+      )}
     </Shell>
   )
 }
