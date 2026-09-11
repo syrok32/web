@@ -44,6 +44,6 @@ while time.time() - t0 < timeout:
     time.sleep(5)
 s, c = call("GET", f"/analytics/content?blogger_ids={ub}&limit=5", token=owner)
 print("analytics/content", s, "total=", (c or {}).get("total"))
-for it in (c or {}).get("items", [])[:5]: print("  ", it["content_date"], it["views"], it["likes"], it["link"][:80])
+for it in (c or {}).get("items", [])[:5]: print("  ", it["content_date"], it["views"], it["likes"], it["link"][:60], "|", (it.get("description") or "—")[:50])
 s, q = call("GET", "/me/quota", token=owner); print("quota", s, q)
 s, d = call("GET", f"/creators/{cid}", token=owner); print("account parsing_status:", [(a.get("platform"), a.get("parsing_status"), a.get("status")) for a in (d or {}).get("accounts", [])])
