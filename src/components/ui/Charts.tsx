@@ -419,9 +419,18 @@ export function AreaChart({
             color: 'var(--ink-4)',
           }}
         >
-          {labels.map((l, i) => (
-            <span key={i}>{l}</span>
-          ))}
+          {/* Подписи прореживаем: на 20+ периодах «2026-W36 2026-W37 …» слипались
+              в сплошную кашу. Пустой span сохраняет равномерные промежутки, а
+              первая и последняя подписи остаются всегда. */}
+          {labels.map((l, i) => {
+            const step = Math.max(1, Math.ceil(labels.length / 7))
+            const show = i === 0 || i === labels.length - 1 || i % step === 0
+            return (
+              <span key={i} style={{ whiteSpace: 'nowrap' }}>
+                {show ? l : ''}
+              </span>
+            )
+          })}
         </div>
       )}
     </div>

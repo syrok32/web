@@ -459,7 +459,12 @@ export function AppDashboard() {
                 <span className="ks-acc" />
                 Новые сегодня
               </span>
-              <span className="ks-v">{newToday}</span>
+              {/* Счётчика «за сегодня» в API нет (Creator.today не заполняется):
+                  ноль здесь читался как «сегодня ничего не вышло» — это не факт, а
+                  отсутствие данных, поэтому прочерк (ADR-002). */}
+              <span className="ks-v" title={newToday > 0 ? undefined : 'Счётчик новых роликов за сегодня API пока не отдаёт'}>
+                {newToday > 0 ? newToday : '—'}
+              </span>
             </div>
           </div>
         </div>
