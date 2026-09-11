@@ -5,8 +5,9 @@
 ## Источник истины — `client`
 
 Описание таблиц Postgres и ClickHouse: `/Users/step/Documents/client/docs/ARCHITECTURE.md`.
-Ключевые сущности: `workspaces`, `users` (роли `owner | manager | creator`; креатор — это
-user с `role=creator`), `bloggers` (глобальный справочник `platform + username`),
+Ключевые сущности: `workspaces` (`is_active`), `users` (роли `owner | manager | curator | creator`,
+`is_superuser`; креатор — это user с `role=creator`, email и пароль у него могут отсутствовать),
+`user_profiles` (`curator_user_id` — куратор креатора, `manager_user_id` — менеджер куратора), `bloggers` (глобальный справочник `platform + username`),
 `user_bloggers` (привязка аккаунта к воркспейсу и креатору, статусы), `parsing_jobs`,
 `user_api_tokens` (кредиты), ClickHouse `parsed_content` / `daily_metrics`.
 
@@ -17,7 +18,7 @@ user с `role=creator`), `bloggers` (глобальный справочник `
 | `Creator` | человек с набором аккаунтов, теги, куратор, агрегаты (followers, views, videos, er) | `GET /creators`, `GET /creators/{id}` |
 | `CreatorAccount` | один аккаунт на площадке: `platform`, `handle`, `url`, `bloggerId`, `parsingStatus`, `status`, `stats` | вложено в creator |
 | `Video` | ролик: дата, ссылка, платформа, автор, просмотры/лайки/комментарии/репосты, ER | `GET /analytics/content`, `GET /creators/{id}/content` |
-| `Platform` | `'TT' \| 'YT' \| 'IG' \| 'VK' \| 'TH'` | константа |
+| `Platform` | `'TT' \| 'YT' \| 'IG' \| 'VK' \| 'TH' \| 'LK' \| 'DZ'` | константа |
 | `Quota` | использовано / лимит кредитов | `GET /me/quota` |
 | `Schedule` | расписание пространства (пока локальный дефолт) | `GET /workspace/schedule` (404) |
 | `Product`, `ProductRollup` | продукт с артикулами, метрики контента и продаж | `src/api/products.ts` (бэкенда нет) |
