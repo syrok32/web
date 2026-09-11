@@ -101,6 +101,49 @@ docker ps --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
 curl -s http://localhost:8000/api-v2/openapi.json | head -c 200   # проверка живости
 ```
 
+Как это реально поднималось 2026-09-11 (исходники: `/Users/step/Documents/client`).
+Три грабли, без которых `docker compose -f docker-compose.local.yml up -d` не стартует:
+
+1. **Хосты.** В `.env` клиента `DATABASE_HOST`, `CLICKHOUSE_HOST`, `RABBITMQ_HOST` = `localhost`
+   (под запуск процессов на хосте). Внутри compose-сети нужны имена сервисов. Держим
+   override-файл вне репо и передаём переменные ещё и в окружение (compose интерполирует
+   `${CLICKHOUSE_HOST}` в `command:` до чтения `environment:`):
+
+   ```yaml
+   # docker-compose.override.local.yml
+   x-hosts: &hosts
+     DATABASE_HOST: postgres
+     CLICKHOUSE_HOST: clickhouse
+     RABBITMQ_HOST: rabbitmq
+     DATABASE_NAME: smip_fresh      # см. п. 3
+     CLICKHOUSE_DB: smip_fresh
+   services:
+     migrate:               { environment: *hosts }
+     migrate-clickhouse:    { environment: *hosts }
+     application:           { environment: *hosts }
+     parser-events-worker:  { environment: *hosts }
+     outbox-worker:         { environment: *hosts }
+   ```
+
+   ```bash
+   cd /Users/step/Documents/client
+   export CLICKHOUSE_HOST=clickhouse DATABASE_HOST=postgres RABBITMQ_HOST=rabbitmq \
+          DATABASE_NAME=smip_fresh CLICKHOUSE_DB=smip_fresh
+   docker compose -f docker-compose.local.yml -f /path/to/docker-compose.override.local.yml up -d --force-recreate
+   ```
+
+2. **Образы.** Старые образы `client-application` / `client-migrate` (двухмесячные) не содержали
+   `authlib` → `ImportError: No JWT backend found`. Лечится `docker compose … build` перед `up`.
+
+3. **Базы.** Локальные тома `client_pgdata` / `clickhouse-data` накатаны прежней версией
+   init-миграции (`alembic_version` есть, таблицы `outbox_events` нет; ClickHouse —
+   «Migrations md5 is not equal»). Тома не трогали: создали пустую БД
+   `docker exec postgres psql -U $POSTGRES_USER -d postgres -c 'CREATE DATABASE smip_fresh'`
+   и направили сервисы на неё через `DATABASE_NAME` / `CLICKHOUSE_DB`. ClickHouse создаёт базу сам.
+
+После этого `/api-v2/docs` отвечает 200 через ~6 с. Регистрация не принимает домены вида
+`*.local` (pydantic `email-validator`) — для тестов брать обычный домен.
+
 ```bash
 # ── 2. Парсер: локальный стек ───────────────────────────────────────────────
 cd /Users/step/PycharmProjects/parsersocialmedia-develop
