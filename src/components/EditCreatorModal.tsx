@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { store, parseLinks } from '@/data/store'
 import { parseWbArticles } from '@/lib/wb'
-import { fbCuratorOpts } from '@/components/Filters'
+import { useApi } from '@/lib/useApi'
+import { updateCreatorApi, addCreatorAccount, getCuratorOptions, ApiError } from '@/api/client'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { Av, Ic, Plat } from '@/components/ui'
 import { useToast } from '@/lib/toast'
@@ -17,7 +18,6 @@ const PLAT_URL: Record<string, string> = {
   IG: 'https://instagram.com/',
   VK: 'https://vk.com/',
   TH: 'https://threads.net/',
-  PI: 'https://pinterest.com/',
 }
 const accountUrl = (a: SocialAccount): string => (PLAT_URL[a.platform] ?? 'https://') + a.username
 
@@ -33,7 +33,10 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
   const [name, setName] = useState(c.name)
   const [curator, setCuratorVal] = useState(c.curator)
   const [tagInput, setTagInput] = useState(c.tags.join(', '))
-  const curatorOpts = fbCuratorOpts().filter(([v]) => v !== 'all').map(([, l]) => l)
+  // F13/F15: PATCH /creators/{id} принимает curator_id — кандидаты берём из команды.
+  const { data: curatorList } = useApi(getCuratorOptions, [])
+  const curatorOpts = (curatorList ?? []).map((m) => m.name)
+  const [busy, setBusy] = useState(false)
   const [linksRaw, setLinksRaw] = useState(() =>
     (c.accounts ?? []).map(accountUrl).filter(Boolean).join('\n')
   )
@@ -41,7 +44,8 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
   const [wbKeywords, setWbKeywords] = useState((c.wbKeywords ?? []).join(', '))
   const [wbMode, setWbMode] = useState<WbMode>(c.wbMode ?? 'relevant')
 
-  const save = () => {
+  const save = async () => {
+    if (busy) return
     const tags = tagInput.split(',').map((t) => t.trim()).filter(Boolean)
     const { valid: wbCodes } = parseWbArticles(wbRaw)
     const keywords = wbKeywords.split(',').map((s) => s.trim()).filter(Boolean)
@@ -70,10 +74,45 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
           }
         )
       })
-    const plats = [...new Set(newAccounts.map((a) => a.platform))] as typeof c.plats
+    // F13: имя, теги и куратор — через PATCH /creators/{id}; новые ссылки — POST …/accounts.
+    // Удаления аккаунта в API нет (см. ⛔ в списке работ), поэтому существующие аккаунты
+    // никогда не выбрасываем из store — иначе UI разошёлся бы с бэкендом.
+    const existing = c.accounts ?? []
+    const displayName = name.trim() || c.name
+    const curatorPick = (curatorList ?? []).find((m) => m.name === curator)
+    const addedAccounts = newAccounts.filter((a) => !existing.includes(a))
+    const addedLinks = parsedLinks.filter(
+      (p) => p.platform && !existing.some((a) => accountUrl(a) === p.url || (a.platform === p.platform && a.username === (p.handle || p.url))),
+    )
+    const removedCount = existing.length - newAccounts.filter((a) => existing.includes(a)).length
+    setBusy(true)
+    try {
+      await updateCreatorApi(c.id, {
+        display_name: displayName,
+        tags,
+        ...(curatorPick && curatorPick.id !== c.curatorId ? { curator_id: curatorPick.id } : {}),
+      })
+      for (const p of addedLinks) await addCreatorAccount(c.id, p.url, wbMode === 'all' || wbCodes.length > 0)
+    } catch (e) {
+      setBusy(false)
+      toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить изменения')
+      return
+    }
+    setBusy(false)
+    const mergedAccounts = [...existing, ...addedAccounts]
+    const plats = [...new Set(mergedAccounts.map((a) => a.platform))] as typeof c.plats
     store.setArticles(c.h, wbCodes)
-    store.updateCreator(c.h, { name: name.trim() || c.name, curator, tags, accounts: newAccounts, plats, wbKeywords: keywords, wbMode })
-    toast.success('Изменения сохранены')
+    store.updateCreator(c.h, {
+      name: displayName,
+      curator: curatorPick?.name ?? c.curator,
+      curatorId: curatorPick?.id ?? c.curatorId,
+      tags,
+      accounts: mergedAccounts,
+      plats,
+      wbKeywords: keywords,
+      wbMode,
+    })
+    toast.success(removedCount > 0 ? 'Сохранено. Удалить аккаунт через API пока нельзя — ссылки остались' : 'Изменения сохранены')
     onSaved()
     onClose()
   }
