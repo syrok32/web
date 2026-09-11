@@ -726,3 +726,36 @@ docs/superpowers/         спека и план витрин «ролики × 
 Спеки: `parsersocialmedia-develop/docs/superpowers/specs/2026-07-06-content-product-dashboard-design.md`
 (источник правды по витринам) и `web/docs/superpowers/specs/2026-07-22-content-product-analytics-design.md`
 (как это выглядит на сайте).
+
+## 2.2 Парсер рядом с client (проверено 2026-09-11)
+
+Сервис-парсер — `/Users/step/Documents/parser/parser`. Он читает команды из брокера `client` и
+публикует туда события, поэтому `client` должен быть поднят первым (§2.1): сеть `client_default`
+и контейнер `rabbitmq` должны существовать.
+
+1. Отдельный пользователь брокера для парсера (один раз; пароль генерируется и не печатается):
+   ```bash
+   cd /Users/step/Documents/parser/parser
+   PW=$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')
+   printf 'RABBITMQ_USER=parser\nRABBITMQ_PASSWORD=%s\nRABBITMQ_PORT=5672\nRABBITMQ_VHOST=/\n' "$PW" > local-broker.env
+   chmod 600 local-broker.env
+   docker exec rabbitmq rabbitmqctl add_user parser "$PW"
+   docker exec rabbitmq rabbitmqctl set_permissions -p / parser '.*' '.*' '.*'
+   unset PW
+   ```
+   `local-broker.env` в `.gitignore`. Ключи площадок (`VK_API_KEY`, `TIKTOK_API_KEY`, …) — в `.env` парсера.
+2. Поднять парсер (своя Postgres на хост-порту 5433, миграции, воркер):
+   ```bash
+   docker compose -f docker-compose.local.yml up -d --build
+   docker logs --tail 5 parser_worker   # «RabbitMQ parse worker started …»
+   ```
+3. Проверка связки: очереди `parser.parse_requests` и `clients_layer.parser_events` должны иметь по
+   одному консьюмеру:
+   ```bash
+   docker exec rabbitmq rabbitmqctl list_queues name consumers | grep -E 'parse_requests|parser_events'
+   ```
+4. Сквозной прогон (регистрирует тестового владельца, заводит креатора через инвайт, парсит аккаунт):
+   ```bash
+   python3 scripts/e2e_parse.py "https://www.youtube.com/@MrBeast" 2026-09-01 600
+   ```
+   Ожидаемо: `status=finished`, `analytics/content … total= N>0`, `parsing_status: done`.

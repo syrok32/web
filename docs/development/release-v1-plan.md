@@ -16,12 +16,12 @@ ADR-006 (распределение логики). Репозитории и в�
 
 | # | Что | Репо | Статус |
 |---|---|---|---|
-| F1.1 | Dockerfile + сервис `parser-worker` в compose, подключённый к сети и брокеру `client` (env через `env_file`, хосты сервисов) | parser | ☐ |
-| F1.2 | `followers_count` → `int \| None`, до реализации подписчиков слать `null` | parser | ☐ |
-| F1.3 | Воркер не падает на ошибке обработчика (try/except в цикле консьюмера) | parser | ☐ |
-| F1.4 | Входящие команды `extra="ignore"` (совместимость контракта) | parser | ☐ |
-| F1.5 | Резерв кредитов не зависает: `article`/`link` обрезаются до лимита CH до резерва | client | ☐ |
-| F1.6 | Сквозной прогон: креатор → аккаунт → `POST /parsing-jobs` → ролики в `GET /analytics/content` | все | ☐ |
+| F1.1 | Dockerfile + сервис `parser-worker` в compose, подключённый к сети и брокеру `client` (env через `env_file`, хосты сервисов) | parser | ✅ 2026-09-11 `c3d9024` — отдельный пользователь брокера `parser`, креды в `local-broker.env` (gitignored) |
+| F1.2 | `followers_count` → `int \| None`, до реализации подписчиков слать `null` | parser | ✅ 2026-09-11 `7ef5fd4` |
+| F1.3 | Воркер не падает на ошибке обработчика (try/except в цикле консьюмера) | parser | ✅ 2026-09-11 `7ef5fd4` — reject → DLQ |
+| F1.4 | Входящие команды `extra="ignore"` (совместимость контракта) | parser | ✅ 2026-09-11 `7ef5fd4` — поля v1 `request_id`/`wb_mode` отклоняются явно |
+| F1.5 | Резерв кредитов не зависает: `article`/`link` обрезаются до лимита CH до резерва | client | ✅ 2026-09-11 `98e3453` |
+| F1.6 | Сквозной прогон: креатор → аккаунт → `POST /parsing-jobs` → ролики в `GET /analytics/content` | все | ✅ 2026-09-11 — YouTube `@MrBeast` с 2026-09-01: задача `finished` за 5 с, 1 ролик в `/analytics/content`, списан 1 кредит, `parsing_status=done`. Сценарий: `scripts/e2e_parse.py` |
 
 **Приёмка F1:** реальный аккаунт (TikTok или YouTube) даёт `total > 0` в `/analytics/content`
 ≤ 10 минут после старта задачи; `parsing_status = done`; кредиты списаны ровно за сохранённые ролики.
