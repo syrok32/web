@@ -295,8 +295,11 @@ function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
     wbKeywords: [],
     wbMode: 'relevant',
     followers: roll ? roll.followers : agg.followers,
-    growth: '+0',
-    growthPct: '+0%',
+    // Роста и тренда по креатору API не отдаёт: /creators присылает только текущие
+    // агрегаты. Пустая строка — «данных нет». Раньше здесь стояло '+0%', и экраны
+    // показывали «рост 0%» у каждого креатора как факт (ADR-002).
+    growth: '',
+    growthPct: '',
     videos: roll ? roll.videos : agg.videos,
     views: roll ? roll.views : agg.views,
     likes: roll ? roll.likes : agg.likes,
@@ -306,7 +309,9 @@ function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
     today: 0,
     status: accounts.length ? creatorStatus(accounts, dto.is_active) : rollupStatus(dto),
     updated: dto.last_parsing_date ? fmtDay(dto.last_parsing_date) : '—',
-    trend: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    // Спарклайн по дням бэкенд не отдаёт (история — отдельный роут /creators/{id}/history).
+    // Пустой массив, а не двенадцать единиц: ровная линия у всех выглядела как данные.
+    trend: [],
     role: 'creator',
     tg: { connected: false, access: 'none', notify: false },
   }

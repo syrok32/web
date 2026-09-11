@@ -121,7 +121,13 @@ export function WhoWorked({ period = '30 дней' }: { period?: string }) {
                 <td>
                   <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>—</span>
                 </td>
-                <td className="r">{trendPill(trendPct(c.trend))}</td>
+                <td className="r">
+                  {c.trend.length >= 2 ? (
+                    trendPill(trendPct(c.trend))
+                  ) : (
+                    <span className="muted" title="Снимков метрик по дням ещё нет">—</span>
+                  )}
+                </td>
                 <td>{statusChip(c.status)}</td>
               </tr>
               ))

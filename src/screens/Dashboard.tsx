@@ -239,9 +239,12 @@ function TopByDay({
                   <div className="num" style={{ fontSize: 14, fontWeight: 600 }}>
                     {fmt(c.views)}
                   </div>
-                  <div className="num" style={{ fontSize: 11, color: /^[-−]/.test(c.growthPct.trim()) ? 'var(--bad)' : 'var(--good)', marginTop: 2 }}>
-                    {c.growthPct}
-                  </div>
+                  {/* Рост по креатору API не отдаёт — пустое значение не рисуем (ADR-002) */}
+                  {c.growthPct && (
+                    <div className="num" style={{ fontSize: 11, color: /^[-−]/.test(c.growthPct.trim()) ? 'var(--bad)' : 'var(--good)', marginTop: 2 }}>
+                      {c.growthPct}
+                    </div>
+                  )}
                 </div>
               </div>
             ))
