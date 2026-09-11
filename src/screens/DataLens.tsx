@@ -16,13 +16,9 @@ import { fmt, fmtR } from '@/lib/format'
 import { downloadTextPdf } from '@/lib/pdf'
 
 // ── 06 · DataLens (advanced layer) ──────────────────────────────────────────
-const DL_TABS = ['Сводка', 'Когорты', 'Площадки', 'Креаторы']
-const CHART_TYPES = ['Линия', 'Бары', 'Накопит.']
 
 export function AppDataLens() {
   const toast = useToast()
-  const [activeTab, setActiveTab] = useState(0)
-  const [chartType, setChartType] = useState(0)
   const { data: summary, loading, error, reload } = useApi(getAnalyticsSummary, [])
   const { loading: creatorsLoading } = useApi(getCreators, [])
   const creators = useStore(() => store.getCreators())
@@ -63,14 +59,10 @@ export function AppDataLens() {
         search="Поиск отчётов, метрик…"
         actions={
           <>
-            <button className="btn sm ghost" onClick={() => toast.info('Диапазон: Q2 2026')}>
-              <Ic n="clock" size={12} />
-              Q2 2026
-            </button>
             <button
               className="btn sm ghost"
               onClick={() => {
-                downloadTextPdf('datalens-q2-2026.pdf', 'DataLens · отчёт Q2 2026', [
+                downloadTextPdf('datalens-report.pdf', 'DataLens · отчёт', [
                   `Просмотры всего: ${totalViews > 0 ? fmt(totalViews) : '—'}`,
                   `Прирост: ${totalViews > 0 ? signPct(growthPct) : '—'}`,
                   `Средний ER: ${erStr}`,
@@ -78,15 +70,11 @@ export function AppDataLens() {
                   '',
                   `Доли площадок: ${platformShares || 'нет данных'}`,
                 ])
-                toast.success('Отчёт скачан — datalens-q2-2026.pdf')
+                toast.success('Отчёт скачан — datalens-report.pdf')
               }}
             >
               <Ic n="download" size={12} />
               PDF
-            </button>
-            <button className="btn sm primary" onClick={() => toast.success('Ссылка на отчёт скопирована')}>
-              <Ic n="link" size={12} />
-              Поделиться
             </button>
           </>
         }
@@ -94,26 +82,13 @@ export function AppDataLens() {
 
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div>
-          <div className="upper" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-            DataLens{' '}
-            <span className="ps ok">
-              <span className="dot" />
-              Подключено
-            </span>
-          </div>
+          <div className="upper" style={{ marginBottom: 12 }}>DataLens</div>
           <h1 className="disp" style={{ fontSize: 44 }}>
             Расширенная <span className="it muted">аналитика</span>
           </h1>
           <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-            Глубокие отчёты поверх данных SMIP · обновляется ежедневно в 06:00
+            Отчёты поверх данных SMIP
           </div>
-        </div>
-        <div className="tabs">
-          {DL_TABS.map((t, i) => (
-            <button key={t} className={activeTab === i ? 'on' : ''} onClick={() => setActiveTab(i)}>
-              {t}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -133,15 +108,8 @@ export function AppDataLens() {
             <div>
               <div style={{ fontSize: 14, fontWeight: 500 }}>Просмотры и вовлечённость</div>
               <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-                Q2 · по неделям
+                по периодам
               </div>
-            </div>
-            <div className="tabs">
-              {CHART_TYPES.map((t, i) => (
-                <button key={t} className={chartType === i ? 'on' : ''} onClick={() => setChartType(i)}>
-                  {t}
-                </button>
-              ))}
             </div>
           </div>
           {error ? (
@@ -174,33 +142,7 @@ export function AppDataLens() {
         </div>
       </div>
 
-      <div className="glass" style={{ padding: 28 }}>
-        <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>Когорты по нишам · эффективность</div>
-        <div className="muted" style={{ fontSize: 12, marginBottom: 18 }}>
-          ER по диапазонам аудитории
-        </div>
-        <div style={{ display: 'grid', gap: 8 }}>
-          {['Бьюти', 'Мода', 'Техно', 'Лайфстайл', 'Еда', 'Фитнес'].map((d, r) => (
-            <div key={d} style={{ display: 'grid', gridTemplateColumns: '110px repeat(12, 1fr)', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>{d}</span>
-              {Array.from({ length: 12 }).map((_, i) => {
-                const v = (Math.sin(i * 1.4 + r * 2.1) + 1) / 2
-                const op = 0.08 + v * 0.85
-                const acc = v > 0.85
-                return <div key={i} style={{ height: 44, borderRadius: 8, background: acc ? 'var(--accent)' : `rgba(255,255,255,${op * 0.3})` }} />
-              })}
-            </div>
-          ))}
-          <div style={{ display: 'grid', gridTemplateColumns: '110px repeat(12, 1fr)', gap: 8, marginTop: 4 }}>
-            <span />
-            {['10K', '', '50K', '', '100K', '', '200K', '', '500K', '', '1M', ''].map((t, i) => (
-              <span key={i} style={{ fontSize: 10, color: 'var(--ink-4)', textAlign: 'center' }}>
-                {t}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
+      {/* «Когорты по нишам» убраны: это был Math.sin()-шум без источника данных (F7) */}
 
       <div className="glass" style={{ padding: 28 }}>
         <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 6 }}>Контакты по медиа-эффективности</div>

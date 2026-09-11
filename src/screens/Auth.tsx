@@ -6,11 +6,11 @@ import { Fragment, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
-import { apiCreatorLoginByToken, apiLogin, apiManagerJoin, apiSignup } from '@/api/client'
+import { ApiError, apiCreatorLoginByToken, apiLogin, apiManagerJoin, apiSignup } from '@/api/client'
 import { PARSE_PLATFORMS } from '@/data'
 import { ChromeSmip, Ic, Plat, PLAT_MAP, SmipLogo } from '@/components/ui'
 import { BrandBackdrop, PixelStar, PuzzleScene } from '@/components/Illustration'
-import { SheetsImport, TgIcon } from '@/components/Mvp'
+import { SheetsImport } from '@/components/Mvp'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { parseLinks, store } from '@/data/store'
 import { useToast } from '@/lib/toast'
@@ -25,8 +25,8 @@ export function AppLogin() {
   const toast = useToast()
   const from = (location.state as { from?: string } | null)?.from ?? '/app/dashboard'
 
-  const [email, setEmail] = useState('anna@seasilk.ru')
-  const [password, setPassword] = useState('demo12345')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
@@ -35,7 +35,7 @@ export function AppLogin() {
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
     if (!EMAIL_RE.test(email)) return setError('Введите корректный email')
-    if (password.length < 6) return setError('Пароль — минимум 6 символов')
+    if (password.length < 8) return setError('Пароль — минимум 8 символов')
     setError('')
     setBusy(true)
     try {
@@ -104,20 +104,7 @@ export function AppLogin() {
             <button type="submit" className={'btn primary lg' + (busy ? ' is-loading' : '')} disabled={busy} style={{ width: '100%', justifyContent: 'center' }}>
               Войти <Ic n="arrow" size={14} />
             </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '24px 0', color: 'var(--ink-4)', fontSize: 12 }}>
-              <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-              или
-              <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-            </div>
-            {/* Кнопка не должна выполнять обычный вход под видом Яндекс ID — OAuth не подключён */}
-            <button
-              type="button"
-              className="btn lg"
-              style={{ width: '100%', justifyContent: 'center' }}
-              onClick={() => toast.info('Яндекс ID — в разработке')}
-            >
-              Войти через Яндекс ID
-            </button>
+            {/* Вход через Яндекс ID вернём, когда появится OAuth на бэкенде (F40) */}
           </form>
 
           <div style={{ marginTop: 'auto', paddingTop: 40, fontSize: 13, color: 'var(--ink-3)' }}>
@@ -184,8 +171,8 @@ export function AppSignup() {
   const navigate = useNavigate()
   const { login } = useAuth()
   const toast = useToast()
-  const [workspace, setWorkspace] = useState('SeaSilk Content')
-  const [email, setEmail] = useState('anna@seasilk.ru')
+  const [workspace, setWorkspace] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -201,8 +188,15 @@ export function AppSignup() {
     try {
       login(await apiSignup(workspace.trim(), email, password))
       navigate('/verify-email', { state: { email, workspace } })
-    } catch {
-      setError('Не удалось создать пространство. Попробуйте ещё раз.')
+    } catch (e) {
+      // Бэкенд объясняет причину (занятый email, невалидный домен) — показываем её, а не общую фразу.
+      setError(
+        e instanceof ApiError
+          ? e.status === 409
+            ? 'Такой email уже зарегистрирован — войдите'
+            : e.message
+          : 'Не удалось создать пространство. Попробуйте ещё раз.',
+      )
     } finally {
       setBusy(false)
     }
@@ -225,22 +219,8 @@ export function AppSignup() {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn lg"
-            style={{ width: '100%', justifyContent: 'center', marginTop: 28 }}
-            onClick={() => toast.info('Яндекс ID — в разработке')}
-          >
-            <TgIcon size={15} />
-            Продолжить с Яндекс ID
-          </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '18px 0', color: 'var(--ink-4)', fontSize: 12 }}>
-            <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-            или
-            <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-          </div>
-
-          <form style={{ marginTop: 36 }} onSubmit={submit}>
+          {/* «Продолжить с Яндекс ID» вернём, когда появится OAuth на бэкенде (F40) */}
+          <form style={{ marginTop: 28 }} onSubmit={submit}>
             <div className="field">
               <label>Рабочий email</label>
               <div className={'input' + (email ? ' filled' : '')}>
@@ -327,7 +307,7 @@ export function AppSignup() {
 // ── Onboarding (add first creator step) ─────────────────────────────────────
 export function AppOnboarding() {
   const navigate = useNavigate()
-  const [url, setUrl] = useState('https://tiktok.com/@dimaloseff')
+  const [url, setUrl] = useState('')
   const recognized = parseLinks(url).filter((p) => p.platform)
   const canContinue = recognized.length > 0
   const steps: Array<[string, string]> = [
@@ -605,7 +585,7 @@ export function AppManagerJoin() {
     e?.preventDefault()
     if (!name.trim()) return setError('Введите имя')
     if (!EMAIL_RE.test(email)) return setError('Введите корректный email')
-    if (password.length < 6) return setError('Пароль — минимум 6 символов')
+    if (password.length < 8) return setError('Пароль — минимум 8 символов')
     setError('')
     setBusy(true)
     try {
@@ -655,7 +635,7 @@ export function AppManagerJoin() {
               <label>Пароль</label>
               <div className="input">
                 <Ic n="lock" size={15} />
-                <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Минимум 6 символов" autoComplete="new-password" />
+                <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Минимум 8 символов" autoComplete="new-password" />
                 <button type="button" className="reveal" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Скрыть' : 'Показать'}>
                   <Ic n={showPw ? 'eyeoff' : 'eye'} size={15} />
                 </button>

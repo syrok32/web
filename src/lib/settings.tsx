@@ -22,8 +22,8 @@ const DEFAULTS: SettingsValues = {
   alertSpikes: true,
   alertErrors: true,
   weeklyDigest: false,
-  workspaceName: 'SeaSilk Content',
-  reportDomain: 'seasilk.ru',
+  workspaceName: '',
+  reportDomain: '',
 }
 
 const STORAGE_KEY = 'smip-settings-v1'

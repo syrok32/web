@@ -340,11 +340,21 @@ interface BloggerListItemDTO {
 async function ensureBloggerIndex(): Promise<BloggerIndex> {
   const m: BloggerIndex = new Map()
   try {
-    const res = await http<{ total: number; items?: BloggerListItemDTO[] }>('/bloggers?limit=500')
+    // Бэкенд разрешает limit ≤ 100 (на 500 отвечает 422 и индекс не строился
+    // вовсе) — идём страницами по offset, пока не наберём `total`.
+    const PAGE = 100
+    const MAX_PAGES = 50
+    const items: BloggerListItemDTO[] = []
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const res = await http<{ total: number; items?: BloggerListItemDTO[] }>(`/bloggers?limit=${PAGE}&offset=${page * PAGE}`)
+      const chunk = res.items ?? []
+      items.push(...chunk)
+      if (chunk.length < PAGE || items.length >= (res.total ?? 0)) break
+    }
     // Имя человека знает креатор; у аккаунта есть только его собственное
     // full_name — берём его запасным вариантом, а не выдумываем.
     const byCreator = new Map(store.getCreators().map((c) => [c.id, c.name]))
-    for (const b of res.items ?? []) {
+    for (const b of items) {
       const ref: BloggerRef = {
         name: (b.creator_id ? byCreator.get(b.creator_id) : undefined) || b.full_name || b.username,
         handle: b.username,

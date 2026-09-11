@@ -149,7 +149,7 @@ export function Shell({
                 <SmipWord height={15} />
               </div>
               <div style={{ fontSize: 10, color: 'var(--ink-4)', textTransform: 'uppercase', letterSpacing: '0.1em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 150 }}>
-                {values.workspaceName}
+                {user?.workspace || values.workspaceName || ''}
               </div>
             </div>
           </Link>
@@ -193,7 +193,7 @@ export function Shell({
           </div>
           {user?.role === 'team' && <QuotaGauge />}
           <div className="sb-foot">
-            <UserMenu fallback={{ name: 'Анна Краснова', email: 'anna@seasilk.ru', role: 'team', teamRole: 'owner', workspace: 'SeaSilk Content', title: 'Владелец' }} />
+            <UserMenu fallback={{ name: 'Пользователь', email: '', role: 'team', teamRole: 'owner', workspace: 'SMIP', title: '' }} />
           </div>
         </aside>
         <main className={mainClass}>{children}</main>

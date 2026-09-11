@@ -3,7 +3,10 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DATALENS_PRICE, INVOICES, TIERS } from '@/data'
+import { DATALENS_PRICE, TIERS } from '@/data'
+
+// Эндпоинта истории счетов в API нет — список пуст, пока не подключена оплата (F3).
+const INVOICES: Array<{ d: string; n: string; sum: string; st: string }> = []
 import type { Invite, InviteRole, Platform } from '@/data'
 import { useApi } from '@/lib/useApi'
 import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite } from '@/api/client'
@@ -27,11 +30,12 @@ const INVITE_ROLE_LABEL: Record<InviteRole, string> = { manager: 'Менедже
 // «Настройках», и счётчик «Площадки» в «Оплате» считаются отсюда — иначе они
 // разъезжаются (Pinterest уже показывался «Подключено», хотя парсера под него нет).
 const PARSE_PLATFORM_ROWS: ReadonlyArray<readonly [Platform, string, string]> = [
-  ['TT', 'TikTok', 'Подключено · API'],
-  ['YT', 'YouTube', 'Подключено · API'],
-  ['IG', 'Instagram', 'Подключено · парсер'],
-  ['VK', 'VK Видео', 'Подключено · API'],
-  ['TH', 'Threads', 'Подключено · парсер'],
+  // Статус «здоровья» площадки бэкенд не отдаёт — пишем только факт поддержки, без зелёного «OK».
+  ['TT', 'TikTok', 'Поддерживается парсером'],
+  ['YT', 'YouTube', 'Поддерживается парсером'],
+  ['IG', 'Instagram', 'Поддерживается парсером'],
+  ['VK', 'VK Видео', 'Поддерживается парсером'],
+  ['TH', 'Threads', 'Поддерживается парсером'],
 ]
 
 // Расписание сбора для всего пространства бэкенд не отдаёт: GET /workspace/schedule
@@ -402,36 +406,13 @@ export function AppBilling() {
   const total = base + (billing.dataLens ? DATALENS_PRICE : 0)
   // the parse-cadence row from the active tier (label is "Обновление" or "Парсинг")
   const cadence = tier.q.find(([l]) => l === 'Обновление' || l === 'Парсинг')?.[1] ?? '—'
-  const aiLimit = tier.aiPerMonth === null ? 'безлимит' : tier.aiPerMonth.toLocaleString('ru-RU')
-  const quota = store.getQuota()
+  // Подписка через useStore: иначе экран рендерился до ответа /me/quota и не обновлялся.
+  const quota = useStore(() => store.getQuota())
   const quotaColor = quota.pct >= 90 ? 'var(--red, #ff6b6b)' : quota.pct >= 70 ? '#f2c94c' : 'var(--accent-2)'
   return (
     <Shell active="billing">
       {payOpen && <PaymentModal current={billing.payment} onClose={() => setPayOpen(false)} onSave={(pm) => { store.setPayment(pm); setPayOpen(false); toast.success('Способ оплаты обновлён') }} />}
-      <Topstrip
-        search="Поиск…"
-        actions={
-          <button
-            className="btn sm ghost"
-            onClick={() => {
-              exportCsv(
-                'invoices',
-                [
-                  { key: 'd', label: 'Дата' },
-                  { key: 'n', label: 'Номер' },
-                  { key: 'sum', label: 'Сумма' },
-                  { key: 'st', label: 'Статус' },
-                ],
-                INVOICES,
-              )
-              toast.success('Счета выгружены — invoices.csv')
-            }}
-          >
-            <Ic n="download" size={12} />
-            Все счета
-          </button>
-        }
-      />
+      <Topstrip search="Поиск…" />
 
       <div>
         <div className="upper" style={{ marginBottom: 12 }}>
@@ -462,7 +443,7 @@ export function AppBilling() {
                 )}
               </div>
               <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-                Следующее списание — 1 июля 2026
+                Оплата на сайте подключится позже — тариф пока назначает менеджер
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -475,23 +456,15 @@ export function AppBilling() {
             </div>
           </div>
           <div style={{ marginTop: 26 }}>
+            {/* Единственная реальная цифра здесь — квота из /me/quota; «64 % видео» и «41 % AI» были литералами */}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 8 }}>
-              <span className="muted">Видео спарсено · мес</span>
+              <span className="muted">Кредиты · мес</span>
               <span className="num" style={{ whiteSpace: 'nowrap' }}>
-                {Math.round(tier.videosPerMonth * 0.64).toLocaleString('ru-RU')} из {tier.videosPerMonth.toLocaleString('ru-RU')}
+                {quota.used.toLocaleString('ru-RU')} из {quota.limit.toLocaleString('ru-RU')}
               </span>
             </div>
             <div style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden' }}>
-              <div style={{ width: '64%', height: '100%', borderRadius: 999, background: 'var(--accent)' }} />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, margin: '18px 0 8px' }}>
-              <span className="muted">AI-запросы · мес</span>
-              <span className="num" style={{ whiteSpace: 'nowrap' }}>
-                {tier.aiPerMonth === null ? 'безлимит' : `${Math.round(tier.aiPerMonth * 0.41).toLocaleString('ru-RU')} из ${aiLimit}`}
-              </span>
-            </div>
-            <div style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden' }}>
-              <div style={{ width: tier.aiPerMonth === null ? '24%' : '41%', height: '100%', borderRadius: 999, background: 'var(--accent)' }} />
+              <div style={{ width: `${Math.min(quota.pct, 100)}%`, height: '100%', borderRadius: 999, background: 'var(--accent)' }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, margin: '18px 0 0' }}>
               <span className="muted">Площадки</span>
@@ -518,10 +491,10 @@ export function AppBilling() {
             </div>
             <div>
               <div className="num" style={{ fontSize: 14 }}>
-                {billing.payment.kind === 'card' ? `•• ${billing.payment.label}` : `Счёт · ${billing.payment.label}`}
+                {!billing.payment.label ? 'Не задан' : billing.payment.kind === 'card' ? `•• ${billing.payment.label}` : `Счёт · ${billing.payment.label}`}
               </div>
               <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
-                {billing.payment.kind === 'card' ? 'Действует до 09/27' : 'Оплата по счёту для юрлиц'}
+                {billing.payment.kind === 'card' ? 'Банковская карта' : 'Оплата по счёту для юрлиц'}
               </div>
             </div>
             <button className="btn sm ghost" style={{ marginLeft: 'auto', height: 30 }} onClick={() => setPayOpen(true)}>
@@ -529,7 +502,7 @@ export function AppBilling() {
             </button>
           </div>
           <div className="muted" style={{ fontSize: 12, lineHeight: 1.6, marginTop: 16 }}>
-            Чеки уходят на anna@seasilk.ru. Оплата по счёту для юрлиц — в один клик из истории.
+            Оплата на сайте подключится позже. Пока счета и чеки — через менеджера.
           </div>
         </div>
       </div>
@@ -552,8 +525,8 @@ export function AppBilling() {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
           {([
-            ['Видео', '1 кред. × 1 847', quota.used],
-            ['Профили', '2 кред. × 0', 0],
+            ['Использовано', 'кредитов за месяц', quota.used],
+            ['Лимит', 'кредитов в месяц', quota.limit],
             ['Осталось', String(quota.limit - quota.used) + ' кред.', quota.limit - quota.used],
           ] as [string, string, number][]).map(([l, sub, v]) => (
             <div key={l} style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '12px 14px' }}>
@@ -602,6 +575,13 @@ export function AppBilling() {
             </tr>
           </thead>
           <tbody>
+            {INVOICES.length === 0 && (
+              <tr>
+                <td colSpan={5} className="muted" style={{ padding: '18px 28px', fontSize: 12.5 }}>
+                  Счета появятся после подключения оплаты на сайте.
+                </td>
+              </tr>
+            )}
             {INVOICES.map((v) => (
               <tr key={v.n}>
                 <td>
@@ -630,7 +610,7 @@ export function AppBilling() {
                     onClick={() => {
                       downloadTextPdf(`${v.n}.pdf`, `Счёт ${v.n}`, [
                         'SMIP — аналитика контента',
-                        'Пространство: SeaSilk Content',
+                        'Пространство: SMIP',
                         '',
                         `Дата: ${v.d}`,
                         `Номер: ${v.n}`,
@@ -792,9 +772,8 @@ export function AppSettings() {
               <SettingRow key={p} t={n} s={s}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                   <Plat p={p} />
-                  <span className="chip good" style={{ height: 24, fontSize: 11 }}>
-                    <span className="dot" />
-                    OK
+                  <span className="chip" style={{ height: 24, fontSize: 11 }}>
+                    доступна
                   </span>
                 </span>
               </SettingRow>

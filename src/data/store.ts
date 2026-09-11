@@ -121,7 +121,8 @@ export interface Billing {
 const SEED_BILLING: Billing = {
   tier: 'pro',
   dataLens: true,
-  payment: { kind: 'card', label: '4402' },
+  // Эндпоинта биллинга нет — способ оплаты не выдумываем (пустой label = «не задан»).
+  payment: { kind: 'card', label: '' },
   quotaUsed: 1_847,
   quotaLimit: 5_000,
 }
@@ -395,9 +396,8 @@ export const store = {
 
   // ── quota tracking ────────────────────────────────────────────────────────
   getQuota(): { used: number; limit: number; pct: number } {
-    if (realQuota) return realQuota
-    const { quotaUsed: used, quotaLimit: limit } = billing
-    return { used, limit, pct: limit > 0 ? Math.round((used / limit) * 100) : 0 }
+    // До ответа /me/quota — нули, а не сид «1 847 из 5 000» (ADR-002).
+    return realQuota ?? { used: 0, limit: 0, pct: 0 }
   },
   /** Hydrate the real quota from the API (see api/client getQuota). */
   setQuota(q: { used: number; limit: number; pct: number }): void {

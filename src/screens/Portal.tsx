@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth'
 import { useApi } from '@/lib/useApi'
 import { addCreatorAccount, apiCreatorLoginByToken, getCreator, getCreatorContent } from '@/api/client'
 import { PortalShell } from '@/components/Shell'
-import { DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, Spark, VideoMini } from '@/components/ui'
+import { DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, VideoMini } from '@/components/ui'
 import type { Video } from '@/data/types'
 import type { ParseState } from '@/lib/format'
 
@@ -111,10 +111,6 @@ export function CreatorPortal() {
             Привет, <span className="it muted">{(user?.name ?? c?.name ?? 'креатор').split(' ')[0]}</span>
           </h1>
         </div>
-        <span className="chip">
-          <Ic n="refresh" size={11} />
-          Обновлено 4 мин назад
-        </span>
         <button className="btn sm primary" onClick={() => setSubmitOpen(true)}>
           <Ic n="plus" size={12} />
           Добавить ссылку
@@ -124,13 +120,14 @@ export function CreatorPortal() {
       <div id="portal-stats" className="kpi" style={{ gridTemplateColumns: 'repeat(5, 1fr)', scrollMarginTop: 16 }}>
         {(
           [
-            ['Подписчики', fmt(c?.followers ?? 0), c?.growth ?? '+0%', 'users', [6, 7, 7, 8, 9, 9, 11, 12, 13, 14]],
-            ['Просмотры · 30д', fmt(c?.views ?? 0), '+34%', 'eye', [5, 6, 6, 8, 9, 11, 13, 14, 17, 19]],
-            ['Ролики', String(c?.videos ?? 0), '+8', 'video', [4, 5, 6, 6, 8, 9, 10, 11, 12, 13]],
-            ['Репосты', fmt(c?.shares ?? 0), '+18%', 'share', [4, 5, 5, 6, 7, 8, 8, 9, 10, 11]],
-            ['Ср. ER', c?.er ?? '—', '+0,4 пп', 'zap', [9, 8, 9, 10, 9, 11, 10, 12, 11, 12]],
-          ] as Array<[string, string, string, string, number[]]>
-        ).map(([l, v, d, ic, sp]) => (
+            // Дельты и спарклайны бэкенд не отдаёт — рисуем только реальные значения (ADR-002).
+            ['Подписчики', fmt(c?.followers ?? 0), 'users'],
+            ['Просмотры', fmt(c?.views ?? 0), 'eye'],
+            ['Ролики', String(c?.videos ?? 0), 'video'],
+            ['Репосты', fmt(c?.shares ?? 0), 'share'],
+            ['Ср. ER', c?.er ?? '—', 'zap'],
+          ] as Array<[string, string, string]>
+        ).map(([l, v, ic]) => (
           <div className="kpi-cell" key={l}>
             <div className="ktop">
               <span className="kico">
@@ -139,12 +136,6 @@ export function CreatorPortal() {
               <span className="l">{l}</span>
             </div>
             <div className="v">{v}</div>
-            <div className="kbot">
-              <span className="dpill">↗ {d}</span>
-              <div className="kspark">
-                <Spark data={sp} h={22} color="var(--ink-3)" />
-              </div>
-            </div>
           </div>
         ))}
       </div>
@@ -188,7 +179,7 @@ export function CreatorPortal() {
         <div className="glass" style={{ padding: 24, display: 'flex', flexDirection: 'column' }}>
           <div style={{ fontSize: 16, fontWeight: 600 }}>Доля площадок</div>
           <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            Просмотры · 30 дней
+            Просмотры · за всё время
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, marginTop: 6 }}>
             <DonutGauge

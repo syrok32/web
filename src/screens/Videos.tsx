@@ -28,7 +28,6 @@ export function AppVideos() {
   const [period, setPeriod] = useState('30')
   const [sort, setSort] = useState('date')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
   const [aiVideo, setAiVideo] = useState<Video | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggleExpand = (key: string) => setExpanded((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n })
@@ -61,7 +60,37 @@ export function AppVideos() {
     return dmy(date)
   }
 
-  const rows = filterVideos(videos ?? [], { q, platform, creator, curator, parse, tag }, sort === 'date' ? undefined : sort)
+  /**
+   * Фильтр «Период» по дате ролика (ISO `content_date`). Раньше он менял только
+   * заголовок и ничего не фильтровал. Неразобранную дату не прячем.
+   */
+  const inPeriod = (iso: string, p: string) => {
+    const t = new Date(iso).getTime()
+    if (Number.isNaN(t)) return true
+    const now = new Date()
+    const todayStart = new Date(now)
+    todayStart.setHours(0, 0, 0, 0)
+    if (p === 'today') return t >= todayStart.getTime()
+    if (p === 'yesterday') {
+      const y = new Date(todayStart)
+      y.setDate(y.getDate() - 1)
+      return t >= y.getTime() && t < todayStart.getTime()
+    }
+    if (p === 'prev-month') {
+      const a = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime()
+      const b = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+      return t >= a && t < b
+    }
+    const days = parseInt(p, 10)
+    if (!days) return true
+    const from = new Date(todayStart)
+    from.setDate(from.getDate() - (days - 1))
+    return t >= from.getTime()
+  }
+
+  const rows = filterVideos(videos ?? [], { q, platform, creator, curator, parse, tag }, sort === 'date' ? undefined : sort).filter((v) =>
+    inPeriod(v.d, period),
+  )
 
   const reset = () => {
     setQ('')
@@ -98,7 +127,7 @@ export function AppVideos() {
 
   const sortArrow = (field: string) => sort === field ? (sortDir === 'desc' ? ' ↓' : ' ↑') : ''
 
-  const PERIOD_LABEL: Record<string, string> = { today: 'сегодня', '7': '7 дней', '30': '30 дней', '90': '90 дней', custom: 'период' }
+  const PERIOD_LABEL: Record<string, string> = { today: 'сегодня', yesterday: 'вчера', '7': '7 дней', '30': '30 дней', '90': '90 дней', 'prev-month': 'прошлый месяц', custom: 'период' }
 
   return (
     <Shell active="videos">
@@ -141,16 +170,7 @@ export function AppVideos() {
             Лента контента<span className="muted"> · {PERIOD_LABEL[period] ?? period}</span>
           </h1>
         </div>
-        <div className="tabs">
-          <button className={viewMode === 'grid' ? 'on' : ''} onClick={() => setViewMode('grid')}>
-            <Ic n="grid" size={12} />
-            Сетка
-          </button>
-          <button className={viewMode === 'list' ? 'on' : ''} onClick={() => setViewMode('list')}>
-            <Ic n="list" size={12} />
-            Список
-          </button>
-        </div>
+        {/* Переключатель «Сетка / Список» убран: сетка не была реализована (F9) */}
       </div>
 
       <FilterBar

@@ -258,16 +258,15 @@ export function AppDashboard() {
   const { user } = useAuth()
   // Live data: creators from the reactive store, content + analytics via the api layer.
   const creators = useStore(() => store.getCreators())
-  const { data: videosData } = useApi(getVideos, [])
+  const { data: videosData, reload: reloadVideos } = useApi(getVideos, [])
   const videos = videosData ?? []
-  const { data: summary } = useApi(getAnalyticsSummary, [])
+  const { data: summary, reload: reloadSummary } = useApi(getAnalyticsSummary, [])
   const [range, setRange] = useState<DateRange>(() => makeRange(30))
   const [plats, setPlats] = useState<Platform[]>(['TT', 'YT', 'IG', 'VK', 'TH'])
   const [tags, setTags] = useState<string[]>([])
   const [curator, setCurator] = useState('all')
   const [sort, setSort] = useState('views')
   const [open, setOpen] = useState<string | null>(null)
-  const [metric, setMetric] = useState<'views' | 'followers' | 'er'>('views')
 
   // Real analytics series (views/videos per period). Empty on a fresh workspace.
   const series = summary?.series ?? []
@@ -371,7 +370,14 @@ export function AppDashboard() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn sm ghost" onClick={() => toast.success('Данные обновлены')}>
+          <button
+            className="btn sm ghost"
+            onClick={() => {
+              reloadVideos()
+              reloadSummary()
+              toast.success('Данные обновлены')
+            }}
+          >
             <Ic n="refresh" size={12} />
             Обновить
           </button>
@@ -533,11 +539,7 @@ export function AppDashboard() {
               Просмотры по дням · {range.label}
             </div>
           </div>
-          <div className="tabs">
-            <button className={metric === 'views' ? 'on' : ''} onClick={() => setMetric('views')}>Просмотры</button>
-            <button className={metric === 'followers' ? 'on' : ''} onClick={() => setMetric('followers')}>Подписчики</button>
-            <button className={metric === 'er' ? 'on' : ''} onClick={() => setMetric('er')}>ER</button>
-          </div>
+          {/* Табы «Подписчики / ER» вернутся, когда /analytics/summary отдаст эти серии (B6) */}
         </div>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
           <Stat value={totalViewsFmt} style={{ fontSize: 52, lineHeight: 1 }} unitStyle={{ fontSize: '0.5em' }} />

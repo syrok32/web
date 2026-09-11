@@ -14,8 +14,9 @@ function KitLabel({ children }: { children: ReactNode }) {
 }
 
 function KitCard({ title, children, style }: { title: string; children: ReactNode; style?: CSSProperties }) {
+  // flexShrink: 0 — родитель flex-колонка, иначе карточку «Цвета» сжимало до 54px и сетку обрезало
   return (
-    <div className="glass" style={{ padding: 26, ...style }}>
+    <div className="glass" style={{ padding: 26, flexShrink: 0, ...style }}>
       <KitLabel>{title}</KitLabel>
       {children}
     </div>
