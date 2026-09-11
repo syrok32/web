@@ -45,14 +45,14 @@ ADR-006 (распределение логики). Репозитории и в�
 
 | # | Что | Статус |
 |---|---|---|
-| F3.1 | Подписчики для VK, TikTok, YouTube, Instagram, Threads | ☐ |
-| F3.2 | `is_remix` (Instagram remix_state/mashup_type; остальные — null) | ☐ |
-| F3.3 | Артикулы `YM…`; режим TAG проходит из client | ☐ |
-| F3.4 | VK: остановка по дате, постоянные ошибки 15/18 не ретраятся, `KeyError` на видео без views | ☐ |
-| F3.5 | YouTube: пакетный `videos.list` по 50; shares не из `favoriteCount` | ☐ |
-| F3.6 | Даты `content_date` в Europe/Moscow | ☐ |
-| F3.7 | Понятные коды ошибок + русские сообщения в `parse.failed` | ☐ |
-| F3.8 | Ротация прокси | ☐ |
+| F3.1 | Подписчики для VK, TikTok, YouTube, Instagram, Threads | ✅ 2026-09-11 parser `cfed66c` |
+| F3.2 | `is_remix` (Instagram remix_state/mashup_type; остальные — null) | ✅ `d305296` — client должен хранить (F4.1) |
+| F3.3 | Артикулы `YM…`; режим TAG проходит из client | ✅ `c95a47c` (YM); TAG из client — F4.1 |
+| F3.4 | VK: остановка по дате, постоянные ошибки 15/18 не ретраятся, `KeyError` на видео без views | ✅ `308e0f7` |
+| F3.5 | YouTube: пакетный `videos.list` по 50; shares не из `favoriteCount` | ✅ `bcfa936` |
+| F3.6 | Даты `content_date` в Europe/Moscow | ✅ `37b6060` |
+| F3.7 | Понятные коды ошибок + русские сообщения в `parse.failed` | ✅ `cbad25e` — 8 кодов: account_not_found/private/banned, rate_limited, platform_unavailable, invalid_request, batch_decision_timeout, parser_error |
+| F3.8 | Ротация прокси | ✅ `bf04198` — после пересборки TikTok `@khaby.lame` (раньше 204) парсится |
 | F3.9 | Likee и Dzen (адаптеры из старого продукта) | ☐ |
 | F3.10 | Обновление метрик старых роликов за окно `refresh_days` | ☐ |
 
