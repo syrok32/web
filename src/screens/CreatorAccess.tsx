@@ -4,16 +4,14 @@ import { useNavigate } from 'react-router-dom'
 import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { Shell, Topstrip } from '@/components/Shell'
-import { useToast } from '@/lib/toast'
 import { Ic } from '@/components/ui'
-import { AccessBlock, MvpTgChannel } from '@/components/Mvp'
+import { MvpTgChannel } from '@/components/Mvp'
 
 export function AppCreatorAccess() {
   // The creator just added (set by createCreatorFromDraft); fall back to the
   // first known creator, else render a neutral empty state.
   const c = useStore(() => store.getLastCreated() ?? store.getCreators()[0] ?? null)
   const navigate = useNavigate()
-  const toast = useToast()
 
   if (!c) {
     return (
@@ -52,7 +50,7 @@ export function AppCreatorAccess() {
               <Ic n="arrowL" size={12} />
               К креатору
             </button>
-            <button className="btn sm primary" onClick={() => { toast.success('Доступ выдан — готово!'); navigate('/app/creators'); }}>
+            <button className="btn sm primary" onClick={() => navigate('/app/creators')}>
               <Ic n="check" size={12} />
               Готово
             </button>
@@ -83,7 +81,20 @@ export function AppCreatorAccess() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
-        <AccessBlock c={c} reveal={true} />
+        {/* F17: ссылка портала раньше генерировалась Math.random() на клиенте. Реальный
+            доступ креатора — это инвайт с role=creator и email (POST /team/invites),
+            который выдаётся на экране «Команда». */}
+        <div className="glass" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>Ссылка для входа</div>
+          <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+            Доступ выдаётся инвайтом на email креатора: он создаёт пароль и попадает в свой портал.
+            Инвайты создаются и отзываются на экране «Команда».
+          </div>
+          <button className="btn sm primary" style={{ alignSelf: 'flex-start' }} onClick={() => navigate('/app/team')}>
+            <Ic n="link" size={12} />
+            Выдать инвайт креатору
+          </button>
+        </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="glass" style={{ padding: 24 }}>
@@ -99,9 +110,7 @@ export function AppCreatorAccess() {
                   Запасной способ — письмо со ссылкой на вход
                 </div>
               </div>
-              <button className="btn sm ghost" style={{ height: 30 }} onClick={() => toast.success('Письмо со ссылкой отправлено')}>
-                Отправить
-              </button>
+              {/* F17: отправки письма в API нет — кнопка-тост убрана; письмо уходит вместе с инвайтом */}
             </div>
           </div>
 
