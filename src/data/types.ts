@@ -264,6 +264,17 @@ export interface WbSale {
 
 export type TierKey = 'free' | 'start' | 'pro' | 'business'
 
+/** Точка дневной истории метрик креатора (F4.2: GET /creators/{id}/history). */
+export interface HistoryPoint {
+  /** YYYY-MM-DD */
+  date: string
+  followers: number
+  views: number
+  likes: number
+  comments: number
+  shares: number
+}
+
 export type QuotaAction = 'video' | 'profile' | 'reparse'
 
 /** Кредиты воркспейса (GET /me/quota): месячный лимит + купленные. */

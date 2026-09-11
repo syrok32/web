@@ -25,7 +25,7 @@
 
 import { detectPlatform, parseLinks, store } from '@/data/store'
 import type { CreatorDraft, NewCreatorInput } from '@/data/store'
-import type { AccountStatus, AllVideoRow, Article, Creator, Invite, InviteRole, ParsingStatus, Platform, QuotaState, Schedule, SocialAccount, TeamMember, Video } from '@/data/types'
+import type { AccountStatus, AllVideoRow, Article, Creator, HistoryPoint, Invite, InviteRole, ParsingStatus, Platform, QuotaState, Schedule, SocialAccount, TeamMember, Video } from '@/data/types'
 import type { SessionUser } from '@/lib/auth'
 import type { ParseState } from '@/lib/format'
 import { clearSession, getToken, setToken } from '@/lib/session'
@@ -1031,3 +1031,75 @@ export async function apiManagerJoin(token: string, name: string, email: string,
   setToken(res.access_token)
   return mapUser(res.user)
 }
+
+
+// ── Портал креатора (real: /creator/*) ───────────────────────────────────────
+// Роуты сотрудников (`/creators`, `/bloggers`, `/analytics/*`) креатору отдают 403.
+// У него свои: профиль, свои аккаунты, своя лента и своя история метрик (F4.7).
+
+interface CreatorHistoryDTO {
+  date_from: string
+  date_to: string
+  items?: Array<{
+    date: string
+    followers: number | null
+    views: number | null
+    likes: number | null
+    comments: number | null
+    shares: number | null
+  }>
+}
+
+const mapHistory = (d: CreatorHistoryDTO): HistoryPoint[] =>
+  (d.items ?? []).map((p) => ({
+    date: p.date,
+    followers: p.followers ?? 0,
+    views: p.views ?? 0,
+    likes: p.likes ?? 0,
+    comments: p.comments ?? 0,
+    shares: p.shares ?? 0,
+  }))
+
+/** Профиль креатора для портала — то же тело, что `CreatorResponse` в кабинете. */
+export const getMyCreatorProfile = async (): Promise<Creator> => mapCreator(await http<CreatorDTO>('/creator/profile'))
+
+/** Свои аккаунты креатора (`BloggerWithStatsResponse[]`). */
+export const getMyAccounts = async (): Promise<SocialAccount[]> => {
+  const arr = await http<AccountDTO[]>('/creator/accounts')
+  return (arr ?? []).map((a) => mapAccount(a, a.creator_id ?? ''))
+}
+
+/** Креатор сам добавляет ссылку на свой профиль или ролик: 202, дальше парсинг. */
+export const addMyAccount = async (url: string): Promise<SocialAccount> => {
+  const a = await http<AccountDTO>('/creator/accounts', {
+    method: 'POST',
+    body: JSON.stringify({ url }),
+  })
+  return mapAccount(a, a.creator_id ?? '')
+}
+
+/**
+ * Лента креатора. Индекс `user_blogger_id → аккаунт` строим из `/creator/accounts`:
+ * общий `ensureBloggerIndex()` ходит в `/bloggers`, а это роут сотрудника (403).
+ */
+export const getMyResults = async (): Promise<Video[]> => {
+  const [res, accounts] = await Promise.all([
+    http<{ total: number; items?: ContentDTO[] }>('/creator/results'),
+    getMyAccounts().catch(() => [] as SocialAccount[]),
+  ])
+  const idx: BloggerIndex = new Map()
+  for (const a of accounts) {
+    const ref: BloggerRef = { name: a.fullName || a.username, handle: a.username, platform: a.platform, curator: '' }
+    idx.set(String(a.id), ref)
+    if (a.bloggerId) idx.set(String(a.bloggerId), ref)
+  }
+  return (res.items ?? []).map((v) => mapContent(v, idx))
+}
+
+/** Своя история метрик по дням (портал). */
+export const getMyHistory = async (): Promise<HistoryPoint[]> =>
+  mapHistory(await http<CreatorHistoryDTO>('/creator/results/history'))
+
+/** История метрик креатора для кабинета (F4.2). */
+export const getCreatorHistory = async (creatorId: string): Promise<HistoryPoint[]> =>
+  mapHistory(await http<CreatorHistoryDTO>(`/creators/${creatorId}/history`))

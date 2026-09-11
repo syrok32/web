@@ -133,6 +133,7 @@ const QUOTA_COST: Record<QuotaAction, number> = { video: 1, profile: 2, reparse:
 let billing: Billing = clone(SEED_BILLING)
 
 // Real quota hydrated from GET /me/quota (null until loaded → billing fallback).
+const EMPTY_QUOTA: QuotaState = Object.freeze({ used: 0, limit: 0, pct: 0, remaining: 0, purchased: 0 })
 let realQuota: QuotaState | null = null
 
 // pending selection while the user moves through the Pay flow (select → checkout
@@ -406,7 +407,10 @@ export const store = {
   // ── quota tracking ────────────────────────────────────────────────────────
   getQuota(): QuotaState {
     // До ответа /me/quota — нули, а не сид «1 847 из 5 000» (ADR-002).
-    return realQuota ?? { used: 0, limit: 0, pct: 0, remaining: 0, purchased: 0 }
+    // Константа, а НЕ новый литерал: снимок читается через useSyncExternalStore,
+    // и новый объект на каждый вызов давал бесконечный ререндер («Maximum update
+    // depth exceeded» на экране «Оплата», пока /me/quota ещё не ответил).
+    return realQuota ?? EMPTY_QUOTA
   },
   /** Hydrate the real quota from the API (see api/client getQuota). */
   setQuota(q: QuotaState): void {

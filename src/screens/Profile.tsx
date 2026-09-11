@@ -4,30 +4,19 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fmt, fmtFull, fmtR } from '@/lib/format'
 import type { ParseState } from '@/lib/format'
-import {
-  getCreator,
-  getCreatorContent,
-  getCreatorArticles,
-  addCreatorArticle,
-  deleteCreatorArticle,
-  getCreatorKeywords,
-  replaceCreatorKeywords,
-  startParsing,
-  deleteCreatorApi,
-  ApiError,
-} from '@/api/client'
+import { ApiError, addCreatorArticle, deleteCreatorApi, deleteCreatorArticle, getCreator, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, startParsing } from '@/api/client'
 import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { useApi } from '@/lib/useApi'
 import { useToast } from '@/lib/toast'
 import { Shell, Topstrip } from '@/components/Shell'
-import { Av, DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT } from '@/components/ui'
+import { AreaChart, Av, DonutGauge, Ic, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, ParseStatus, Plat } from '@/components/ui'
 import { EmptyState } from '@/components/States'
 import { MvpTgChannel } from '@/components/Mvp'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
-import type { Creator, Platform, Video, WbMode } from '@/data/types'
+import type { Creator, HistoryPoint, Platform, Video, WbMode } from '@/data/types'
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
 function WbSection({ c }: { c: Creator }) {
@@ -319,6 +308,12 @@ function CreatorVideos({ videos, total, onAll }: { videos: Video[]; total: numbe
   )
 }
 
+/** «2026-09-10» → «10.09» для подписи оси графика. */
+const fmtDay = (iso: string) => {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]}.${m[2]}` : iso
+}
+
 export function AppProfile() {
   const { handle } = useParams()
   const { data: fetched } = useApi(() => getCreator(handle ?? ''), [handle])
@@ -336,6 +331,8 @@ export function AppProfile() {
 
   // Videos — real content for this creator (empty on a fresh workspace)
   const { data: content } = useApi(() => (c ? getCreatorContent(c.id) : Promise.resolve<Video[]>([])), [c?.id])
+  // F4.2: дневные снимки метрик — источник графика «Динамика»
+  const { data: history } = useApi(() => (c ? getCreatorHistory(c.id) : Promise.resolve<HistoryPoint[]>([])), [c?.id])
 
   if (!c) {
     return (
@@ -558,12 +555,31 @@ export function AppProfile() {
       <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '24px 28px 0' }}>
           <div style={{ fontSize: 16, fontWeight: 600 }}>Динамика</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Просмотры по дням · снимки метрик</div>
         </div>
-        <EmptyState
-          icon="chart"
-          title="Графика пока нет"
-          desc="Динамика появится, когда бэкенд начнёт сохранять ежедневные снимки метрик аккаунта. Сейчас таких данных нет — и мы не рисуем выдуманный график."
-        />
+        {(history ?? []).length >= 2 && (history ?? []).some((p) => p.views > 0 || p.followers > 0) ? (
+          <div style={{ padding: '12px 20px 20px' }}>
+            <AreaChart
+              data={(history ?? []).map((p) => p.views)}
+              labels={(history ?? []).map((p) => fmtDay(p.date))}
+              xLabel={(i) => (history ?? [])[i]?.date ?? ''}
+              h={200}
+              yFmt={fmt}
+              series={[
+                { name: 'Просмотры', color: 'var(--accent-2)', data: (history ?? []).map((p) => p.views), fmt },
+                { name: 'Лайки', color: '#f2c94c', data: (history ?? []).map((p) => p.likes), fmt },
+                { name: 'Комментарии', color: '#7aa2ff', data: (history ?? []).map((p) => p.comments), fmt },
+                { name: 'Подписчики', color: 'var(--accent)', data: (history ?? []).map((p) => p.followers), fmt },
+              ]}
+            />
+          </div>
+        ) : (
+          <EmptyState
+            icon="chart"
+            title="Снимков пока мало"
+            desc="График появится, когда наберётся хотя бы два дня наблюдений: метрики сохраняются раз в сутки после сбора."
+          />
+        )}
       </div>
 
       {/* ── По площадкам ────────────────────────────────────────────────────── */}
