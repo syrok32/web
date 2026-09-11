@@ -185,11 +185,7 @@ export function Shell({
                 <span className="soon">soon</span>
               </div>
             )}
-            <div className="sb-item locked" title="Скоро — режим продюсера: разбор сценариев и идей">
-              <Ic n="folder" />
-              <span>Продюсер</span>
-              <span className="soon">soon</span>
-            </div>
+            {/* F42: «Продюсер · soon» убран — ни флага, ни реализации, ни плана на бэкенде */}
           </div>
           {user?.role === 'team' && <QuotaGauge />}
           <div className="sb-foot">

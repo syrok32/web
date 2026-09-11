@@ -113,7 +113,7 @@ export function AppWelcome() {
             {[
               ['link', 'Вставляйте несколько ссылок сразу — по одной строке на каждую платформу'],
               ['chart', 'DataLens показывает агрегированную аналитику по всем креаторам'],
-              ['sparkle', 'Квота Pro — 5 000 кредитов/мес. Один видос = 1 кредит'],
+              ['sparkle', 'Кредиты списываются за каждое собранное видео — остаток виден в сайдбаре и в «Оплате»'],
             ].map(([ic, text]) => (
               <div key={ic} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                 <span style={{ color: 'var(--accent-2)', flex: '0 0 auto', marginTop: 1 }}><Ic n={ic} size={14} /></span>
