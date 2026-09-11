@@ -391,9 +391,17 @@ function mapContent(v: ContentDTO, idx?: BloggerIndex): Video {
 }
 
 // ── Creators (real: /creators) ───────────────────────────────────────────────
+/** Все креаторы в скоупе пользователя: бэкенд отдаёт максимум 100 за запрос, листаем до total. */
 export const getCreators = async (): Promise<Creator[]> => {
-  const res = await http<{ total: number; items?: CreatorDTO[] }>('/creators')
-  const list = (res.items ?? []).map((d) => mapCreator(d))
+  const PAGE = 100
+  const all: CreatorDTO[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const res = await http<{ total: number; items?: CreatorDTO[] }>(`/creators?limit=${PAGE}&offset=${offset}`)
+    const items = res.items ?? []
+    all.push(...items)
+    if (items.length < PAGE || all.length >= res.total) break
+  }
+  const list = all.map((d) => mapCreator(d))
   store.setCreators(list)
   return list
 }
@@ -476,9 +484,9 @@ export async function createCreatorFromDraft(
   // «не удалось добавить креатора».
   if (opts?.firstParsingDate) {
     for (const a of full.accounts ?? []) {
-      if (!a.bloggerId) continue
       try {
-        await setBloggerParsing(a.bloggerId, { first_parsing_date: opts.firstParsingDate })
+        // Путь /bloggers/{id}/parsing принимает id привязки аккаунта (user_bloggers.id), а не blogger_id.
+        await setBloggerParsing(a.id, { first_parsing_date: opts.firstParsingDate })
       } catch (e) {
         errors.push(
           `Дата начала сбора для ${a.username}: ${e instanceof Error ? e.message : String(e)}`,
@@ -500,10 +508,10 @@ export async function createCreatorFromDraft(
  * см. аудит 2026-07-22 п. 4). Формат — `YYYY-MM-DD`.
  */
 export const setBloggerParsing = async (
-  bloggerId: string,
+  accountId: string,
   patch: { first_parsing_date?: string; is_search_articles?: boolean },
 ): Promise<void> => {
-  await http(`/bloggers/${encodeURIComponent(bloggerId)}/parsing`, {
+  await http(`/bloggers/${encodeURIComponent(accountId)}/parsing`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
   })
@@ -816,8 +824,16 @@ export const deleteCreatorArticle = (creatorId: string, articleId: string): Prom
   http(`/creators/${creatorId}/articles/${articleId}`, { method: 'DELETE' })
 
 // ── Reparse (real: /bloggers/{blogger_id}/reparse) ───────────────────────────
-export const reparseBlogger = (bloggerId: string): Promise<void> =>
-  http(`/bloggers/${bloggerId}/reparse`, { method: 'POST' })
+/**
+ * Разовый запуск парсинга аккаунта: POST /parsing-jobs (id привязки аккаунта = SocialAccount.id).
+ * Кредиты списываются за сохранённые ролики; 402 — кредиты кончились.
+ */
+export const startParsing = (accountId: string): Promise<void> =>
+  http('/parsing-jobs', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify({ user_blogger_id: accountId }),
+  })
 
 // ── Auth (real — FastAPI JWT bearer) ─────────────────────────────────────────
 
@@ -904,7 +920,8 @@ export async function apiLogout(): Promise<void> {
 }
 
 export async function apiManagerJoin(token: string, name: string, email: string, password: string): Promise<SessionUser> {
-  const res = await http<AuthResponse>('/team/join', {
+  // Принятие инвайта: POST /team/invites/accept (email должен совпасть с инвайтом).
+  const res = await http<AuthResponse>('/team/invites/accept', {
     method: 'POST',
     body: JSON.stringify({ token, name, email, password }),
   })

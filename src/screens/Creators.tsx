@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fmt, fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
-import { getCreators, getCreator, reparseBlogger, deleteCreatorApi, updateCreatorApi, getCuratorOptions, ApiError } from '@/api/client'
+import { getCreators, getCreator, startParsing, deleteCreatorApi, updateCreatorApi, getCuratorOptions, ApiError } from '@/api/client'
 import { store } from '@/data/store'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, ParseStatus, Plat } from '@/components/ui'
@@ -119,7 +119,7 @@ function RowMenu({ c, onNavigate, onEdit }: { c: Creator; onNavigate: () => void
             <button
               className="fopt"
               onClick={() => {
-                getCreator(c.id).then((full) => (full?.accounts ?? []).forEach((a) => a.bloggerId && reparseBlogger(a.bloggerId).catch(() => {}))).catch(() => {})
+                getCreator(c.id).then((full) => (full?.accounts ?? []).forEach((a) => startParsing(a.id).catch(() => {}))).catch(() => {})
                 store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' })
                 toast.success('Парсинг запущен для ' + c.name)
                 setOpen(false)

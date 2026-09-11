@@ -12,7 +12,7 @@ import {
   deleteCreatorArticle,
   getCreatorKeywords,
   replaceCreatorKeywords,
-  reparseBlogger,
+  startParsing,
   deleteCreatorApi,
   ApiError,
 } from '@/api/client'
@@ -184,6 +184,7 @@ export function AppProfile() {
   // Platform breakdown from the creator's real social accounts (empty → 0)
   const platRows = (c.accounts ?? []).map((a) => ({
     p: a.platform,
+    accountId: a.id,
     bloggerId: a.bloggerId,
     fol: fmtR(a.followers),
     vid: a.stats.videos,
@@ -328,7 +329,7 @@ export function AppProfile() {
                 <>
                   <div onClick={() => setMenuOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                   <div className="fpop right" style={{ minWidth: 200 }}>
-                    <button className="fopt" onClick={() => { setMenuOpen(false); (c.accounts ?? []).forEach((a) => a.bloggerId && reparseBlogger(a.bloggerId).catch(() => {})); store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' }); toast.success('Парсинг запущен'); }}>
+                    <button className="fopt" onClick={() => { setMenuOpen(false); (c.accounts ?? []).forEach((a) => startParsing(a.id).catch(() => {})); store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' }); toast.success('Парсинг запущен'); }}>
                       <Ic n="refresh" size={14} />
                       Запустить парсинг
                     </button>
@@ -487,7 +488,7 @@ export function AppProfile() {
                           <>
                             <div onClick={() => setAccountMenu(null)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                             <div className="fpop right" style={{ zIndex: 50, minWidth: 196 }}>
-                              <button className="fopt" onClick={() => { if (r.bloggerId) reparseBlogger(r.bloggerId).catch(() => {}); toast.success(`Парсинг запущен: ${PLAT_MAP[r.p].name}`); setAccountMenu(null) }}>
+                              <button className="fopt" onClick={() => { startParsing(r.accountId).catch(() => {}); toast.success(`Парсинг запущен: ${PLAT_MAP[r.p].name}`); setAccountMenu(null) }}>
                                 <Ic n="refresh" size={14} />
                                 Запустить парсинг
                               </button>
