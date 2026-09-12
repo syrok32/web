@@ -1,6 +1,6 @@
 // Profile.tsx — creator profile page. From dark-app2.jsx (AppProfile).
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fmt, fmtFull, fmtR } from '@/lib/format'
 import type { ParseState } from '@/lib/format'
@@ -27,10 +27,10 @@ function WbSection({ c }: { c: Creator }) {
   const { data: kwData } = useApi(() => getCreatorKeywords(c.id), [c.id])
   const [art, setArt] = useState('')
   const [product, setProduct] = useState('')
-  const [keywords, setKeywords] = useState('')
-  useEffect(() => {
-    if (kwData) setKeywords(kwData.map((k) => k.keyword).join('\n'))
-  }, [kwData])
+  // Черновик поверх загруженных слов: пока пользователь не правил поле, показываем
+  // то, что пришло с сервера. Без эффекта и без лишнего цикла отрисовки.
+  const [keywordsDraft, setKeywords] = useState<string | null>(null)
+  const keywords = keywordsDraft ?? (kwData ? kwData.map((k) => k.keyword).join('\n') : '')
   const [mode, setMode] = useState<WbMode>(c.wbMode ?? 'relevant')
   const canAdd = art.trim().length >= 3 && product.trim().length >= 2
   const inp = { boxSizing: 'border-box' as const, padding: '10px 13px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)', fontSize: 13, color: 'var(--ink)', outline: 'none' }
@@ -146,7 +146,8 @@ function CreatorVideos({ videos, total, onAll }: { videos: Video[]; total: numbe
   const toggle = (k: string) =>
     setExpanded((s) => {
       const n = new Set(s)
-      n.has(k) ? n.delete(k) : n.add(k)
+      if (n.has(k)) n.delete(k)
+      else n.add(k)
       return n
     })
   const rows: CreatorVideoRow[] = videos.map((v, i) => ({ ...v, rid: `${v.link || v.ti}::${i}` }))
@@ -331,12 +332,18 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
   const { data, loading, error, reload } = useApi(() => getAccountSchedule(accountId), [accountId])
   const [draft, setDraft] = useState<Schedule | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (data) setDraft(data)
-  }, [data])
 
-  const s = draft
-  const patch = (p: Partial<Schedule>) => setDraft((prev) => (prev ? { ...prev, ...p } : prev))
+  // Черновик поверх загруженного правила, без эффекта: пока пользователь ничего не
+  // трогал, показываем пришедшее с сервера. Запись состояния в эффекте давала лишний
+  // цикл отрисовки (react-hooks/set-state-in-effect).
+  const s = draft ?? data ?? null
+  // База для правки — черновик, а если его ещё нет, загруженные данные. Иначе первая
+  // же правка до появления черновика молча терялась бы.
+  const patch = (p: Partial<Schedule>) =>
+    setDraft((prev) => {
+      const base = prev ?? data
+      return base ? { ...base, ...p } : prev
+    })
   const toggleDay = (day: number) =>
     patch({
       days: s?.days.includes(day) ? s.days.filter((d) => d !== day) : [...(s?.days ?? []), day].sort((a, b) => a - b),

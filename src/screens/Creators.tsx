@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fmt, fmtFull } from '@/lib/format'
+import { fmt } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
 import { ApiError, deleteCreatorApi, getArchivedCreators, getCreator, getCreators, getCuratorOptions, restoreCreatorApi, startParsing, updateCreatorApi } from '@/api/client'
 import { store } from '@/data/store'

@@ -3,11 +3,9 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import type { SessionUser } from '@/lib/auth'
-import { useToast } from '@/lib/toast'
-import { useSettings } from '@/lib/settings'
 import { FEATURES } from '@/lib/flags'
 import { useStore } from '@/lib/useStore'
 import { store } from '@/data/store'
@@ -57,23 +55,6 @@ export const NAV: NavGroup[] = [
   },
 ]
 
-const NAV_ROUTES: Record<string, string> = {
-  welcome: '/app/welcome',
-  dashboard: '/app/dashboard',
-  creators: '/app/creators',
-  videos: '/app/videos',
-  sales: '/app/sales',
-  analytics: '/app/datalens',
-  'creator-analytics': '/app/analytics/creators',
-  'curator-analytics': '/app/analytics/curators',
-  // active-ключи для новых экранов: Products.tsx и ProductDetail.tsx → 'products',
-  // ContentProducts.tsx → 'product-analytics' (в паре с creator-/curator-analytics).
-  products: '/app/products',
-  'product-analytics': '/app/analytics/products',
-  team: '/app/team',
-  billing: '/app/billing',
-  settings: '/app/settings',
-}
 
 /** Sidebar user card + logout menu, used by both shells. */
 function UserMenu({ fallback }: { fallback: SessionUser }) {

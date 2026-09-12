@@ -1,6 +1,6 @@
 // Account.tsx — Команда · Оплата · Настройки. From dark-pages.jsx.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DATALENS_PRICE, TIERS } from '@/data'
@@ -18,7 +18,6 @@ import { DataLensAddon, TierCard } from '@/components/Tiers'
 import { SheetsImport, TgIcon } from '@/components/Mvp'
 import { useToast } from '@/lib/toast'
 import { useSettings } from '@/lib/settings'
-import { exportCsv } from '@/lib/exportCsv'
 import { downloadTextPdf } from '@/lib/pdf'
 import { store } from '@/data/store'
 import { DAY_LABELS, fmtNextRun } from '@/lib/schedule'
@@ -365,7 +364,8 @@ export function AppTeam() {
       return
     }
     const ok = await copy(inv.url)
-    ok ? toast.success('Ссылка-приглашение скопирована') : toast.error('Не удалось скопировать')
+    if (ok) toast.success('Ссылка-приглашение скопирована')
+    else toast.error('Не удалось скопировать')
   }
 
   return (
@@ -814,12 +814,18 @@ function WorkspaceScheduleCard() {
   const { data, loading, error, reload } = useApi(getSchedule, [])
   const [draft, setDraft] = useState<Schedule | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (data) setDraft(data)
-  }, [data])
 
-  const s = draft
-  const patch = (p: Partial<Schedule>) => setDraft((prev) => (prev ? { ...prev, ...p } : prev))
+  // Черновик поверх загруженного правила, без эффекта: пока пользователь ничего не
+  // трогал, показываем пришедшее с сервера. Запись состояния в эффекте давала лишний
+  // цикл отрисовки (react-hooks/set-state-in-effect).
+  const s = draft ?? data ?? null
+  // База для правки — черновик, а если его ещё нет, загруженные данные. Иначе первая
+  // же правка до появления черновика молча терялась бы.
+  const patch = (p: Partial<Schedule>) =>
+    setDraft((prev) => {
+      const base = prev ?? data
+      return base ? { ...base, ...p } : prev
+    })
   const toggleDay = (day: number) =>
     patch({ days: s?.days.includes(day) ? s.days.filter((d) => d !== day) : [...(s?.days ?? []), day].sort() })
 
@@ -965,7 +971,6 @@ function WorkspaceScheduleCard() {
 
 export function AppSettings() {
   const toast = useToast()
-  const navigate = useNavigate()
   const { values, set } = useSettings()
 
   // На этом экране нет ни одной настройки с серверным API: всё, что здесь есть,

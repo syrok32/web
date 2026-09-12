@@ -500,6 +500,9 @@ export function DonutGauge({ data, center, sub, size = 200 }: DonutGaugeProps) {
     const span = (d.pct / total) * sweep
     const a1 = cursor + gap / 2
     const a2 = cursor + span - gap / 2
+    // Локальный накопитель внутри чистого вычисления геометрии: переменная создаётся
+    // заново на каждой отрисовке и наружу не видна. Правило считает её общим состоянием.
+    // eslint-disable-next-line react-hooks/immutability
     cursor += span
     return { d, a1: a1, a2: Math.max(a1 + 0.5, a2) }
   })

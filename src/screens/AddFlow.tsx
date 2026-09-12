@@ -62,23 +62,6 @@ function LabelRow({ children, optional, required, note }: { children: ReactNode;
   )
 }
 
-/**
- * Метка для контролов, состояние которых сабмит никуда не передаёт.
- * POST /creators принимает только display_name + tags, POST …/accounts — url +
- * is_search_articles. Всё остальное на этом шаге пока не доезжает до бэкенда.
- */
-function NotWired({ why }: { why: string }) {
-  return (
-    <span
-      className="chip"
-      title={why}
-      style={{ height: 18, fontSize: 9, color: 'var(--ink-4)', borderColor: 'var(--line-3)', cursor: 'help' }}
-    >
-      не отправляется
-    </span>
-  )
-}
-
 /** Заголовок секции шага 2: иконка в квадрате + капс-титул */
 function SectionHead({ icon, title, right }: { icon: string; title: string; right?: ReactNode }) {
   return (

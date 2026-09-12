@@ -1,7 +1,6 @@
 // DataLens.tsx — advanced analytics + connection states + empty/loading/error gallery.
 // From dark-app3.jsx (AppDataLens, AppStates) and dark-mvp2.jsx (AppDataLensStates).
 
-import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Shell, Topstrip } from '@/components/Shell'
@@ -343,7 +342,6 @@ function DLStateCard({ tag, tagTone, title, children }: { tag: string; tagTone: 
 }
 
 export function AppDataLensStates() {
-  const toast = useToast()
   const navigate = useNavigate()
   return (
     <Shell active="analytics">

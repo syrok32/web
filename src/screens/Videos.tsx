@@ -111,7 +111,10 @@ export function AppVideos() {
   const toggleExpand = (key: string) =>
     setExpanded((s) => {
       const n = new Set(s)
-      n.has(key) ? n.delete(key) : n.add(key)
+
+      if (n.has(key)) n.delete(key)
+
+      else n.add(key)
       return n
     })
 

@@ -18,10 +18,16 @@ export function useApi<T>(fn: () => Promise<T>, deps: unknown[] = []): ApiState<
   const [nonce, setNonce] = useState(0)
 
   const fnRef = useRef(fn)
+  // Свежая функция запроса без перезапуска эффекта: эффект зависит от nonce и deps,
+  // а не от идентичности fn, иначе каждый ререндер родителя перезапускал бы загрузку.
+  // eslint-disable-next-line react-hooks/refs
   fnRef.current = fn
 
   useEffect(() => {
     let alive = true
+    // Старт загрузки отмечается синхронно: экран должен показать скелет сразу, а не
+    // кадром позже. Это и есть синхронизация с внешней системой, ради которой эффект.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
     setError(undefined)
     fnRef.current()

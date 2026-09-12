@@ -26,6 +26,9 @@ jobs:
       # ci, а не install: ставит ровно то, что записано в package-lock.json
       - run: npm ci
 
+      - name: Линтер
+        run: npm run lint
+
       - name: Проверка типов
         run: npm run typecheck
 

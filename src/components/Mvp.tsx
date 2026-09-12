@@ -94,7 +94,7 @@ export function MvpTgChannel({ c, compact }: { c: { tg: { access: TgAccess; noti
 }
 
 // ── Creator access (token-URL · copy · revoke) ──────────────────────────────
-export function AccessBlock({ c, reveal }: { c: Creator; reveal?: boolean }) {
+export function AccessBlock({ c, reveal: _reveal }: { c: Creator; reveal?: boolean }) {
   const toast = useToast()
   const [access, setAccess] = useState(c.portalAccess ?? null)
   const doCopy = (text: string, label: string) => {

@@ -22,7 +22,6 @@ export function AppLogin() {
   const navigate = useNavigate()
   const location = useLocation()
   const { login } = useAuth()
-  const toast = useToast()
   const from = (location.state as { from?: string } | null)?.from ?? '/app/dashboard'
 
   const [email, setEmail] = useState('')
@@ -170,7 +169,6 @@ function deriveWorkspace(email: string): string {
 export function AppSignup() {
   const navigate = useNavigate()
   const { login } = useAuth()
-  const toast = useToast()
   const [workspace, setWorkspace] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

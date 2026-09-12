@@ -20,7 +20,9 @@ test('settings: notification toggle flips and survives reload (localStorage)', a
 test('settings: save shows a confirmation toast', async ({ page, request }) => {
   await loginAsFreshOwner(page, request)
   await page.goto('/app/settings')
-  await page.getByRole('button', { name: 'Сохранить' }).click()
+  // exact: на экране теперь две кнопки — «Сохранить» и «Сохранить расписание» (F6.6),
+  // и нестрогий поиск по имени стал неоднозначным.
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.locator('.toast')).toContainText('сохранены')
 })
 

@@ -1,7 +1,7 @@
 // Illustration.tsx — "everything clicks together" puzzle hero (puzzle-illustration.jsx)
 // + auth brand backdrop with pixel sparkles (dark-auth.jsx).
 
-import { useMemo } from 'react'
+import { useId } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { SmipLogo } from './ui'
 
@@ -313,7 +313,9 @@ export function PixelStar({
     [18.9, 0.5, 0.75],
     [21.1, 2.2, 0.5],
   ]
-  const gid = useMemo(() => 'psg' + Math.random().toString(36).slice(2, 8), [])
+  // useId, а не Math.random(): случайное число в теле компонента даёт разные
+  // идентификаторы при повторной отрисовке и ломает ссылку на градиент.
+  const gid = 'psg' + useId().replace(/:/g, '')
   const fill = grad ? `url(#${gid})` : color
   return (
     <svg width={size} height={size * (22 / 25)} viewBox="0 0 25 22" style={{ display: 'block', ...style }} aria-hidden="true">

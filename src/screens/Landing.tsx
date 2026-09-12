@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { fmt } from '@/lib/format'
 import { useAuth } from '@/lib/auth'
 import { CREATORS, TIERS, VIDEOS } from '@/data'
-import { Av, AreaChart, ChromeSmip, Ic, ParseStatus, Plat, PLAT_GLYPH, PLAT_MAP, SmipLogo, SmipWord, Spark, VideoMini } from '@/components/ui'
+import { Av, ChromeSmip, Ic, ParseStatus, Plat, PLAT_GLYPH, PLAT_MAP, SmipLogo, SmipWord, Spark, VideoMini } from '@/components/ui'
 import type { ParseState } from '@/lib/format'
 
 export function Landing() {
