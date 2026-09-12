@@ -187,7 +187,15 @@ function CreatorVideos({ videos, total, onAll }: { videos: Video[]; total: numbe
         const isOpen = expanded.has(v.rid)
         return (
           <div className="min-w-0">
-            <div className="truncate font-medium text-foreground">{v.ti}</div>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-medium text-foreground">{v.ti}</span>
+              {/* F4.1: ремикс/дуэт чужого ролика — метрики у него чужие, это важно видеть в ленте */}
+              {v.isRemix && (
+                <span className="chip" style={{ height: 18, fontSize: 10, flex: '0 0 auto' }} title="Ремикс или дуэт чужого ролика">
+                  ремикс
+                </span>
+              )}
+            </div>
             {v.description && (
               <button
                 type="button"

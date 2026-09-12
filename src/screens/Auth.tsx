@@ -6,7 +6,7 @@ import { Fragment, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
-import { ApiError, apiLogin, apiManagerJoin, apiSignup } from '@/api/client'
+import { ApiError, apiLogin, apiManagerJoin, apiSignup, confirmPasswordReset, requestPasswordReset } from '@/api/client'
 import { PARSE_PLATFORMS } from '@/data'
 import { ChromeSmip, Ic, Plat, PLAT_MAP, SmipLogo } from '@/components/ui'
 import { BrandBackdrop, PixelStar, PuzzleScene } from '@/components/Illustration'
@@ -95,7 +95,7 @@ export function AppLogin() {
               </button>
               <button
                 type="button"
-                onClick={() => toast.info('Восстановление пароля — в разработке')}
+                onClick={() => navigate('/forgot-password', { state: { email } })}
                 style={{ fontSize: 12, color: 'var(--ink-2)', cursor: 'pointer', background: 'none', border: 'none', padding: 0, fontFamily: 'inherit' }}
               >
                 Забыли пароль?
@@ -524,6 +524,214 @@ export function AppVerifyEmail() {
             </h2>
             <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
               После подтверждения вы сразу начнёте добавлять своих первых креаторов.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+
+// ── Восстановление пароля: запрос письма (/forgot-password) ──────────────────
+// F6.10: реальные роуты бэкенда POST /auth/password/forgot и /auth/password/reset.
+export function AppForgotPassword() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const prefill = (location.state as { email?: string } | null)?.email ?? ''
+  const [email, setEmail] = useState(prefill)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (!EMAIL_RE.test(email)) return setError('Введите корректный email')
+    setError('')
+    setBusy(true)
+    try {
+      await requestPasswordReset(email)
+      // Ответ одинаковый и для существующего, и для несуществующего адреса —
+      // иначе форму можно использовать для перебора зарегистрированных email.
+      setSent(true)
+    } catch {
+      setError('Не удалось отправить письмо. Попробуйте позже.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="dk">
+      <div className="auth">
+        <div className="pane form-side" style={{ justifyContent: sent ? 'center' : undefined }}>
+          <ChromeSmip size={30} />
+          {sent ? (
+            <>
+              <div style={{ marginTop: 64, textAlign: 'center' }}>
+                <div style={{ width: 64, height: 64, borderRadius: 20, background: 'var(--accent-soft)', display: 'grid', placeItems: 'center', margin: '0 auto 24px', color: 'var(--accent-2)' }}>
+                  <Ic n="mail" size={28} />
+                </div>
+                <h1 className="disp" style={{ fontSize: 36 }}>Проверьте почту</h1>
+                <div className="muted" style={{ fontSize: 14, marginTop: 12, maxWidth: '36ch', margin: '12px auto 0' }}>
+                  Если аккаунт с адресом <strong style={{ color: 'var(--ink)' }}>{email}</strong> существует, мы отправили на него
+                  ссылку для смены пароля. Она действует ограниченное время.
+                </div>
+              </div>
+              <div style={{ marginTop: 40, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <button type="button" className="btn primary lg" style={{ justifyContent: 'center' }} onClick={() => navigate('/login')}>
+                  Вернуться ко входу <Ic n="arrow" size={14} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ marginTop: 64 }}>
+                <h1 className="disp" style={{ fontSize: 44 }}>Сброс пароля</h1>
+                <div className="muted" style={{ fontSize: 14, marginTop: 10 }}>
+                  Укажите email — пришлём ссылку для смены пароля
+                </div>
+              </div>
+              <form style={{ marginTop: 40 }} onSubmit={submit}>
+                <div className="field">
+                  <label>Email</label>
+                  <div className={'input' + (email ? ' filled' : '')}>
+                    <Ic n="mail" size={15} />
+                    <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.ru" autoComplete="email" autoFocus />
+                  </div>
+                </div>
+                {error && (
+                  <div className="form-error">
+                    <Ic n="alert" size={13} />
+                    {error}
+                  </div>
+                )}
+                <button type="submit" className={'btn primary lg' + (busy ? ' is-loading' : '')} disabled={busy} style={{ width: '100%', justifyContent: 'center', marginTop: 24 }}>
+                  Отправить ссылку <Ic n="arrow" size={14} />
+                </button>
+              </form>
+              <div style={{ marginTop: 'auto', paddingTop: 40, fontSize: 13, color: 'var(--ink-3)' }}>
+                Вспомнили пароль?{' '}
+                <span style={{ color: 'var(--ink)', fontWeight: 500, cursor: 'pointer' }} onClick={() => navigate('/login')}>
+                  Войти →
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+        <div className="pane brand-side">
+          <BrandBackdrop />
+          <div style={{ position: 'relative', zIndex: 1, margin: 'auto 0' }}>
+            <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
+              Доступ к команде — <span className="chrome" style={{ fontSize: 48 }}>под контролем</span>
+            </h2>
+            <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
+              Ссылка приходит на почту и работает один раз. Старый пароль перестаёт действовать сразу после смены.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Восстановление пароля: новый пароль по ссылке (/reset-password?t=) ───────
+export function AppResetPassword() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const toast = useToast()
+  const token = new URLSearchParams(location.search).get('t') ?? ''
+  const [password, setPassword] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [showPw, setShowPw] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (password.length < 8) return setError('Пароль — минимум 8 символов')
+    if (password !== repeat) return setError('Пароли не совпадают')
+    setError('')
+    setBusy(true)
+    try {
+      await confirmPasswordReset(token, password)
+      toast.success('Пароль изменён — войдите с новым паролем')
+      navigate('/login', { replace: true })
+    } catch {
+      setError('Ссылка устарела или уже использована. Запросите новую.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="dk">
+      <div className="auth">
+        <div className="pane form-side">
+          <ChromeSmip size={30} />
+          <div style={{ marginTop: 64 }}>
+            <h1 className="disp" style={{ fontSize: 44 }}>Новый пароль</h1>
+            <div className="muted" style={{ fontSize: 14, marginTop: 10 }}>
+              Придумайте пароль — он заменит старый сразу
+            </div>
+          </div>
+
+          {!token ? (
+            // Без токена форма бессмысленна: бэкенд примет только ссылку из письма.
+            <div style={{ marginTop: 40 }}>
+              <div className="form-error">
+                <Ic n="alert" size={13} />
+                Ссылка неполная — откройте её из письма целиком
+              </div>
+              <button type="button" className="btn primary lg" style={{ width: '100%', justifyContent: 'center', marginTop: 24 }} onClick={() => navigate('/forgot-password')}>
+                Запросить новую ссылку <Ic n="arrow" size={14} />
+              </button>
+            </div>
+          ) : (
+            <form style={{ marginTop: 40 }} onSubmit={submit}>
+              <div className="field">
+                <label>Новый пароль</label>
+                <div className="input">
+                  <Ic n="lock" size={15} />
+                  <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="минимум 8 символов" autoComplete="new-password" autoFocus />
+                  <button type="button" className="reveal" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Скрыть пароль' : 'Показать пароль'}>
+                    <Ic n={showPw ? 'eyeoff' : 'eye'} size={15} />
+                  </button>
+                </div>
+              </div>
+              <div className="field">
+                <label>Повторите пароль</label>
+                <div className="input">
+                  <Ic n="lock" size={15} />
+                  <input type={showPw ? 'text' : 'password'} value={repeat} onChange={(e) => setRepeat(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+                </div>
+              </div>
+              {error && (
+                <div className="form-error">
+                  <Ic n="alert" size={13} />
+                  {error}
+                </div>
+              )}
+              <button type="submit" className={'btn primary lg' + (busy ? ' is-loading' : '')} disabled={busy} style={{ width: '100%', justifyContent: 'center', marginTop: 24 }}>
+                Сохранить пароль <Ic n="arrow" size={14} />
+              </button>
+            </form>
+          )}
+
+          <div style={{ marginTop: 'auto', paddingTop: 40, fontSize: 13, color: 'var(--ink-3)' }}>
+            <span style={{ color: 'var(--ink)', fontWeight: 500, cursor: 'pointer' }} onClick={() => navigate('/login')}>
+              ← Ко входу
+            </span>
+          </div>
+        </div>
+        <div className="pane brand-side">
+          <BrandBackdrop />
+          <div style={{ position: 'relative', zIndex: 1, margin: 'auto 0' }}>
+            <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
+              Один шаг — и вы <span className="chrome" style={{ fontSize: 48 }}>снова в команде</span>
+            </h2>
+            <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
+              После смены пароля прежние сессии перестают действовать.
             </div>
           </div>
         </div>

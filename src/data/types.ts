@@ -180,6 +180,8 @@ export interface Video {
   prod: string
   art: string
   description?: string
+  /** F4.1: ролик — ремикс или дуэт чужого контента (`is_remix` в ленте). */
+  isRemix?: boolean
 }
 
 export interface Worker {

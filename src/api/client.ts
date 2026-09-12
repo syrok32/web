@@ -199,6 +199,8 @@ interface ContentDTO {
   shares: number
   link: string
   parsed_at: string | null
+  /** F4.1: ролик — ремикс/дуэт чужого контента, а не оригинал. */
+  is_remix?: boolean | null
 }
 
 const erPct = (views: number, likes: number, comments: number, shares: number): string =>
@@ -412,6 +414,7 @@ function mapContent(v: ContentDTO, idx?: BloggerIndex): Video {
     u: src?.handle || undefined,
     pl: videoPlatform(src, v.link),
     link: v.link || undefined,
+    isRemix: v.is_remix ?? false,
     views: v.views ?? 0,
     likes: v.likes ?? 0,
     comments: v.comments ?? 0,
@@ -989,6 +992,20 @@ export async function getCuratorAnalytics(): Promise<
     '/analytics/curators',
   )
   return (d.items ?? []).map((x) => ({ curatorId: x.curator_id, name: x.name ?? '—', creators: x.creators_count, videos: x.videos, views: x.views, er: x.er }))
+}
+
+/**
+ * Письмо со ссылкой для сброса пароля. Бэкенд ВСЕГДА отвечает 204, даже если такого
+ * email нет: иначе по ответу можно было бы перебирать зарегистрированные адреса.
+ * Поэтому экран показывает одинаковый текст при любом исходе.
+ */
+export const requestPasswordReset = async (email: string): Promise<void> => {
+  await http('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) })
+}
+
+/** Новый пароль по токену из письма (`/reset-password?t=`). 204 — пароль изменён. */
+export const confirmPasswordReset = async (token: string, newPassword: string): Promise<void> => {
+  await http('/auth/password/reset', { method: 'POST', body: JSON.stringify({ token, new_password: newPassword }) })
 }
 
 export async function apiLogin(email: string, password: string): Promise<SessionUser> {
