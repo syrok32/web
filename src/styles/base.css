@@ -172,6 +172,11 @@ button {
   color: var(--ink-3);
   cursor: pointer;
   user-select: none;
+  /* Это <button>, поэтому ему достаётся системная светлая заливка: в тёмной
+     теме «Запомнить меня» превращался в серый текст на светлой плашке. */
+  background: transparent;
+  border: none;
+  padding: 0;
 }
 .checkbox .box {
   width: 18px;

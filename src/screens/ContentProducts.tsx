@@ -177,7 +177,9 @@ function CoverageBlock({ c, onOpenProducts }: { c: ContentCoverage; onOpenProduc
     [
       'С артикулами продуктов',
       fmtFull(linked),
-      c.withSubstitution > 0 ? `из них ${fmtFull(c.withSubstitution)} с подменным (ww…)` : null,
+      // Не «из них»: подменные считаются по всему контенту, независимо от
+      // справочника, поэтому их бывает больше, чем привязанных роликов.
+      c.withSubstitution > 0 ? `с подменным (ww…) всего: ${fmtFull(c.withSubstitution)}` : null,
       'Ролики, чьи артикулы заведены в справочнике продуктов. Только они попадают в таблицу ниже.',
     ],
     [

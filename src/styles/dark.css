@@ -419,7 +419,13 @@
 .app main::-webkit-scrollbar-thumb { background: var(--fill-3); border-radius: 4px; }
 
 /* ── Topstrip ───────────────────────────────────────────────────────────── */
-.topstrip { display: flex; align-items: center; gap: 12px; }
+.topstrip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* На узком экране действия переносятся под поиск: без переноса кнопка
+   «Добавить креатора» уезжала за правый край и была недоступна. */
+@media (max-width: 720px) {
+  .topstrip .search { flex: 1 1 100%; order: 2; }
+  .topstrip .spacer { display: none; }
+}
 .search {
   flex: 1; max-width: 460px;
   display: flex; align-items: center; gap: 10px;

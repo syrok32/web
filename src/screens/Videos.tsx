@@ -188,7 +188,9 @@ export function AppVideos() {
                 </span>
               )}
             </div>
-            {v.description && (
+            {/* У ролика нет своего заголовка — там уже стоит описание. Показывать
+                его второй строкой значит печатать один и тот же текст дважды. */}
+            {v.description && v.description.trim() !== v.ti.trim() && (
               <button
                 type="button"
                 onClick={(e) => {

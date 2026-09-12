@@ -25,7 +25,30 @@ import type { DateRange } from '@/components/Filters'
 import { WhoWorked } from '@/components/Tables'
 import type { Creator, Platform, Video } from '@/data/types'
 
-const fmtM = (v: number) => v.toFixed(1).replace('.', ',') + 'M'
+
+/** Подпись дня для оси: «2 сен» вместо сырого «2026-09-02». */
+const dayLabel = (iso: string): string =>
+  new Date(iso + 'T00:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace(/\./g, '')
+
+/**
+ * Сплошная ось дней за период: API отдаёт только дни, в которые был контент,
+ * поэтому день без роликов надо дорисовать нулём. Иначе один день с данными
+ * рисовался как пустой график рядом с непустым итогом — экран спорил сам с собой.
+ */
+function denseDays(
+  series: Array<{ period: string; views: number; videos: number }>,
+  days: number,
+): Array<{ iso: string; label: string; views: number; videos: number }> {
+  const byDay = new Map(series.map((s) => [s.period.slice(0, 10), s]))
+  const today = new Date()
+  return Array.from({ length: days }, (_, i) => {
+    const d = new Date(today)
+    d.setDate(today.getDate() - (days - 1 - i))
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const hit = byDay.get(iso)
+    return { iso, label: dayLabel(iso), views: hit?.views ?? 0, videos: hit?.videos ?? 0 }
+  })
+}
 
 /** ISO-8601 week number of the year for `d` (weeks start Monday). */
 function isoWeek(d: Date): number {
@@ -62,7 +85,7 @@ function PlatformGauge({ plats, periodLabel, share }: { plats: Platform[]; perio
         <div style={{ display: 'flex', alignItems: 'center', gap: 28, padding: '4px 28px 26px' }}>
           <DonutGauge
             size={244}
-            center={fmtM(sum)}
+            center={fmt(sum)}
             sub="Просмотров всего"
             data={rows.map(([p, v]) => ({ name: PLAT_MAP[p].name, c: PLAT_SHARE_COLOR[p], pct: (v / total) * 100 }))}
           />
@@ -74,7 +97,7 @@ function PlatformGauge({ plats, periodLabel, share }: { plats: Platform[]; perio
                   <span style={{ fontSize: 12, color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>{PLAT_MAP[p].name}</span>
                   <span className="num" style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-4)' }}>{Math.round((v / total) * 100)}%</span>
                 </div>
-                <Stat value={fmtM(v)} style={{ fontSize: 26, marginTop: 8, display: 'block' }} />
+                <Stat value={fmt(v)} style={{ fontSize: 26, marginTop: 8, display: 'block' }} />
               </div>
             ))}
           </div>
@@ -99,8 +122,9 @@ function TopByDay({
   creators: Creator[]
   series: Array<{ period: string; views: number; videos: number }>
 }) {
-  // Real per-period views (last 7 periods) drive the bar strip.
-  const days = series.slice(-7).map((s) => ({ label: s.period, v: s.views / 1_000_000 }))
+  // Последние семь дней подряд, включая дни без роликов: пропуск дня в полосе
+  // читался бы как «этого дня не было».
+  const days = denseDays(series, 7).map((d) => ({ label: d.label, v: d.views }))
   const maxV = days.length ? Math.max(...days.map((d) => d.v)) : 0
   const peakIdx = maxV > 0 ? days.findIndex((d) => d.v === maxV) : -1
   const [sel, setSel] = useState<number | null>(null)
@@ -150,7 +174,7 @@ function TopByDay({
                 style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7 }}
               >
                 <Stat
-                  value={fmtM(x.v)}
+                  value={fmt(x.v)}
                   style={{ fontSize: 12, fontWeight: 600, color: on ? 'var(--ink)' : spike ? 'var(--accent-2)' : 'var(--ink-3)' }}
                   unitStyle={{ color: 'var(--ink-4)' }}
                 />
@@ -305,24 +329,20 @@ export function AppDashboard() {
   const activePlats = Array.from(new Set(creators.flatMap((c) => c.plats)))
   const gaugeShare: Array<[Platform, number]> =
     summary && summary.platforms.length > 0
-      ? summary.platforms.map((p): [Platform, number] => [p.pl, p.views / 1_000_000])
+      ? summary.platforms.map((p): [Platform, number] => [p.pl, p.views])
       : activePlats.map((p): [Platform, number] => [p, 0])
 
   // График «Рост просмотров»: всегда рисуем по дням — реальная серия в окне
   // выбранного периода, а без данных — честная нулевая линия с датами.
-  const windowed = series.slice(-range.days)
-  const hasSeries = windowed.length > 1
-  const zeroLen = Math.min(Math.max(range.days, 7), 31)
-  const dayLabelAt = (i: number) => {
-    const d = new Date(now)
-    d.setDate(now.getDate() - (zeroLen - 1 - i))
-    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace(/\./g, '')
-  }
-  const chartData = hasSeries ? windowed.map((s) => s.views) : Array.from({ length: zeroLen }, () => 0)
+  const windowed = denseDays(series, Math.min(Math.max(range.days, 7), 31))
+  const hasSeries = windowed.some((d) => d.views > 0)
+  const chartData = windowed.map((d) => d.views)
 
   // Total views = sum of selected platform shares (consistent with PlatformGauge)
   const totalViews = gaugeShare.filter(([p]) => plats.includes(p)).reduce((s, [, v]) => s + v, 0)
-  const totalViewsFmt = totalViews.toFixed(1).replace('.', ',') + 'M'
+  // Адаптивный формат: 2 000 просмотров — это «2,0K», а не «0,0M». Жёсткие
+  // миллионы превращали любой живой, но небольшой воркспейс в сплошные нули.
+  const totalViewsFmt = fmt(totalViews)
 
   // Summary-driven KPI values (fresh workspace → zeros).
   const totalVideosFmt = fmtFull(summary?.totalVideos ?? 0)
@@ -562,8 +582,8 @@ export function AppDashboard() {
             data={chartData}
             h={208}
             yFmt={(v) => fmt(v)}
-            labels={hasSeries ? [windowed[0].period, windowed[windowed.length - 1].period] : [dayLabelAt(0), dayLabelAt(zeroLen - 1)]}
-            xLabel={(i) => (hasSeries ? windowed[i]?.period ?? '' : dayLabelAt(i))}
+            labels={[windowed[0].label, windowed[windowed.length - 1].label]}
+            xLabel={(i) => windowed[i]?.label ?? ''}
           />
         </div>
         {hasSeries && (

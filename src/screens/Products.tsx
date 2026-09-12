@@ -540,6 +540,8 @@ export function AppProducts() {
   const rollupsFailed = !rollupsLoading && rollupsError != null
   /** Числа за период недоступны (не подключено или ошибка) — показываем «—», а не нули. */
   const statsMissing = rollupsNotWired || rollupsFailed
+  /** Продажи WB — отдельный источник: без него колонки продаж рисуют прочерк. */
+  const salesMissing = statsMissing || rollups?.salesConnected !== true
   /** Справочника продуктов нет вовсе — экран нельзя наполнить. */
   const catalogMissing = !loading && !error && products === null
 
@@ -609,6 +611,18 @@ export function AppProducts() {
    */
   const cell = (v: number | undefined) =>
     rollupsLoading ? <MetricSk /> : statsMissing ? <span className="muted">—</span> : <>{fmtFull(v ?? 0)}</>
+
+  /** То же для продаж: ноль здесь читался бы как «ничего не заказали». */
+  const salesCell = (v: number | undefined) =>
+    rollupsLoading ? (
+      <MetricSk />
+    ) : salesMissing ? (
+      <span className="muted" title="Продажи Wildberries не подключены">
+        —
+      </span>
+    ) : (
+      <>{fmtFull(v ?? 0)}</>
+    )
 
   return (
     <Shell active="products">
@@ -835,16 +849,18 @@ export function AppProducts() {
                                   fmt(r?.views ?? 0)
                                 )}
                               </td>
-                              <td className="r num">{cell(r?.orders)}</td>
-                              <td className="r num">{cell(r?.buyouts)}</td>
+                              <td className="r num">{salesCell(r?.orders)}</td>
+                              <td className="r num">{salesCell(r?.buyouts)}</td>
                               <td className="r num">
                                 {rollupsLoading ? (
                                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                                     <MetricSk w={54} />
                                     <MetricSk w={40} />
                                   </div>
-                                ) : statsMissing ? (
-                                  <span className="muted">—</span>
+                                ) : salesMissing ? (
+                                  <span className="muted" title="Продажи Wildberries не подключены">
+                                    —
+                                  </span>
                                 ) : (
                                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
                                     <span style={{ fontWeight: 600 }} title={fmtFull(r?.buyoutSum ?? 0) + ' ₽ выкуплено'}>

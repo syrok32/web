@@ -203,8 +203,11 @@ interface ContentDTO {
   is_remix?: boolean | null
 }
 
+/** Проценты в интерфейсе — с русской запятой: «1,1%», а не «1.1%». */
+const pct1 = (v: number): string => v.toFixed(1).replace('.', ',') + '%'
+
 const erPct = (views: number, likes: number, comments: number, shares: number): string =>
-  views > 0 ? (((likes + comments + shares) / views) * 100).toFixed(1) + '%' : '—'
+  views > 0 ? pct1(((likes + comments + shares) / views) * 100) : '—'
 
 function mapAccount(a: AccountDTO, creatorId: string): SocialAccount {
   const s = a.stats ?? {}
@@ -229,7 +232,7 @@ function mapAccount(a: AccountDTO, creatorId: string): SocialAccount {
       likes: s.likes ?? 0,
       comments: s.comments ?? 0,
       shares: 0, // BloggerStats carries no shares
-      er: s.er != null ? s.er.toFixed(1) + '%' : '—',
+      er: s.er != null ? pct1(s.er) : '—',
       trend: s.trend ?? [],
     },
   }
@@ -307,7 +310,7 @@ function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
     likes: roll ? roll.likes : agg.likes,
     comments: roll ? roll.comments : agg.comments,
     shares: roll ? roll.shares : agg.shares,
-    er: roll ? (roll.views > 0 ? roll.er.toFixed(1) + '%' : '—') : erPct(agg.views, agg.likes, agg.comments, agg.shares),
+    er: roll ? (roll.views > 0 ? pct1(roll.er) : '—') : erPct(agg.views, agg.likes, agg.comments, agg.shares),
     today: 0,
     status: accounts.length ? creatorStatus(accounts, dto.is_active) : rollupStatus(dto),
     updated: dto.last_parsing_date ? fmtDay(dto.last_parsing_date) : '—',
@@ -704,7 +707,9 @@ export interface AnalyticsSummary {
   series: Array<{ period: string; views: number; videos: number }>
 }
 export const getAnalyticsSummary = async (): Promise<AnalyticsSummary> => {
-  const d = await http<AnalyticsSummaryDTO>('/analytics/summary')
+  // Гранулярность «день»: дашборд рисует график по дням, а по умолчанию
+  // бэкенд отдаёт недели — подпись «по дням» тогда врала бы.
+  const d = await http<AnalyticsSummaryDTO>('/analytics/summary?granularity=day')
   return {
     totalViews: d.total_views ?? 0,
     totalVideos: d.total_videos ?? 0,

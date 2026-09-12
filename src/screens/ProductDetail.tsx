@@ -515,10 +515,21 @@ export function AppProductDetail() {
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 16 }}>
               {parentArt ? (
-                <span className="chip solid num" style={{ height: 28, fontSize: 12 }} title="Обычный (родительский) артикул">
-                  <Ic n="box" size={11} />
-                  {parentArt}
-                </span>
+                <>
+                  <span className="chip solid num" style={{ height: 28, fontSize: 12 }} title="Обычный (родительский) артикул">
+                    <Ic n="box" size={11} />
+                    {parentArt}
+                  </span>
+                  {/* Остальные обычные артикулы: у продукта их бывает до четырёх,
+                      и раньше все, кроме первого, на карточке просто пропадали. */}
+                  {parents
+                    .filter((a) => a.art !== parentArt)
+                    .map((a) => (
+                      <span key={a.id} className="chip num" style={{ height: 28, fontSize: 12 }} title="Обычный артикул продукта">
+                        {a.art}
+                      </span>
+                    ))}
+                </>
               ) : (
                 <span className="chip" style={{ height: 28, fontSize: 11.5, color: 'var(--ink-4)' }} title="У продукта нет обычной карточки — только подменные артикулы">
                   <Ic n="alert" size={11} />
