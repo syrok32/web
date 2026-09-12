@@ -530,7 +530,7 @@ export function AppProducts() {
   const list = useMemo(() => products ?? [], [products])
   const byId = useMemo(() => {
     const m = new Map<string, ProductRollup>()
-    ;(rollups ?? []).forEach((r) => m.set(r.productId, r))
+    ;(rollups?.rows ?? []).forEach((r) => m.set(r.productId, r))
     return m
   }, [rollups])
 

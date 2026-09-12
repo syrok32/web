@@ -184,7 +184,7 @@ interface Step {
   base: number
 }
 
-function Funnel({ r }: { r: ProductRollup }) {
+function Funnel({ r, salesOn }: { r: ProductRollup; salesOn: boolean }) {
   // Полосы меряем внутри своей группы: контент и продажи — величины разного
   // порядка, общая шкала сплющила бы «ролики» в ноль.
   const contentBase = Math.max(r.videos, r.mentions, r.views)
@@ -209,9 +209,10 @@ function Funnel({ r }: { r: ProductRollup }) {
           <div style={{ display: 'flex', gap: 22, flex: '0 0 auto' }}>
             {(
               [
-                ['Ролик → заказ', pctLabel(r.orders, r.videos), 'Сколько заказов приносит один ролик'],
-                ['Просмотр → заказ', pctLabel(r.orders, r.views), 'Конверсия просмотра в заказ'],
-                ['Заказ → выкуп', pctLabel(r.buyouts, r.orders), 'Доля выкупленных заказов'],
+                // Все три конверсии считаются от заказов: без источника продаж их нет.
+                ['Ролик → заказ', salesOn ? pctLabel(r.orders, r.videos) : '—', 'Сколько заказов приносит один ролик'],
+                ['Просмотр → заказ', salesOn ? pctLabel(r.orders, r.views) : '—', 'Конверсия просмотра в заказ'],
+                ['Заказ → выкуп', salesOn ? pctLabel(r.buyouts, r.orders) : '—', 'Доля выкупленных заказов'],
               ] as Array<[string, string, string]>
             ).map(([l, v, t]) => (
               <div key={l} style={{ textAlign: 'right' }} title={t}>
@@ -231,7 +232,7 @@ function Funnel({ r }: { r: ProductRollup }) {
           Контент
         </div>
         <div className="upper" style={{ fontSize: 10.5 }}>
-          Wildberries · продажи
+          Wildberries · продажи{salesOn ? '' : ' — не подключены'}
         </div>
       </div>
 
@@ -240,17 +241,20 @@ function Funnel({ r }: { r: ProductRollup }) {
           const prev = i === 0 ? 0 : steps[i - 1].v
           const pct = s.base > 0 ? Math.max(3, (s.v / s.base) * 100) : 0
           const sales = i >= 3
+          // Шаги продаж без источника показывают прочерк: ноль читался бы как
+          // «карточку не открыли ни разу», а мы этого попросту не знаем.
+          const unknown = sales && !salesOn
           return (
             <div className="mcell" key={s.l} style={{ gap: 9, padding: '18px 16px' }}>
               <div className="l" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Ic n={s.ic} size={12} />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.l}</span>
               </div>
-              <Stat className="v" value={fmtFull(s.v)} style={{ fontSize: 24 }} />
+              <Stat className="v" value={unknown ? '—' : fmtFull(s.v)} style={{ fontSize: 24 }} />
               <div style={{ height: 5, borderRadius: 999, background: 'var(--fill-1)', overflow: 'hidden' }}>
                 <div
                   style={{
-                    width: pct + '%',
+                    width: (unknown ? 0 : pct) + '%',
                     height: '100%',
                     borderRadius: 999,
                     background: sales ? 'var(--accent)' : 'var(--accent-2)',
@@ -264,6 +268,10 @@ function Funnel({ r }: { r: ProductRollup }) {
                   <span className="d muted" style={{ fontSize: 11 }}>
                     база воронки
                   </span>
+                ) : unknown ? (
+                  <span className="d muted" style={{ fontSize: 11 }}>
+                    нет источника
+                  </span>
                 ) : (
                   <>
                     <span className="d num" style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 600 }}>
@@ -276,7 +284,7 @@ function Funnel({ r }: { r: ProductRollup }) {
                 )}
               </div>
               <div className="muted" style={{ fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {s.hint}
+                {unknown ? 'ключ поставщика WB не подключён' : s.hint}
               </div>
             </div>
           )
@@ -375,7 +383,9 @@ export function AppProductDetail() {
   const parents = product.articles.filter((a) => a.articleType === 'parent')
   const parentArt = product.parentArticle.trim() || parents[0]?.art || ''
 
-  const rollup = rollQ.data === null ? null : (rollQ.data ?? []).find((r) => r.productId === product.id)
+  const rollup = rollQ.data == null ? null : rollQ.data.rows.find((r) => r.productId === product.id)
+  // Продажи WB — отдельный источник: без него правая половина карточки рисует прочерк.
+  const salesOn = rollQ.data?.salesConnected === true
 
   const daily = dailyQ.data
   const dailyRows = daily ?? []
@@ -547,7 +557,7 @@ export function AppProductDetail() {
       ) : rollQ.data === null ? (
         <NotWired what="Воронка «контент → выкуп»" />
       ) : rollup ? (
-        <Funnel r={rollup} />
+        <Funnel r={rollup} salesOn={salesOn} />
       ) : (
         <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
           <EmptyState
@@ -620,19 +630,27 @@ export function AppProductDetail() {
                   xLabel={(i) => fmtDay(dailyRows[i]?.date ?? '')}
                 />
               </div>
-              <div>
-                <div className="upper" style={{ fontSize: 10, marginBottom: 8 }}>
-                  Заказы · {fmtFull(ordersSeries.reduce((s, v) => s + v, 0))} за период
+              {/* График заказов рисуем только при живом источнике: плоская линия
+                  по нулям читалась бы как «продаж не было», а их просто неоткуда взять. */}
+              {salesOn ? (
+                <div>
+                  <div className="upper" style={{ fontSize: 10, marginBottom: 8 }}>
+                    Заказы · {fmtFull(ordersSeries.reduce((s, v) => s + v, 0))} за период
+                  </div>
+                  <AreaChart
+                    data={ordersSeries}
+                    h={110}
+                    color="var(--accent)"
+                    yFmt={(v) => fmt(Math.round(v))}
+                    labels={chartLabels}
+                    xLabel={(i) => fmtDay(dailyRows[i]?.date ?? '')}
+                  />
                 </div>
-                <AreaChart
-                  data={ordersSeries}
-                  h={110}
-                  color="var(--accent)"
-                  yFmt={(v) => fmt(Math.round(v))}
-                  labels={chartLabels}
-                  xLabel={(i) => fmtDay(dailyRows[i]?.date ?? '')}
-                />
-              </div>
+              ) : (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  Заказы Wildberries не подключены — на графике только контент.
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -108,14 +108,13 @@ function NotConnected({ onRetry }: { onRetry: () => void }) {
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 16, fontWeight: 600 }}>Витрина продаж не подключена</div>
         <div className="muted" style={{ fontSize: 13, marginTop: 7, maxWidth: '72ch', lineHeight: 1.6 }}>
-          Бэкенд пока не отдаёт витрину <span className="num">product_sales_daily</span>, поэтому чисел здесь нет —
-          и выдумывать их экран не будет. Чтобы воронка ожила, нужны две вещи: роут{' '}
-          <span className="num">GET /analytics/products</span> в clients-layer (проекция витрины на API) и ключ
-          поставщика Wildberries в интеграциях — без него парсер не получает открытия карточки, корзины, заказы и
-          выкупы.
+          Продажи Wildberries в кабинет пока не приезжают, поэтому чисел здесь нет — и выдумывать их экран не
+          будет. Витрина контента уже работает: ролики, упоминания и покрытие продуктов считаются на экране{' '}
+          <span className="num">Контент × Продукты</span>. Для воронки не хватает одного — ключа поставщика
+          Wildberries в интеграциях: без него никто не отдаёт открытия карточки, корзины, заказы и выкупы.
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 15, flexWrap: 'wrap' }}>
-          {['GET /analytics/products', 'GET /analytics/products/daily', 'WB Supplier API key'].map((c) => (
+          {['WB Supplier API key', 'sales_connected: false'].map((c) => (
             <span key={c} className="chip" style={{ height: 25, fontSize: 11 }}>
               <span className="dot" style={{ background: 'var(--warn)' }} />
               <span className="num">{c}</span>
@@ -147,8 +146,10 @@ export function AppSales() {
     () => getProductRollups({ from: range.from, to: range.to }),
     [range.from, range.to],
   )
-  const notConnected = data === null
-  const list = useMemo(() => data ?? [], [data])
+  // Продажи WB — отдельный источник: контентная витрина может быть подключена,
+  // а продаж не быть вовсе. Нули в такой ситуации показывать нельзя.
+  const notConnected = data == null || !data.salesConnected
+  const list = useMemo(() => data?.rows ?? [], [data])
 
   const brandOpts: Opt[] = useMemo(() => {
     const uniq = Array.from(new Set(list.map(brandOf))).sort((a, b) => a.localeCompare(b, 'ru'))

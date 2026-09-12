@@ -370,7 +370,12 @@ export function AppContentProducts() {
     reload: covReload,
   } = useApi(() => getContentCoverage({ from: range.from, to: range.to }), [range.from, range.to])
 
-  const all = useMemo(() => rollups ?? [], [rollups])
+  const all = useMemo(() => rollups?.rows ?? [], [rollups])
+  // Продажи WB — отдельный источник. Пока его нет, колонки продаж показывают
+  // прочерк: ноль здесь означал бы «ничего не заказали», а это неправда.
+  const salesOn = rollups?.salesConnected === true
+  /** Значение колонки продаж: число, когда источник есть, иначе честный прочерк. */
+  const sales = (value: string | number) => (salesOn ? value : '—')
 
   // Бренды собираем из ответа: фильтр применяем на клиенте, чтобы список
   // вариантов не схлопывался до одного выбранного бренда.
@@ -405,7 +410,8 @@ export function AppContentProducts() {
     return list
   }, [filtered, sort, dir])
 
-  const insights = useMemo(() => buildInsights(filtered, multiBrand), [filtered, multiBrand])
+  // Инсайты построены на заказах: без источника продаж их не из чего строить.
+  const insights = useMemo(() => (salesOn ? buildInsights(filtered, multiBrand) : []), [filtered, multiBrand, salesOn])
 
   // Суммы: складываем только то, что складывается. «Ролики» — уникальные, их
   // сумма по строкам была бы двойным счётом, поэтому в итогах стоит «—».
@@ -437,7 +443,7 @@ export function AppContentProducts() {
   const notConnected = !loading && !error && rollups === null
   const covNotConnected = !covLoading && !covError && coverage === null
   const bothOff = notConnected && covNotConnected
-  const isEmpty = !loading && !error && rollups != null && rollups.length === 0
+  const isEmpty = !loading && !error && rollups != null && rollups.rows.length === 0
 
   const onExport = () => {
     if (rows.length === 0) return
@@ -461,11 +467,11 @@ export function AppContentProducts() {
         videos: r.videos,
         mentions: r.mentions,
         views: r.views,
-        carts: r.carts,
-        orders: r.orders,
-        buyouts: r.buyouts,
-        perVideo: ratio(r.orders, r.videos),
-        orderSum: r.orderSum,
+        carts: salesOn ? r.carts : '',
+        orders: salesOn ? r.orders : '',
+        buyouts: salesOn ? r.buyouts : '',
+        perVideo: salesOn ? ratio(r.orders, r.videos) : '',
+        orderSum: salesOn ? r.orderSum : '',
       })),
     )
     toast.success('Выгрузка готова — content-products.csv')
@@ -501,7 +507,7 @@ export function AppContentProducts() {
             Сколько роликов снято на продукт и что это дало в продажах
           </div>
         </div>
-        {!loading && !error && rollups != null && rollups.length > 0 && (
+        {!loading && !error && rollups != null && rollups.rows.length > 0 && (
           <div className="muted num" style={{ fontSize: 12 }}>
             {rows.length}
             {rows.length !== all.length ? ' из ' + all.length : ''}{' '}
@@ -700,19 +706,24 @@ export function AppContentProducts() {
                             <td className="r num">{fmtFull(r.videos)}</td>
                             <td className="r num muted">{fmtFull(r.mentions)}</td>
                             <td className="r num">{fmt(r.views)}</td>
-                            <td className="r num">{fmtFull(r.carts)}</td>
-                            <td className="r num" style={{ fontWeight: 600 }}>{fmtFull(r.orders)}</td>
-                            <td className="r num">{fmtFull(r.buyouts)}</td>
+                            <td className="r num">{sales(fmtFull(r.carts))}</td>
+                            <td className="r num" style={{ fontWeight: 600 }}>{sales(fmtFull(r.orders))}</td>
+                            <td className="r num">{sales(fmtFull(r.buyouts))}</td>
                             <td className="r">
-                              {r.videos > 0 ? (
+                              {salesOn && r.videos > 0 ? (
                                 <span className={'chip' + (r.orders / r.videos >= 1 ? ' accent' : '')} style={{ height: 22, fontSize: 11 }}>
                                   {ratio(r.orders, r.videos)}
                                 </span>
                               ) : (
-                                <span className="muted" title="Роликов на продукт нет — считать нечего">—</span>
+                                <span
+                                  className="muted"
+                                  title={salesOn ? 'Роликов на продукт нет — считать нечего' : 'Продажи Wildberries не подключены'}
+                                >
+                                  —
+                                </span>
                               )}
                             </td>
-                            <td className="r num" style={{ fontWeight: 600 }}>{rub(r.orderSum)}</td>
+                            <td className="r num" style={{ fontWeight: 600 }}>{sales(rub(r.orderSum))}</td>
                           </tr>
                         )
                       })}
@@ -747,9 +758,9 @@ export function AppContentProducts() {
                           </td>
                           <td className="num" style={TFR}>{fmtFull(totals.mentions)}</td>
                           <td className="num" style={TFR}>{fmt(totals.views)}</td>
-                          <td className="num" style={TFR}>{fmtFull(totals.carts)}</td>
-                          <td className="num" style={{ ...TFR, fontWeight: 600 }}>{fmtFull(totals.orders)}</td>
-                          <td className="num" style={TFR}>{fmtFull(totals.buyouts)}</td>
+                          <td className="num" style={TFR}>{sales(fmtFull(totals.carts))}</td>
+                          <td className="num" style={{ ...TFR, fontWeight: 600 }}>{sales(fmtFull(totals.orders))}</td>
+                          <td className="num" style={TFR}>{sales(fmtFull(totals.buyouts))}</td>
                           <td
                             className="muted"
                             style={TFR}
@@ -757,7 +768,7 @@ export function AppContentProducts() {
                           >
                             —
                           </td>
-                          <td className="num" style={{ ...TFR, fontWeight: 600 }}>{rub(totals.orderSum)}</td>
+                          <td className="num" style={{ ...TFR, fontWeight: 600 }}>{sales(rub(totals.orderSum))}</td>
                         </tr>
                       </tfoot>
                     )}

@@ -79,6 +79,18 @@ export interface ProductRollup {
   buyoutSum: number
 }
 
+/**
+ * Свод по продуктам + признак, подключён ли источник продаж WB.
+ *
+ * `salesConnected: false` означает «правой половины витрины нет вовсе»: числа
+ * продаж в строках нули, и показывать их как факт нельзя — экран рисует прочерк.
+ * Это не то же самое, что «ноль заказов за период».
+ */
+export interface ProductRollupPage {
+  rows: ProductRollup[]
+  salesConnected: boolean
+}
+
 /** Одна точка дневного графика «ролики vs заказы». */
 export interface ProductDailyRow {
   date: string
@@ -146,6 +158,13 @@ interface ProductRollupDTO {
   buyouts?: unknown
   order_sum?: unknown
   buyout_sum?: unknown
+}
+
+/** Конверт списочной ручки витрины: те же `items`, плюс флаг источника продаж. */
+interface SalesAwareDTO<T> {
+  total?: number
+  items?: T[] | null
+  sales_connected?: unknown
 }
 
 interface ProductDailyDTO {
@@ -367,17 +386,18 @@ export const deleteProduct = async (id: string): Promise<void> => {
 // ── Витрины аналитики (/analytics/…) ────────────────────────────────────────
 
 /** Агрегаты по продуктам за период; `brand` — необязательный фильтр по бренду. */
-export const getProductRollups = (p: RangeParams & { brand?: string }): Promise<ProductRollup[] | null> =>
-  optional(async () =>
-    rows(await http<ListDTO<ProductRollupDTO>>(`/analytics/products${qs({ from: p.from, to: p.to, brand: p.brand })}`)).map(
-      mapRollup,
-    ),
-  )
+export const getProductRollups = (p: RangeParams & { brand?: string }): Promise<ProductRollupPage | null> =>
+  optional(async () => {
+    const res = await http<SalesAwareDTO<ProductRollupDTO>>(
+      `/analytics/products${qs({ from: p.from, to: p.to, brand: p.brand })}`,
+    )
+    return { rows: rows(res).map(mapRollup), salesConnected: res?.sales_connected === true }
+  })
 
 /** Дневная динамика одного продукта — серии «ролики» и «заказы». */
 export const getProductDaily = (productId: string, p: RangeParams): Promise<ProductDailyRow[] | null> =>
   optional(async () => {
-    const res = await http<ListDTO<ProductDailyDTO>>(
+    const res = await http<SalesAwareDTO<ProductDailyDTO>>(
       `/analytics/products/daily${qs({ from: p.from, to: p.to, product_id: productId })}`,
     )
     return rows(res)
