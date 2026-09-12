@@ -1191,3 +1191,69 @@ export const getMyHistory = async (): Promise<HistoryPoint[]> =>
 /** История метрик креатора для кабинета (F4.2). */
 export const getCreatorHistory = async (creatorId: string): Promise<HistoryPoint[]> =>
   mapHistory(await http<CreatorHistoryDTO>(`/creators/${creatorId}/history`))
+
+
+// ── Импорт листа «Блогеры» (real: POST /creators/import, F4.5 / ADR-009) ─────
+// Лист уезжает на бэкенд текстом CSV: разбор намеренно на сервере, иначе правила
+// чтения чужого формата разъедутся между браузером и API. dry_run — предпросмотр.
+
+export type SheetImportOutcome = 'creator_created' | 'account_linked' | 'settings_updated' | 'skipped'
+
+export interface SheetImportRow {
+  line: number
+  fullName: string
+  platform: string | null
+  handle: string | null
+  outcome: SheetImportOutcome
+  reason: string | null
+}
+
+export interface SheetImportReport {
+  dryRun: boolean
+  totalRows: number
+  creatorsCreated: number
+  accountsLinked: number
+  settingsUpdated: number
+  skipped: number
+  rows: SheetImportRow[]
+}
+
+interface SheetImportReportDTO {
+  dry_run: boolean
+  total_rows: number
+  creators_created: number
+  accounts_linked: number
+  settings_updated: number
+  skipped: number
+  rows?: Array<{
+    line: number
+    full_name: string
+    platform: string | null
+    handle: string | null
+    outcome: SheetImportOutcome
+    reason: string | null
+  }>
+}
+
+export const importSheet = async (content: string, dryRun: boolean): Promise<SheetImportReport> => {
+  const d = await http<SheetImportReportDTO>('/creators/import', {
+    method: 'POST',
+    body: JSON.stringify({ content, dry_run: dryRun }),
+  })
+  return {
+    dryRun: d.dry_run,
+    totalRows: d.total_rows,
+    creatorsCreated: d.creators_created,
+    accountsLinked: d.accounts_linked,
+    settingsUpdated: d.settings_updated,
+    skipped: d.skipped,
+    rows: (d.rows ?? []).map((r) => ({
+      line: r.line,
+      fullName: r.full_name,
+      platform: r.platform,
+      handle: r.handle,
+      outcome: r.outcome,
+      reason: r.reason,
+    })),
+  }
+}

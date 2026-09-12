@@ -1,3 +1,6 @@
+import { ApiError, importSheet } from '@/api/client'
+import { createPortal } from 'react-dom'
+import type { SheetImportReport } from '@/api/client'
 // Mvp.tsx — Telegram channel · creator access · backfill quota · Sheets bridge.
 // Ported from dark-mvp.jsx.
 
@@ -253,42 +256,170 @@ export function SheetsGlyph({ size = 18 }: { size?: number }) {
 // под sheets/import). Раньше здесь был двухшаговый экран с придуманными
 // «24 креатора · 58 ссылок · 3 дубля» и тостом «Импортировано» без единого
 // запроса — теперь модалка честно говорит, что интеграция ещё не выведена.
-const IMPORT_DISABLED_HINT = 'Импорт из Google Sheets ещё не выведен в API кабинета'
 
+type ImportStage = 'pick' | 'preview' | 'done'
+
+/**
+ * Мастер импорта листа «Блогеры» (F6.7, ADR-009).
+ *
+ * Файл читается в браузере как текст и уезжает на бэкенд целиком: разбор намеренно
+ * на сервере, иначе правила чтения чужого формата разъедутся между браузером и API.
+ * Сначала всегда предпросмотр (dry_run) — пользователь видит, что создастся, до того
+ * как оно создастся. XLSX пока не принимаем и говорим об этом прямо.
+ */
 function SheetsImportModal({ onClose }: { onClose: () => void }) {
-  return (
+  const toast = useToast()
+  const [stage, setStage] = useState<ImportStage>('pick')
+  const [fileName, setFileName] = useState('')
+  const [content, setContent] = useState('')
+  const [report, setReport] = useState<SheetImportReport | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const preview = (text: string, name: string) => {
+    setBusy(true)
+    setError('')
+    importSheet(text, true)
+      .then((r) => {
+        setContent(text)
+        setFileName(name)
+        setReport(r)
+        setStage('preview')
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'Не удалось разобрать файл'))
+      .finally(() => setBusy(false))
+  }
+
+  const apply = () => {
+    setBusy(true)
+    setError('')
+    importSheet(content, false)
+      .then((r) => {
+        setReport(r)
+        setStage('done')
+        toast.success(`Импорт завершён: креаторов ${r.creatorsCreated}, площадок ${r.accountsLinked}`)
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'Не удалось выполнить импорт'))
+      .finally(() => setBusy(false))
+  }
+
+  const onPick = (file: File | undefined) => {
+    if (!file) return
+    file
+      .text()
+      .then((text) => preview(text, file.name))
+      .catch(() => setError('Не удалось прочитать файл'))
+  }
+
+  const skipped = (report?.rows ?? []).filter((r) => r.outcome === 'skipped')
+
+  // Через портал в body: у карточки-предка задан backdrop-filter, а он создаёт
+  // содержащий блок для position: fixed — окно центрировалось внутри карточки и
+  // уезжало за правый край экрана.
+  return createPortal(
     <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }} onClick={onClose}>
-      <div className="glass" style={{ width: 500, padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Импорт из Google Sheets">
+      <div className="glass" style={{ width: 560, maxHeight: '86vh', overflowY: 'auto', padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Импорт из Google Sheets">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <div className="upper" style={{ marginBottom: 8 }}>Импорт</div>
-            <h2 className="disp" style={{ fontSize: 26 }}>Google Sheets</h2>
+            <h2 className="disp" style={{ fontSize: 26 }}>Лист «Блогеры»</h2>
           </div>
           <button className="iconbtn" style={{ width: 34, height: 34 }} onClick={onClose} aria-label="Закрыть">
             <Ic n="cross" size={13} />
           </button>
         </div>
 
-        <div style={{ padding: '14px 16px', borderRadius: 12, background: 'var(--fill-1)', border: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <SheetsGlyph size={16} />
-          <span style={{ fontSize: 13.5, fontWeight: 500 }}>Импорт из Google Sheets ещё не подключён</span>
-          <span className="chip muted" style={{ height: 24, fontSize: 11, marginLeft: 'auto' }}>Скоро</span>
-        </div>
+        {stage === 'pick' && (
+          <>
+            <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.65 }}>
+              Сохраните лист как CSV («Файл → Скачать → CSV») и выберите файл. Колонки читаются по порядку:
+              ник или ссылка, ФИО, площадка, режим артикулов, дата подключения, id площадки. Первая строка —
+              шапка. Ничего не создастся, пока вы не подтвердите: сначала покажем разбор.
+            </div>
+            <label className="btn primary" style={{ justifyContent: 'center', cursor: 'pointer' }}>
+              <SheetsGlyph size={16} />
+              {busy ? 'Читаем файл…' : 'Выбрать CSV'}
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                style={{ display: 'none' }}
+                onChange={(e) => onPick(e.target.files?.[0])}
+              />
+            </label>
+            <div className="muted" style={{ fontSize: 11.5 }}>
+              XLSX пока не принимаем: в кабинете нет разбора этого формата, и делать вид, что он есть, нечестно.
+            </div>
+          </>
+        )}
 
-        <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.65 }}>
-          Разбор таблиц реализован на стороне парсера, но в API кабинета этот импорт ещё не выведен — кабинету некуда отправить ссылку на таблицу,
-          поэтому кнопка ниже выключена. Пока добавляйте креаторов через «Добавить креатора»: ссылки на площадки можно вставить списком,
-          по одной в строке.
-        </div>
+        {stage !== 'pick' && report && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <SheetsGlyph size={16} />
+              <span style={{ fontSize: 13.5, fontWeight: 500 }}>{fileName || 'лист'}</span>
+              <span className="chip muted" style={{ height: 22, fontSize: 10, marginLeft: 'auto' }}>
+                строк: {report.totalRows}
+              </span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
+              {(
+                [
+                  ['Креаторы', report.creatorsCreated],
+                  ['Площадки', report.accountsLinked],
+                  ['Настройки', report.settingsUpdated],
+                  ['Пропущено', report.skipped],
+                ] as Array<[string, number]>
+              ).map(([label, value]) => (
+                <div key={label} style={{ background: 'var(--fill-1)', borderRadius: 10, padding: '10px 12px' }}>
+                  <div className="muted" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{label}</div>
+                  <div className="disp" style={{ fontSize: 22, fontWeight: 700 }}>{value}</div>
+                </div>
+              ))}
+            </div>
+
+            {skipped.length > 0 && (
+              <div style={{ border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden' }}>
+                <div style={{ padding: '10px 14px', fontSize: 12, fontWeight: 500, borderBottom: '1px solid var(--line)' }}>
+                  Пропущенные строки
+                </div>
+                {skipped.slice(0, 8).map((r) => (
+                  <div key={r.line} style={{ display: 'flex', gap: 10, padding: '8px 14px', fontSize: 12, borderTop: '1px solid var(--line)' }}>
+                    <span className="num" style={{ color: 'var(--ink-4)', minWidth: 34 }}>стр. {r.line}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>{r.fullName || r.handle || '—'}</span>
+                    <span className="muted" style={{ textAlign: 'right' }}>{r.reason}</span>
+                  </div>
+                ))}
+                {skipped.length > 8 && (
+                  <div className="muted" style={{ padding: '8px 14px', fontSize: 11.5, borderTop: '1px solid var(--line)' }}>
+                    и ещё {skipped.length - 8}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {error && (
+          <div className="form-error">
+            <Ic n="alert" size={13} />
+            {error}
+          </div>
+        )}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn ghost" onClick={onClose}>Закрыть</button>
-          <button className="btn primary" disabled aria-disabled="true" title={IMPORT_DISABLED_HINT}>
-            Импортировать
+          <button className="btn ghost" onClick={onClose}>
+            {stage === 'done' ? 'Закрыть' : 'Отмена'}
           </button>
+          {stage === 'preview' && (
+            <button className={'btn primary' + (busy ? ' is-loading' : '')} disabled={busy} onClick={apply}>
+              Импортировать
+            </button>
+          )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -303,13 +434,12 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             Импорт из Google Sheets
-            <span className="chip muted" style={{ height: 22, fontSize: 10 }}>Скоро</span>
           </div>
           <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
-            Разбор таблиц есть в парсере, но в API кабинета его пока нет
+            Лист «Блогеры» из таблицы: креаторы, площадки и настройки сбора
           </div>
         </div>
-        <button className="btn sm ghost" onClick={() => setOpen(true)}>Подробнее</button>
+        <button className="btn sm ghost" onClick={() => setOpen(true)}>Импортировать</button>
       </div>
     )
   }
@@ -327,7 +457,7 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
           >
             Импорт из Google Sheets
           </button>{' '}
-          <span style={{ color: 'var(--ink-4)' }}>— скоро</span>
+         
         </span>
       </div>
     )
@@ -349,13 +479,12 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           Импорт из Google Sheets
-          <span className="chip muted" style={{ height: 22, fontSize: 10 }}>Скоро</span>
         </div>
         <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-          Разбор таблиц есть в парсере, но в API кабинета его пока нет
+          Лист «Блогеры» из таблицы: креаторы, площадки и настройки сбора
         </div>
       </div>
-      <button className="btn sm ghost" onClick={() => setOpen(true)}>Подробнее</button>
+      <button className="btn sm ghost" onClick={() => setOpen(true)}>Импортировать</button>
     </div>
   )
 }
