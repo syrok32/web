@@ -433,18 +433,34 @@ function mapContent(v: ContentDTO, idx?: BloggerIndex): Video {
 
 // ── Creators (real: /creators) ───────────────────────────────────────────────
 /** Все креаторы в скоупе пользователя: бэкенд отдаёт максимум 100 за запрос, листаем до total. */
-export const getCreators = async (): Promise<Creator[]> => {
+export const getCreators = async (): Promise<Creator[]> => fetchCreators(true)
+
+/**
+ * Архив креаторов. Удаление у нас мягкое: `DELETE /creators/{id}` снимает `is_active`,
+ * поэтому архив — это тот же список с `is_active=false`. В store не кладём: там живёт
+ * рабочий список, и подмена сломала бы счётчики и фильтры на других экранах.
+ */
+export const getArchivedCreators = async (): Promise<Creator[]> => fetchCreators(false)
+
+async function fetchCreators(isActive: boolean): Promise<Creator[]> {
   const PAGE = 100
   const all: CreatorDTO[] = []
   for (let offset = 0; ; offset += PAGE) {
-    const res = await http<{ total: number; items?: CreatorDTO[] }>(`/creators?limit=${PAGE}&offset=${offset}`)
+    const res = await http<{ total: number; items?: CreatorDTO[] }>(
+      `/creators?limit=${PAGE}&offset=${offset}&is_active=${isActive}`,
+    )
     const items = res.items ?? []
     all.push(...items)
     if (items.length < PAGE || all.length >= res.total) break
   }
   const list = all.map((d) => mapCreator(d))
-  store.setCreators(list)
+  if (isActive) store.setCreators(list)
   return list
+}
+
+/** Вернуть архивированного креатора в работу. */
+export const restoreCreatorApi = async (id: string): Promise<void> => {
+  await http(`/creators/${id}`, { method: 'PATCH', body: JSON.stringify({ is_active: true }) })
 }
 
 export const getCreator = async (idOrHandle: string): Promise<Creator | undefined> => {
@@ -581,10 +597,25 @@ export const deleteCreatorApi = async (id: string): Promise<void> => {
 }
 
 // ── Creator accounts + content ───────────────────────────────────────────────
-export const getCreatorAccounts = async (creatorId: string): Promise<SocialAccount[]> => {
-  const res = await http<AccountDTO[] | { items?: AccountDTO[] }>(`/creators/${creatorId}/accounts`)
+export const getCreatorAccounts = async (creatorId: string, isActive = true): Promise<SocialAccount[]> => {
+  const res = await http<AccountDTO[] | { items?: AccountDTO[] }>(
+    `/creators/${creatorId}/accounts?is_active=${isActive}`,
+  )
   const arr = Array.isArray(res) ? res : res.items ?? []
   return arr.map((a) => mapAccount(a, creatorId))
+}
+
+/**
+ * Архивировать площадку: `DELETE /bloggers/{id}` — мягкое удаление, снимает `is_active`.
+ * Данные и собранные ролики остаются, сбор по ней прекращается.
+ */
+export const archiveAccount = async (accountId: string): Promise<void> => {
+  await http(`/bloggers/${accountId}`, { method: 'DELETE' })
+}
+
+/** Вернуть площадку из архива в работу. */
+export const restoreAccount = async (accountId: string): Promise<void> => {
+  await http(`/bloggers/${accountId}`, { method: 'PATCH', body: JSON.stringify({ is_active: true }) })
 }
 
 export const addCreatorAccount = async (creatorId: string, url: string, isSearchArticles = false): Promise<void> => {

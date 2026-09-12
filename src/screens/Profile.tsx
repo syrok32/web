@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fmt, fmtFull, fmtR } from '@/lib/format'
 import type { ParseState } from '@/lib/format'
-import { ApiError, addCreatorArticle, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getCreator, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, saveAccountSchedule, startParsing } from '@/api/client'
+import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, startParsing } from '@/api/client'
 import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { useApi } from '@/lib/useApi'
@@ -17,7 +17,7 @@ import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { DAY_LABELS, fmtNextRun, scheduleSummary } from '@/lib/schedule'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
-import type { Creator, HistoryPoint, Platform, Schedule, Video, WbMode } from '@/data/types'
+import type { Creator, HistoryPoint, Platform, Schedule, SocialAccount, Video, WbMode } from '@/data/types'
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
 function WbSection({ c }: { c: Creator }) {
@@ -471,7 +471,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
 
 export function AppProfile() {
   const { handle } = useParams()
-  const { data: fetched } = useApi(() => getCreator(handle ?? ''), [handle])
+  const { data: fetched, reload: reloadCreator } = useApi(() => getCreator(handle ?? ''), [handle])
   const c = useStore(() => store.getCreator(handle ?? '')) ?? fetched
   const navigate = useNavigate()
   const toast = useToast()
@@ -487,6 +487,11 @@ export function AppProfile() {
 
   // Videos — real content for this creator (empty on a fresh workspace)
   const { data: content } = useApi(() => (c ? getCreatorContent(c.id) : Promise.resolve<Video[]>([])), [c?.id])
+  // Архив площадок: удаление мягкое, поэтому список тот же, но с is_active=false.
+  const { data: archivedAccounts, reload: reloadArchived } = useApi(
+    () => (c ? getCreatorAccounts(c.id, false) : Promise.resolve<SocialAccount[]>([])),
+    [c?.id],
+  )
   // F4.2: дневные снимки метрик — источник графика «Динамика»
   const { data: history } = useApi(() => (c ? getCreatorHistory(c.id) : Promise.resolve<HistoryPoint[]>([])), [c?.id])
 
@@ -850,8 +855,27 @@ export function AppProfile() {
                                 <Ic n="calendar" size={14} />
                                 Расписание сбора
                               </button>
-                              {/* «Обновить сейчас» (тост) и «Архивировать аккаунт» (только store) убраны:
-                                  в API нет DELETE /creators/{id}/accounts/{id} — см. F14 ⛔ в списке работ */}
+                              {/* Мягкое удаление: DELETE /bloggers/{id} снимает is_active,
+                                  собранные ролики остаются, сбор прекращается. */}
+                              <button
+                                className="fopt"
+                                style={{ color: 'var(--bad)' }}
+                                onClick={() => {
+                                  setAccountMenu(null)
+                                  if (!window.confirm(`Архивировать ${PLAT_MAP[r.p].name}? Сбор по площадке прекратится, собранные ролики останутся.`)) return
+                                  archiveAccount(r.accountId)
+                                    .then(() => {
+                                      toast.success(`${PLAT_MAP[r.p].name} в архиве`)
+                                      reloadCreator()
+                                      reloadArchived()
+                                    })
+                                    .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось архивировать площадку'))
+                                }}
+                              >
+                                <Ic n="cross" size={14} />
+                                Архивировать площадку
+                              </button>
+
                             </div>
                           </>
                         )}
@@ -869,6 +893,47 @@ export function AppProfile() {
           </div>
         </div>
       </div>
+
+      {/* ── Архив площадок ──────────────────────────────────────────────────── */}
+      {(archivedAccounts ?? []).length > 0 && (
+        <div className="glass" style={{ padding: '20px 24px' }}>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>Архив площадок</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4, marginBottom: 12 }}>
+            Сбор по ним не идёт. Собранные ролики и метрики сохранены — площадку можно вернуть в работу.
+          </div>
+          {(archivedAccounts ?? []).map((a, i) => (
+            <div
+              key={a.id}
+              style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: i ? '1px solid var(--line)' : 'none' }}
+            >
+              <Plat p={a.platform} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>{PLAT_MAP[a.platform]?.name ?? a.platform}</div>
+                <div className="num" style={{ fontSize: 11, color: 'var(--ink-4)' }}>@{a.username.replace(/^@/, '')}</div>
+              </div>
+              <span className="muted" style={{ fontSize: 11 }}>
+                {a.lastParsingDate ? `последний сбор ${a.lastParsingDate}` : 'сбора не было'}
+              </span>
+              <button
+                type="button"
+                className="btn sm ghost"
+                style={{ height: 28, fontSize: 11 }}
+                onClick={() => {
+                  restoreAccount(a.id)
+                    .then(() => {
+                      toast.success(`${PLAT_MAP[a.platform]?.name ?? a.platform} вернулась в работу`)
+                      reloadCreator()
+                      reloadArchived()
+                    })
+                    .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось вернуть площадку'))
+                }}
+              >
+                Вернуть в работу
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* ── WB артикулы ─────────────────────────────────────────────────────── */}
       {FEATURES.wb && <WbSection c={c} />}

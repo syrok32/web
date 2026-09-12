@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fmt, fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
-import { getCreators, getCreator, startParsing, deleteCreatorApi, updateCreatorApi, getCuratorOptions, ApiError } from '@/api/client'
+import { ApiError, deleteCreatorApi, getArchivedCreators, getCreator, getCreators, getCuratorOptions, restoreCreatorApi, startParsing, updateCreatorApi } from '@/api/client'
 import { store } from '@/data/store'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, ParseStatus, Plat } from '@/components/ui'
@@ -193,7 +193,13 @@ const erNum = (er: string): number => Number.parseFloat(String(er).replace(',', 
 export function AppCreators() {
   const navigate = useNavigate()
   const toast = useToast()
-  const { data: creators, loading, error, reload } = useApi(getCreators, [])
+    // Архив — это тот же список с is_active=false: удаление у нас мягкое.
+  const [archivedParam, setArchivedParam] = useUrlParam('archived', '')
+  const archived = archivedParam === 'yes'
+  const { data: creators, loading, error, reload } = useApi(
+    () => (archived ? getArchivedCreators() : getCreators()),
+    [archived],
+  )
   const { data: curatorOptions } = useApi(getCuratorOptions, [])
   // Фильтры живут в URL (ADR-003: видом таблицы можно поделиться ссылкой).
   const [q, setQ] = useUrlParam('q')
@@ -298,7 +304,26 @@ export function AppCreators() {
       enableSorting: false,
       cell: ({ row }) => (
         <div onClick={(e) => e.stopPropagation()} style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <RowMenu c={row.original} onNavigate={() => navigate('/app/profile/' + row.original.id)} onEdit={() => setEditCreator(row.original)} />
+          {archived ? (
+            // В архиве остальные действия бессмысленны: сбор по креатору не идёт.
+            <button
+              type="button"
+              className="btn sm ghost"
+              style={{ height: 28, fontSize: 11 }}
+              onClick={() => {
+                restoreCreatorApi(row.original.id)
+                  .then(() => {
+                    toast.success(row.original.name + ' вернулся в работу')
+                    reload()
+                  })
+                  .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось вернуть из архива'))
+              }}
+            >
+              Вернуть в работу
+            </button>
+          ) : (
+            <RowMenu c={row.original} onNavigate={() => navigate('/app/profile/' + row.original.id)} onEdit={() => setEditCreator(row.original)} />
+          )}
         </div>
       ),
       meta: { hideable: false },
@@ -379,6 +404,23 @@ export function AppCreators() {
         total={creators?.length}
         onReset={reset}
       />
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: -4 }}>
+        <button
+          type="button"
+          className={'chip' + (archived ? ' accent' : '')}
+          style={{ height: 26, fontSize: 11, cursor: 'pointer' }}
+          onClick={() => setArchivedParam(archived ? '' : 'yes')}
+          title="Архив — креаторы, снятые с работы; их данные и ролики сохранены"
+        >
+          {archived ? 'Показан архив' : 'Показать архив'}
+        </button>
+        {archived && (
+          <span className="muted" style={{ fontSize: 11.5 }}>
+            Сбор по ним не идёт. Вернуть в работу можно кнопкой в строке.
+          </span>
+        )}
+      </div>
 
       {loading ? (
         <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
