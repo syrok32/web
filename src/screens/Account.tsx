@@ -21,6 +21,7 @@ import { useSettings } from '@/lib/settings'
 import { exportCsv } from '@/lib/exportCsv'
 import { downloadTextPdf } from '@/lib/pdf'
 import { store } from '@/data/store'
+import { DAY_LABELS, fmtNextRun } from '@/lib/schedule'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { TeamMember } from '@/data/types'
 import type { PaymentMethod } from '@/data/store'
@@ -805,25 +806,6 @@ function SettingRow({ t, s, children }: { t: string; s?: string; children: React
 }
 
 // ── Расписание сбора пространства (F4.3, ADR-008) ───────────────────────────
-const DAY_LABELS: Array<[number, string]> = [
-  [1, 'Пн'],
-  [2, 'Вт'],
-  [3, 'Ср'],
-  [4, 'Чт'],
-  [5, 'Пт'],
-  [6, 'Сб'],
-  [7, 'Вс'],
-]
-
-/** «2026-09-13T03:00:00Z» → «13.09 в 06:00» в часовом поясе браузера. */
-function fmtNextRun(iso: string | null | undefined): string | null {
-  if (!iso) return null
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return null
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} в ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
 function WorkspaceScheduleCard() {
   const toast = useToast()
   const { user } = useAuth()

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fmt, fmtFull, fmtR } from '@/lib/format'
 import type { ParseState } from '@/lib/format'
-import { ApiError, addCreatorArticle, deleteCreatorApi, deleteCreatorArticle, getCreator, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, startParsing } from '@/api/client'
+import { ApiError, addCreatorArticle, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getCreator, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, saveAccountSchedule, startParsing } from '@/api/client'
 import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { useApi } from '@/lib/useApi'
@@ -15,8 +15,9 @@ import { EmptyState } from '@/components/States'
 import { MvpTgChannel } from '@/components/Mvp'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
+import { DAY_LABELS, fmtNextRun, scheduleSummary } from '@/lib/schedule'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
-import type { Creator, HistoryPoint, Platform, Video, WbMode } from '@/data/types'
+import type { Creator, HistoryPoint, Platform, Schedule, Video, WbMode } from '@/data/types'
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
 function WbSection({ c }: { c: Creator }) {
@@ -322,6 +323,152 @@ const fmtDay = (iso: string) => {
   return m ? `${m[3]}.${m[2]}` : iso
 }
 
+// ── Расписание отдельной площадки (F4.3, ADR-008) ───────────────────────────
+// Своё правило перекрывает правило пространства целиком, включая выключение сбора.
+// Пока своего правила нет, показываем унаследованное и помечаем это явно.
+function AccountScheduleModal({ accountId, title, onClose }: { accountId: string; title: string; onClose: () => void }) {
+  const toast = useToast()
+  const { data, loading, error, reload } = useApi(() => getAccountSchedule(accountId), [accountId])
+  const [draft, setDraft] = useState<Schedule | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (data) setDraft(data)
+  }, [data])
+
+  const s = draft
+  const patch = (p: Partial<Schedule>) => setDraft((prev) => (prev ? { ...prev, ...p } : prev))
+  const toggleDay = (day: number) =>
+    patch({
+      days: s?.days.includes(day) ? s.days.filter((d) => d !== day) : [...(s?.days ?? []), day].sort((a, b) => a - b),
+    })
+
+  const save = () => {
+    if (!s) return
+    if (s.frequency === 'weekly' && s.days.length === 0) {
+      toast.error('Выберите хотя бы один день недели')
+      return
+    }
+    setBusy(true)
+    saveAccountSchedule(accountId, s)
+      .then((saved) => {
+        setDraft(saved)
+        toast.success('Расписание площадки сохранено')
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить расписание'))
+      .finally(() => setBusy(false))
+  }
+
+  const reset = () => {
+    setBusy(true)
+    resetAccountSchedule(accountId)
+      .then((inheritedRule) => {
+        setDraft(inheritedRule)
+        toast.success('Площадка снова идёт по расписанию пространства')
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сбросить правило'))
+      .finally(() => setBusy(false))
+  }
+
+  const nextRun = fmtNextRun(s?.nextRunAt)
+
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
+      onClick={onClose}
+    >
+      <div className="glass" style={{ width: 480, padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <div className="upper" style={{ marginBottom: 8 }}>Расписание сбора</div>
+            <h2 className="disp" style={{ fontSize: 24 }}>{title}</h2>
+          </div>
+          <button className="iconbtn" style={{ width: 34, height: 34 }} onClick={onClose} aria-label="Закрыть">
+            <Ic n="cross" size={13} />
+          </button>
+        </div>
+
+        {loading && !s ? (
+          <div className="muted" style={{ fontSize: 12.5 }}>Загружаем правило…</div>
+        ) : error ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span className="muted" style={{ fontSize: 12.5 }}>Не получилось загрузить расписание.</span>
+            <button className="btn sm ghost" onClick={reload}>Повторить</button>
+          </div>
+        ) : s ? (
+          <>
+            <div className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
+              {s.inherited
+                ? 'Сейчас площадка идёт по расписанию пространства. Сохраните правило, чтобы задать ей своё.'
+                : 'У площадки своё правило — оно перекрывает расписание пространства.'}
+              {s.enabled && nextRun ? ` Следующий сбор — ${nextRun}.` : ''}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <span style={{ fontSize: 13 }}>Автоматический сбор</span>
+              <button
+                type="button"
+                className={'chip' + (s.enabled ? ' accent' : '')}
+                style={{ height: 26, fontSize: 11, cursor: 'pointer' }}
+                onClick={() => patch({ enabled: !s.enabled })}
+              >
+                {s.enabled ? 'включён' : 'выключен'}
+              </button>
+            </div>
+
+            <div className="tabs">
+              {(
+                [
+                  ['daily', 'Ежедневно'],
+                  ['weekly', 'По дням'],
+                  ['manual', 'Вручную'],
+                ] as Array<[Schedule['frequency'], string]>
+              ).map(([key, label]) => (
+                <button key={key} type="button" className={s.frequency === key ? 'active' : ''} onClick={() => patch({ frequency: key })}>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {s.frequency === 'weekly' && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {DAY_LABELS.map(([day, label]) => (
+                  <button
+                    key={day}
+                    type="button"
+                    className={'chip' + (s.days.includes(day) ? ' accent' : '')}
+                    style={{ height: 26, fontSize: 11, cursor: 'pointer' }}
+                    onClick={() => toggleDay(day)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {s.frequency !== 'manual' && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <span style={{ fontSize: 13 }}>Время запуска <span className="muted" style={{ fontSize: 11 }}>· по Москве</span></span>
+                <label className="vsearch" style={{ width: 130, minWidth: 0 }}>
+                  <input type="time" value={s.time} onChange={(e) => patch({ time: e.target.value || '06:00' })} />
+                </label>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
+              <button className="btn sm ghost" disabled={busy || s.inherited} onClick={reset} title={s.inherited ? 'У площадки и так нет своего правила' : 'Вернуть правило пространства'}>
+                Вернуть правило пространства
+              </button>
+              <button className={'btn sm primary' + (busy ? ' is-loading' : '')} disabled={busy} onClick={save}>
+                Сохранить
+              </button>
+            </div>
+          </>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 export function AppProfile() {
   const { handle } = useParams()
   const { data: fetched } = useApi(() => getCreator(handle ?? ''), [handle])
@@ -331,11 +478,12 @@ export function AppProfile() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [accountMenu, setAccountMenu] = useState<string | null>(null)
+  const [schedFor, setSchedFor] = useState<{ id: string; name: string } | null>(null)
 
   const globalSched = useStore(() => store.getSchedule())
-  const schedSummary = globalSched.enabled
-    ? `${globalSched.time} · ежедневно · ${globalSched.perDay} видео`
-    : 'выключен'
+  // Подпись из реального правила: лимит — это аккаунты за запуск, а не «видео»,
+  // и частота бывает недельной, поэтому жёсткое «ежедневно» врало (ADR-002).
+  const schedSummary = scheduleSummary(globalSched)
 
   // Videos — real content for this creator (empty on a fresh workspace)
   const { data: content } = useApi(() => (c ? getCreatorContent(c.id) : Promise.resolve<Video[]>([])), [c?.id])
@@ -417,6 +565,7 @@ export function AppProfile() {
   return (
     <Shell active="creators">
       {editOpen && <EditCreatorModal c={c} onClose={() => setEditOpen(false)} onSaved={() => {}} />}
+      {schedFor && <AccountScheduleModal accountId={schedFor.id} title={schedFor.name} onClose={() => setSchedFor(null)} />}
 
       <Topstrip
         search="Поиск…"
@@ -544,7 +693,14 @@ export function AppProfile() {
         <div style={{ display: 'flex', gap: 20, marginTop: 16, fontSize: 12, color: 'var(--ink-3)' }}>
           {c.today > 0 && <span style={{ color: 'var(--accent)' }}><Ic n="sparkle" size={12} /> +{c.today} новых сегодня</span>}
           {/* Время следующего сбора берём из реального расписания, а не «через 2 ч». */}
-          <span><Ic n="clock" size={12} /> {globalSched.enabled ? `Следующий сбор — в ${globalSched.time}` : 'Автосбор выключен'}</span>
+          <span>
+            <Ic n="clock" size={12} />{' '}
+            {globalSched.enabled
+              ? fmtNextRun(globalSched.nextRunAt)
+                ? `Следующий сбор — ${fmtNextRun(globalSched.nextRunAt)}`
+                : `Автосбор: ${schedSummary}`
+              : 'Автосбор выключен'}
+          </span>
         </div>
       </div>
 
@@ -683,6 +839,16 @@ export function AppProfile() {
                               <button className="fopt" onClick={() => { startParsing(r.accountId).catch(() => {}); toast.success(`Парсинг запущен: ${PLAT_MAP[r.p].name}`); setAccountMenu(null) }}>
                                 <Ic n="refresh" size={14} />
                                 Запустить парсинг
+                              </button>
+                              <button
+                                className="fopt"
+                                onClick={() => {
+                                  setAccountMenu(null)
+                                  setSchedFor({ id: r.accountId, name: PLAT_MAP[r.p].name })
+                                }}
+                              >
+                                <Ic n="calendar" size={14} />
+                                Расписание сбора
                               </button>
                               {/* «Обновить сейчас» (тост) и «Архивировать аккаунт» (только store) убраны:
                                   в API нет DELETE /creators/{id}/accounts/{id} — см. F14 ⛔ в списке работ */}
