@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react'
 import { fmt } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
 import { getCreators, getVideos } from '@/api/client'
+import { getProducts } from '@/api/products'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Ic, Plat } from '@/components/ui'
 import { FB_PARSE, FB_PERIOD, FB_PLATFORM, FilterBar, fbCreatorOpts, fbCuratorOpts, fbTagOpts, filterVideos } from '@/components/Filters'
@@ -98,6 +99,14 @@ const erValue = (er: string) => parseFloat(er.replace(',', '.')) || 0
 export function AppVideos() {
   const { data: videos, loading, error, reload } = useApi(getVideos, [])
   const { data: creators } = useApi(getCreators, [])
+  // Справочник продуктов: артикул в ролике сам по себе ничего не говорит —
+  // название продукта берём из него. null = витрины ещё нет, колонка молчит.
+  const { data: products } = useApi(getProducts, [])
+  const productByArticle = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const p of products ?? []) for (const a of p.articles) m.set(a.art.toLowerCase(), p.name)
+    return m
+  }, [products])
   const toast = useToast()
   const [q, setQ] = useState('')
   const [platform, setPlatform] = useState('all')
@@ -276,6 +285,34 @@ export function AppVideos() {
         )
       },
       meta: { label: 'Артикул' },
+    },
+    {
+      id: 'product',
+      header: 'Продукт',
+      enableSorting: false,
+      // Один ролик может упоминать несколько продуктов — показываем все,
+      // а артикул вне справочника честно молчит, а не выдаёт себя за продукт.
+      cell: ({ row }) => {
+        const names = Array.from(
+          new Set(
+            row.original.art
+              .split(',')
+              .map((a) => productByArticle.get(a.trim().toLowerCase()))
+              .filter((n): n is string => Boolean(n)),
+          ),
+        )
+        if (names.length === 0) return <span className="muted">—</span>
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {names.map((n) => (
+              <span key={n} style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                {n}
+              </span>
+            ))}
+          </div>
+        )
+      },
+      meta: { label: 'Продукт' },
     },
     {
       id: 'curator',
