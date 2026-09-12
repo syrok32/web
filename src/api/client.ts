@@ -466,13 +466,21 @@ export const restoreCreatorApi = async (id: string): Promise<void> => {
   await http(`/creators/${id}`, { method: 'PATCH', body: JSON.stringify({ is_active: true }) })
 }
 
+/** UUID из адресной строки — это id креатора; всё остальное считаем хэндлом. */
+const looksLikeId = (v: string): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+
 export const getCreator = async (idOrHandle: string): Promise<Creator | undefined> => {
   let id = idOrHandle
-  if (idOrHandle.startsWith('@')) {
-    let cached = store.getCreator(idOrHandle)
+  // Экран профиля открывается по хэндлу, причём без «@» (/app/profile/dima.losev).
+  // Раньше резолвился только вариант с «@», и запрос уходил на несуществующий
+  // адрес: карточка оставалась на неполной записи из списка, без привязок.
+  if (!looksLikeId(idOrHandle)) {
+    const key = idOrHandle.startsWith('@') ? idOrHandle : '@' + idOrHandle
+    let cached = store.getCreator(key) ?? store.getCreator(idOrHandle)
     if (!cached) {
       await getCreators()
-      cached = store.getCreator(idOrHandle)
+      cached = store.getCreator(key) ?? store.getCreator(idOrHandle)
     }
     if (!cached) return undefined
     id = cached.id

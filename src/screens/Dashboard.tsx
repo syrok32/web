@@ -64,7 +64,7 @@ function PlatformGauge({ plats, periodLabel, share }: { plats: Platform[]; perio
   const sum = rows.reduce((s, [, v]) => s + v, 0)
   const total = sum || 1
   return (
-    <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+    <div className="glass" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', padding: '22px 28px 4px' }}>
         <div>
           <div style={{ fontSize: 16, fontWeight: 600 }}>Доля площадок</div>
@@ -82,7 +82,9 @@ function PlatformGauge({ plats, periodLabel, share }: { plats: Platform[]; perio
           Выберите хотя бы одну площадку в фильтре «Площадки».
         </div>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 28, padding: '4px 28px 26px' }}>
+        // flex: 1 — содержимое занимает высоту карточки, а не липнет к шапке,
+        // оставляя пустую полосу снизу, когда соседняя карточка выше.
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 28, padding: '4px 28px 26px' }}>
           <DonutGauge
             size={244}
             center={fmt(sum)}
@@ -560,7 +562,9 @@ export function AppDashboard() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 16, alignItems: 'start' }}>
+      {/* stretch, а не start: карточки в ряду были разной высоты (477 и 304),
+          и правая обрывалась ступенькой посреди ряда. */}
+      <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 16, alignItems: 'stretch' }}>
       <div className="glass" style={{ padding: 28 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
           <div>

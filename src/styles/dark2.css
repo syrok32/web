@@ -29,11 +29,24 @@
 @keyframes shimmer { 100% { transform: translateX(100%); } }
 
 /* ── Empty / error blocks ───────────────────────────────────────────────── */
-.state-block { display: flex; flex-direction: column; align-items: center; text-align: center;
-  padding: 56px 32px; gap: 16px; }
-.state-ico { width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center;
-  background: var(--fill-1); border: 1px solid var(--line-2); color: var(--ink-3); }
+/* Пустое состояние — это состояние продукта, а не дыра в макете: плотнее по
+   вертикали, с тихим брендовым свечением за иконкой, чтобы блок читался как
+   задуманный, а не как незагрузившийся. */
+.state-block { position: relative; display: flex; flex-direction: column; align-items: center;
+  text-align: center; padding: 40px 32px; gap: 12px; }
+.state-block::before {
+  content: ""; position: absolute; top: 26px; left: 50%; width: 220px; height: 120px;
+  transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(60% 60% at 50% 40%, var(--accent-soft), transparent 70%);
+  opacity: 0.7;
+}
+.state-block > * { position: relative; }
+.state-ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  background: var(--fill-1); border: 1px solid var(--line-2); color: var(--ink-3);
+  box-shadow: inset 0 1px 0 var(--glass-sheen); }
+.state-block .disp { font-size: 20px !important; letter-spacing: -0.02em; }
 .state-ico.bad { background: rgba(255,94,94,0.1); border-color: transparent; color: var(--bad); }
+.state-block:has(.state-ico.bad)::before { background: radial-gradient(60% 60% at 50% 40%, rgba(255,94,94,0.12), transparent 70%); }
 
 /* ── Metric grid (per-platform / summary) ───────────────────────────────── */
 .mgrid { display: grid; gap: 1px; background: var(--line); border-radius: var(--r); overflow: hidden; }

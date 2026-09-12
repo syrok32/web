@@ -598,7 +598,9 @@ export function AppProductDetail() {
       )}
 
       {/* ── график + топ креаторов ───────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 16, alignItems: 'start' }}>
+      {/* stretch: «Топ креаторов» обрывался на 170 px рядом с графиком на 300 —
+          ряд читался как незаконченный. */}
+      <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 16, alignItems: 'stretch' }}>
         {/* Ролики и заказы по дням */}
         <div className="glass" style={{ padding: 28 }}>
           <CardHead

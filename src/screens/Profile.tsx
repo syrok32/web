@@ -479,7 +479,11 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
 export function AppProfile() {
   const { handle } = useParams()
   const { data: fetched, reload: reloadCreator } = useApi(() => getCreator(handle ?? ''), [handle])
-  const c = useStore(() => store.getCreator(handle ?? '')) ?? fetched
+  const cached = useStore(() => store.getCreator(handle ?? ''))
+  // В списке креаторов привязок нет — только счётчик и коды площадок, поэтому
+  // запись из кэша неполная: экран писал «нет привязанных аккаунтов» рядом с
+  // двумя тысячами просмотров в шапке. Привязки берём из детального ответа.
+  const c = cached ? { ...cached, accounts: fetched?.accounts?.length ? fetched.accounts : cached.accounts } : fetched
   const navigate = useNavigate()
   const toast = useToast()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -525,7 +529,7 @@ export function AppProfile() {
     fol: fmtR(a.followers),
     vid: a.stats.videos,
     views: fmtR(a.stats.views),
-    viewsN: a.stats.views / 1_000_000,
+    viewsN: a.stats.views,
     likes: fmt(a.stats.likes),
     com: fmt(a.stats.comments),
     rep: fmt(a.stats.shares),
@@ -543,7 +547,9 @@ export function AppProfile() {
     c: PLAT_SHARE_COLOR[r.p] ?? '#888',
     pct: (r.viewsN / platDiv) * 100,
   }))
-  const fmtM = (v: number) => (v > 0 ? v.toFixed(1).replace('.', ',') + 'M' : '0')
+  // Адаптивный формат вместо жёстких миллионов: две тысячи просмотров
+  // показывались как «0,0M» — то же, что чинили на дашборде.
+  const fmtM = (v: number) => (v > 0 ? fmt(v) : '0')
   const rawRows = (content ?? []).slice(0, 12)
 
   // Единственные реальные «события» по креатору — состояние парсинга его аккаунтов
