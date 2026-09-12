@@ -492,7 +492,7 @@ export function SheetsImport({ variant = 'card' }: { variant?: 'card' | 'row' | 
 // ── Quota gauge ────────────────────────────────────────────────────────────────
 export function QuotaGauge() {
   useStore(() => store.getVersion())
-  const { used, limit, pct, remaining, purchased } = store.getQuota()
+  const { used, limit, pct, remaining, purchased, pool } = store.getQuota()
   const color = pct >= 90 ? 'var(--red, #ff6b6b)' : pct >= 70 ? '#f2c94c' : 'var(--accent-2)'
   const fmt2 = (n: number) => n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K' : String(n)
   // Показываем ОСТАТОК всего пула: месячный лимит + купленные кредиты.
@@ -503,7 +503,7 @@ export function QuotaGauge() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <span style={{ fontSize: 11, color: 'var(--ink-4)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Кредиты</span>
         <span className="num" style={{ fontSize: 11, color: pct >= 70 ? color : 'var(--ink-3)' }}>
-          {fmt2(remaining)}{limit + purchased > 0 && <span style={{ color: 'var(--ink-4)' }}> / {fmt2(limit + purchased)}</span>}
+          {fmt2(remaining)}{pool > 0 && <span style={{ color: 'var(--ink-4)' }}> / {fmt2(pool)}</span>}
         </span>
       </div>
       <div style={{ height: 5, borderRadius: 999, background: 'var(--line-2)', overflow: 'hidden' }}>

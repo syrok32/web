@@ -298,6 +298,8 @@ export interface QuotaState {
   remaining: number
   /** купленные кредиты (не сгорают в конце месяца) */
   purchased: number
+  /** весь пул цикла: месячный лимит + купленные; по нему считается процент */
+  pool: number
 }
 
 export interface Tier {

@@ -611,9 +611,11 @@ export function AppBilling() {
           <div style={{ marginTop: 26 }}>
             {/* Единственная реальная цифра здесь — квота из /me/quota; «64 % видео» и «41 % AI» были литералами */}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 8 }}>
-              <span className="muted">Кредиты · мес</span>
+              <span className="muted" title="Месячный лимит плюс купленные кредиты">
+                Кредиты · пул
+              </span>
               <span className="num" style={{ whiteSpace: 'nowrap' }}>
-                {quota.used.toLocaleString('ru-RU')} из {quota.limit.toLocaleString('ru-RU')}
+                {quota.used.toLocaleString('ru-RU')} из {quota.pool.toLocaleString('ru-RU')}
               </span>
             </div>
             <div style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden' }}>
@@ -666,7 +668,7 @@ export function AppBilling() {
             <div className="upper" style={{ fontSize: 11, marginBottom: 6 }}>Квота этого месяца</div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
               <span className="disp" style={{ fontSize: 32 }}>{quota.used.toLocaleString('ru')}</span>
-              <span className="muted" style={{ fontSize: 14 }}>/ {quota.limit.toLocaleString('ru')} кредитов</span>
+              <span className="muted" style={{ fontSize: 14 }}>/ {quota.pool.toLocaleString('ru')} кредитов</span>
             </div>
           </div>
           <span style={{ padding: '3px 10px', borderRadius: 999, background: quota.pct >= 70 ? quotaColor + '22' : 'var(--accent-soft)', color: quota.pct >= 70 ? quotaColor : 'var(--accent-2)', fontSize: 12, fontWeight: 600 }}>
@@ -678,9 +680,11 @@ export function AppBilling() {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
           {([
-            ['Использовано', 'кредитов за месяц', quota.used],
-            ['Лимит', 'кредитов в месяц', quota.limit],
-            ['Осталось', String(quota.limit - quota.used) + ' кред.', quota.limit - quota.used],
+            // Пул, а не месячный лимит: воркспейс без тарифа, но с купленными
+            // кредитами показывал «0 из 0» рядом с «500 / 500» в меню.
+            ['Использовано', 'кредитов за цикл', quota.used],
+            ['Лимит', 'месяц + купленные', quota.pool],
+            ['Осталось', String(quota.remaining) + ' кред.', quota.remaining],
           ] as [string, string, number][]).map(([l, sub, v]) => (
             <div key={l} style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '12px 14px' }}>
               <div className="muted" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{l}</div>

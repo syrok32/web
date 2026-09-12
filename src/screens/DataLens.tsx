@@ -30,7 +30,9 @@ export function AppDataLens() {
   const seriesViews = summary?.series.map((p) => p.views) ?? []
 
   const engagement = creators.reduce((s, c) => s + c.likes + c.comments + c.shares, 0)
-  const accounts = creators.reduce((s, c) => s + c.accounts.length, 0)
+  // Список креаторов не всегда тянет сами привязки, но площадки у него есть:
+  // раньше метрика показывала прочерк при подключённых площадках.
+  const accounts = creators.reduce((s, c) => s + (c.accounts.length || c.plats.length), 0)
 
   const signPct = (n: number) => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(1).replace('.', ',') + '%'
   const erStr = avgEr > 0 ? avgEr.toFixed(1).replace('.', ',') + '%' : '—'

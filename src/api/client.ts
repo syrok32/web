@@ -739,7 +739,7 @@ export const getQuota = async (): Promise<QuotaState> => {
   // Без этого воркспейс без месячного тарифа, но с купленными кредитами показывал «0 / 0».
   const pool = limit + purchased
   const used = Math.max(0, pool - remaining)
-  const q: QuotaState = { used, limit, purchased, remaining, pct: pool > 0 ? Math.round((used / pool) * 100) : 0 }
+  const q: QuotaState = { used, limit, purchased, remaining, pool, pct: pool > 0 ? Math.round((used / pool) * 100) : 0 }
   store.setQuota(q)
   return q
 }

@@ -135,7 +135,7 @@ const QUOTA_COST: Record<QuotaAction, number> = { video: 1, profile: 2, reparse:
 let billing: Billing = clone(SEED_BILLING)
 
 // Real quota hydrated from GET /me/quota (null until loaded → billing fallback).
-const EMPTY_QUOTA: QuotaState = Object.freeze({ used: 0, limit: 0, pct: 0, remaining: 0, purchased: 0 })
+const EMPTY_QUOTA: QuotaState = Object.freeze({ used: 0, limit: 0, pct: 0, remaining: 0, purchased: 0, pool: 0 })
 let realQuota: QuotaState | null = null
 
 // pending selection while the user moves through the Pay flow (select → checkout
