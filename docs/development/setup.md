@@ -95,6 +95,7 @@ npm run dev                      # → http://localhost:5173
 # ── 1. clients-layer: поднять его стек (исходники вне этого репо) ───────────
 # Ожидаемые контейнеры после старта:
 #   clients_layer_app, clients_layer_parser_events_worker,
+#   clients_layer_outbox_worker, clients_layer_scheduler_worker,
 #   clients_layer_migrate* (Exited 0 — норма), postgres,
 #   clickhouse-server, rabbitmq, parser-rabbitmq
 docker ps --format '{{.Names}}\t{{.Status}}\t{{.Ports}}'
@@ -123,7 +124,12 @@ curl -s http://localhost:8000/api-v2/openapi.json | head -c 200   # провер
      application:           { environment: *hosts }
      parser-events-worker:  { environment: *hosts }
      outbox-worker:         { environment: *hosts }
+     scheduler-worker:      { environment: *hosts }   # F4.3 — иначе не видит базу
    ```
+
+   Сервис в списке должен быть КАЖДЫЙ: пропущенный сервис поднимется с хостами из
+   `.env` (то есть с `localhost`) и будет падать на подключении к Postgres. Ровно так
+   и вышло 2026-09-12 с новым `scheduler-worker`.
 
    ```bash
    cd /Users/step/Documents/client
@@ -146,7 +152,9 @@ curl -s http://localhost:8000/api-v2/openapi.json | head -c 200   # провер
 
 ```bash
 # ── 2. Парсер: локальный стек ───────────────────────────────────────────────
-cd /Users/step/PycharmProjects/parsersocialmedia-develop
+# Настоящий парсер — здесь. Каталоги PycharmProjects/parsersocialmedia* — это СТАРЫЙ
+# продукт на Google-таблицах: источник бизнес-логики, только для чтения.
+cd /Users/step/Documents/parser/parser
 poetry install                                  # зависимости (Python >=3.12,<3.15)
 cp <откуда-то> .env                             # см. §4.3 — обязательные переменные
 docker compose -f docker-compose.local.yml up -d --build
@@ -154,6 +162,15 @@ docker compose -f docker-compose.local.yml up -d --build
 #           celery, celery-beat, clickhouse
 docker logs -f parser_app
 ```
+
+### Прод-контур: что отличается от локального
+
+- Образы клиентского слоя и парсера запускаются не от root (uid 10001). Если монтируете
+  в контейнер каталог с хоста, он должен быть доступен этому пользователю на запись,
+  иначе процесс не сможет писать туда, куда писал раньше.
+- В `docker-compose.prod.yml` порты Postgres и ClickHouse наружу не публикуются.
+  Доступ — по имени сервиса внутри сети compose; для разовых работ `docker exec`
+  или SSH-туннель, а не открытый порт.
 
 ```bash
 # ── 3. Миграции (внутри compose выполняются сами, вручную — так) ────────────
