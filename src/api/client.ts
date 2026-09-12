@@ -708,39 +708,74 @@ export const getQuota = async (): Promise<QuotaState> => {
   return q
 }
 
-// ── Workspace schedule (real: /workspace/schedule) ───────────────────────────
+// ── Расписание сбора (real: /workspace/schedule, /bloggers/{id}/schedule) ────
+// F4.3 (ADR-008): у пространства одно общее правило, у аккаунта может быть своё.
+// Своё правило перекрывает общее целиком; если его нет, ответ помечен inherited.
 interface ScheduleDTO {
-  enabled: boolean
+  scope: 'workspace' | 'account'
+  user_blogger_id: string | null
+  is_enabled: boolean
   frequency: string
-  time: string | null
+  /** 'HH:MM:SS' */
+  run_at_time: string
+  days_of_week: number[] | null
   limit_per_day: number | null
-  days: number[] | null
+  next_run_at: string | null
+  last_run_at: string | null
+  inherited: boolean
 }
+
+const mapSchedule = (d: ScheduleDTO): Schedule => ({
+  enabled: d.is_enabled,
+  frequency: (d.frequency as Schedule['frequency']) || 'manual',
+  time: (d.run_at_time ?? '06:00').slice(0, 5),
+  // null у бэкенда — «без ограничения»; в модели это 0, а не выдуманные 30.
+  perDay: d.limit_per_day ?? 0,
+  days: d.days_of_week ?? [],
+  nextRunAt: d.next_run_at,
+  lastRunAt: d.last_run_at,
+  inherited: d.inherited,
+  scope: d.scope,
+})
+
+const scheduleBody = (s: Schedule) => ({
+  is_enabled: s.enabled,
+  frequency: s.frequency,
+  run_at_time: s.time.length === 5 ? `${s.time}:00` : s.time,
+  // Дни нужны только недельному правилу; для остальных бэкенд ждёт null.
+  days_of_week: s.frequency === 'weekly' ? s.days : null,
+  limit_per_day: s.perDay > 0 ? s.perDay : null,
+})
+
 export const getSchedule = async (): Promise<Schedule> => {
-  const d = await http<ScheduleDTO>('/workspace/schedule')
-  const s: Schedule = {
-    enabled: d.enabled,
-    frequency: (d.frequency as Schedule['frequency']) || 'manual',
-    time: d.time ?? '06:00',
-    perDay: d.limit_per_day ?? 30,
-    days: d.days ?? [],
-  }
+  const s = mapSchedule(await http<ScheduleDTO>('/workspace/schedule'))
   store.setSchedule(s)
   return s
 }
-export const saveSchedule = async (s: Schedule): Promise<void> => {
-  await http('/workspace/schedule', {
-    method: 'PUT',
-    body: JSON.stringify({
-      enabled: s.enabled,
-      frequency: s.frequency,
-      time: s.time,
-      limit_per_day: s.perDay,
-      days: s.days,
-    }),
-  })
-  store.setSchedule(s)
+
+export const saveSchedule = async (s: Schedule): Promise<Schedule> => {
+  const saved = mapSchedule(
+    await http<ScheduleDTO>('/workspace/schedule', { method: 'PUT', body: JSON.stringify(scheduleBody(s)) }),
+  )
+  store.setSchedule(saved)
+  return saved
 }
+
+/** Расписание одного аккаунта: своё либо унаследованное от пространства. */
+export const getAccountSchedule = async (accountId: string): Promise<Schedule> =>
+  mapSchedule(await http<ScheduleDTO>(`/bloggers/${accountId}/schedule`))
+
+export const saveAccountSchedule = async (accountId: string, s: Schedule): Promise<Schedule> =>
+  mapSchedule(
+    await http<ScheduleDTO>(`/bloggers/${accountId}/schedule`, {
+      method: 'PUT',
+      body: JSON.stringify(scheduleBody(s)),
+    }),
+  )
+
+/** Снять своё правило аккаунта — он вернётся к расписанию пространства. */
+export const resetAccountSchedule = async (accountId: string): Promise<Schedule> =>
+  mapSchedule(await http<ScheduleDTO>(`/bloggers/${accountId}/schedule`, { method: 'DELETE' }))
 
 // ── WB sales (content → Wildberries) ────────────────────────────────────────
 

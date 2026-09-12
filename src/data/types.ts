@@ -90,13 +90,20 @@ export interface SocialAccount {
 /** Per-creator auto-collect schedule (when/how often parsing runs). */
 export interface Schedule {
   enabled: boolean
-  /** HH:MM 24h */
+  /** HH:MM 24h, локальное время Москвы (ADR-008) */
   time: string
-  /** max videos pulled per day */
+  /** ограничение аккаунтов за один запуск; 0 — без ограничения */
   perDay: number
-  /** active weekdays, 0=Пн … 6=Вс */
+  /** дни недели: 1=Пн … 7=Вс — как в API, чтобы не путать нумерацию при передаче */
   days: number[]
   frequency: 'daily' | 'weekly' | 'manual'
+  /** ISO момента следующего запуска; null — автозапуска нет */
+  nextRunAt?: string | null
+  /** ISO последнего срабатывания */
+  lastRunAt?: string | null
+  /** для аккаунта: своего правила нет, показано правило пространства */
+  inherited?: boolean
+  scope?: 'workspace' | 'account'
 }
 
 /** WB substitute article bound to a creator (moat: content → Wildberries sales). */

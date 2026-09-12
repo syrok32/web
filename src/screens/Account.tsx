@@ -1,15 +1,15 @@
 // Account.tsx — Команда · Оплата · Настройки. From dark-pages.jsx.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DATALENS_PRICE, TIERS } from '@/data'
 
 // Эндпоинта истории счетов в API нет — список пуст, пока не подключена оплата (F3).
 const INVOICES: Array<{ d: string; n: string; sum: string; st: string }> = []
-import type { Invite, InviteRole, Platform } from '@/data'
+import type { Invite, InviteRole, Platform, Schedule } from '@/data'
 import { useApi } from '@/lib/useApi'
-import { getTeam, getInvites, createInvite as apiCreateInvite, revokeInvite as apiRevokeInvite, deleteTeamMember, setCuratorManager, ApiError } from '@/api/client'
+import { ApiError, createInvite as apiCreateInvite, deleteTeamMember, getInvites, getSchedule, getTeam, revokeInvite as apiRevokeInvite, saveSchedule, setCuratorManager } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { priceNum } from '@/lib/format'
 import { Shell, Topstrip } from '@/components/Shell'
@@ -48,11 +48,6 @@ const PARSE_PLATFORM_ROWS: ReadonlyArray<readonly [Platform, string, string]> = 
   ['DZ', 'Дзен', 'Поддерживается парсером'],
 ]
 
-// Расписание сбора для всего пространства бэкенд не отдаёт: GET /workspace/schedule
-// → 404, в openapi.json живого API (36 маршрутов) такого пути нет вовсе. Реальны
-// только настройки парсинга на уровне аккаунта (GET|PATCH /bloggers/{id}/parsing)
-// и разовый запуск (POST /parsing-jobs). Поэтому секция ниже — не рабочая, а честная.
-const SYNC_NOT_WIRED = 'В API кабинета пока нет расписания на уровне пространства — периодичность задаётся в карточке креатора'
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 function Toggle({ on, onClick, disabled, title }: { on: boolean; onClick?: () => void; disabled?: boolean; title?: string }) {
@@ -809,6 +804,183 @@ function SettingRow({ t, s, children }: { t: string; s?: string; children: React
   )
 }
 
+// ── Расписание сбора пространства (F4.3, ADR-008) ───────────────────────────
+const DAY_LABELS: Array<[number, string]> = [
+  [1, 'Пн'],
+  [2, 'Вт'],
+  [3, 'Ср'],
+  [4, 'Чт'],
+  [5, 'Пт'],
+  [6, 'Сб'],
+  [7, 'Вс'],
+]
+
+/** «2026-09-13T03:00:00Z» → «13.09 в 06:00» в часовом поясе браузера. */
+function fmtNextRun(iso: string | null | undefined): string | null {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} в ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function WorkspaceScheduleCard() {
+  const toast = useToast()
+  const { user } = useAuth()
+  // Менять расписание пространства может владелец или менеджер — так же решает бэкенд.
+  const canEdit = user?.teamRole === 'owner' || user?.teamRole === 'manager'
+  const { data, loading, error, reload } = useApi(getSchedule, [])
+  const [draft, setDraft] = useState<Schedule | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (data) setDraft(data)
+  }, [data])
+
+  const s = draft
+  const patch = (p: Partial<Schedule>) => setDraft((prev) => (prev ? { ...prev, ...p } : prev))
+  const toggleDay = (day: number) =>
+    patch({ days: s?.days.includes(day) ? s.days.filter((d) => d !== day) : [...(s?.days ?? []), day].sort() })
+
+  const save = () => {
+    if (!s) return
+    if (s.frequency === 'weekly' && s.days.length === 0) {
+      toast.error('Выберите хотя бы один день недели')
+      return
+    }
+    setBusy(true)
+    saveSchedule(s)
+      .then((saved) => {
+        setDraft(saved)
+        toast.success(saved.enabled ? 'Расписание сохранено' : 'Автосбор выключен')
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить расписание'))
+      .finally(() => setBusy(false))
+  }
+
+  const nextRun = fmtNextRun(s?.nextRunAt)
+
+  return (
+    <div className="glass" style={{ padding: '20px 28px 6px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 500 }}>Автосбор</div>
+        {s?.enabled && nextRun ? (
+          <span className="chip accent" style={{ height: 24, fontSize: 11 }}>
+            <span className="dot" />
+            Следующий сбор — {nextRun}
+          </span>
+        ) : (
+          <span className="chip muted" style={{ height: 24, fontSize: 11 }}>
+            <span className="dot" />
+            Выключен
+          </span>
+        )}
+      </div>
+      <div className="muted" style={{ fontSize: 12, lineHeight: 1.65, padding: '2px 0 14px' }}>
+        Общее правило пространства: когда запускать сбор по всем аккаунтам. Отдельному аккаунту можно задать своё
+        правило в карточке креатора — оно перекрывает общее.
+      </div>
+
+      {loading && !s ? (
+        <div className="muted" style={{ fontSize: 12.5, padding: '8px 0 16px' }}>Загружаем расписание…</div>
+      ) : error ? (
+        <div style={{ padding: '8px 0 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span className="muted" style={{ fontSize: 12.5 }}>Не получилось загрузить расписание.</span>
+          <button className="btn sm ghost" onClick={reload}>Повторить</button>
+        </div>
+      ) : s ? (
+        <div style={{ opacity: canEdit ? 1 : 0.6 }}>
+          <SettingRow t="Автоматический сбор" s="Запускать парсинг по расписанию, без ручного запуска">
+            <Toggle
+              on={s.enabled}
+              disabled={!canEdit}
+              title={canEdit ? undefined : 'Менять расписание пространства может владелец или менеджер'}
+              onClick={() => patch({ enabled: !s.enabled })}
+            />
+          </SettingRow>
+
+          <SettingRow t="Частота" s="Каждый день или по выбранным дням недели">
+            <div className="tabs">
+              {(
+                [
+                  ['daily', 'Ежедневно'],
+                  ['weekly', 'По дням'],
+                  ['manual', 'Вручную'],
+                ] as Array<[Schedule['frequency'], string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={s.frequency === key ? 'active' : ''}
+                  disabled={!canEdit}
+                  onClick={() => patch({ frequency: key })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </SettingRow>
+
+          {s.frequency === 'weekly' && (
+            <SettingRow t="Дни недели" s="В какие дни запускать сбор">
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {DAY_LABELS.map(([day, label]) => (
+                  <button
+                    key={day}
+                    type="button"
+                    className={'chip' + (s.days.includes(day) ? ' accent' : '')}
+                    style={{ height: 26, fontSize: 11, cursor: canEdit ? 'pointer' : 'not-allowed' }}
+                    disabled={!canEdit}
+                    onClick={() => toggleDay(day)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </SettingRow>
+          )}
+
+          {s.frequency !== 'manual' && (
+            <SettingRow t="Время запуска" s="Московское время">
+              <label className="vsearch" style={{ width: 120, minWidth: 0 }}>
+                <input
+                  type="time"
+                  value={s.time}
+                  disabled={!canEdit}
+                  onChange={(e) => patch({ time: e.target.value || '06:00' })}
+                />
+              </label>
+            </SettingRow>
+          )}
+
+          <SettingRow t="Не больше аккаунтов за запуск" s="0 — без ограничения; бережёт кредиты на больших командах">
+            <label className="vsearch" style={{ width: 120, minWidth: 0 }}>
+              <input
+                type="number"
+                min={0}
+                max={500}
+                value={s.perDay}
+                disabled={!canEdit}
+                onChange={(e) => patch({ perDay: Math.max(0, Math.min(500, Number(e.target.value) || 0)) })}
+              />
+            </label>
+          </SettingRow>
+
+          <div style={{ padding: '14px 0 16px', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button className={'btn sm primary' + (busy ? ' is-loading' : '')} disabled={!canEdit || busy} onClick={save}>
+              Сохранить расписание
+            </button>
+            {!canEdit && (
+              <span className="muted" style={{ fontSize: 11.5 }}>
+                Менять расписание пространства может владелец или менеджер
+              </span>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export function AppSettings() {
   const toast = useToast()
   const navigate = useNavigate()
@@ -863,47 +1035,7 @@ export function AppSettings() {
             </label>
           </div>
 
-          <div className="glass" style={{ padding: '20px 28px 6px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
-              <div style={{ fontSize: 15, fontWeight: 500 }}>Синхронизация</div>
-              <span className="chip muted" style={{ height: 24, fontSize: 11 }}>
-                <span className="dot" />
-                Не подключено
-              </span>
-            </div>
-            <div className="muted" style={{ fontSize: 12, lineHeight: 1.65, padding: '2px 0 14px' }}>
-              Расписание пока настраивается только на уровне отдельного аккаунта. Общая частота сбора появится, когда бэкенд отдаст
-              эндпоинт расписания пространства. Пока периодичность и глубину сбора задавайте в карточке креатора — по каждой площадке
-              отдельно, там же запускается разовый обход.
-            </div>
-
-            {/* Контролы оставлены как макет будущей настройки: выключены и приглушены,
-                чтобы нельзя было «настроить» то, чего бэкенд не принимает. */}
-            <div style={{ opacity: 0.5 }}>
-              <SettingRow t="Частота обновления" s="Как часто собирать метрики площадок">
-                <div className="tabs" title={SYNC_NOT_WIRED}>
-                  {(['1 ч', '4 ч', '12 ч'] as const).map((l) => (
-                    <button key={l} type="button" disabled aria-disabled="true" style={{ cursor: 'not-allowed' }}>
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </SettingRow>
-              <SettingRow t="Ночной полный парсинг" s="Глубокая перепроверка всех роликов ночью">
-                <Toggle on={false} disabled title={SYNC_NOT_WIRED} />
-              </SettingRow>
-              <SettingRow t="Автодобавление новых роликов" s="Найденные ролики сразу попадают в ленту">
-                <Toggle on={false} disabled title={SYNC_NOT_WIRED} />
-              </SettingRow>
-            </div>
-
-            <div style={{ padding: '14px 0 16px', borderTop: '1px solid var(--line)' }}>
-              <button className="btn sm ghost" onClick={() => navigate('/app/creators')}>
-                <Ic n="user" size={12} />
-                К креаторам — настроить сбор по площадке
-              </button>
-            </div>
-          </div>
+          <WorkspaceScheduleCard />
 
           <div className="glass" style={{ padding: '20px 28px 6px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>

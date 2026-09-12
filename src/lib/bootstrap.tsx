@@ -4,7 +4,7 @@
 
 import { useEffect } from 'react'
 import { useAuth } from '@/lib/auth'
-import { getCreators, getMe, getQuota } from '@/api/client'
+import { getCreators, getMe, getQuota, getSchedule } from '@/api/client'
 import { store } from '@/data/store'
 
 export function SessionBootstrap() {
@@ -16,8 +16,9 @@ export function SessionBootstrap() {
     // /me/quota — только владелец (OwnerUserDep); остальным роль даёт 403.
     if (teamRole === 'owner') void getQuota().catch(() => {})
     // Креаторы в скоупе роли — для сотрудников (владелец/менеджер/куратор).
-    // Расписание (/workspace/schedule) не запрашиваем, пока его нет в API (F4.3) — иначе 404 на каждом входе.
     if (role === 'team') void getCreators().catch(() => {})
+    // Расписание пространства (F4.3): им подписан «следующий сбор» в карточке креатора.
+    if (role === 'team') void getSchedule().catch(() => {})
     // Дата последних данных — для честного чипа в шапке (вместо «Синхронизировано N мин назад»).
     void getMe().then((me) => store.setLastParsedAt(me.lastParsedAt)).catch(() => {})
   }, [isAuthenticated, role, teamRole])

@@ -22,6 +22,7 @@
 | Команда | `GET /team/members` (с `manager_user_id`), `DELETE /team/members/{id}`, `PATCH /team/members/{id}` `{manager_user_id}` | owner (PATCH/DELETE) |
 | Креаторы | `GET /creators?limit≤100&offset`, `POST /creators` `{display_name, curator_id?, tags?}` (без email), `GET/PATCH/DELETE /creators/{id}`, `GET/POST /creators/{id}/accounts`, `GET /creators/{id}/content`, `POST /creators/{id}/invite` `{email, expires_in_days}` + `Idempotency-Key` | staff |
 | Парсинг | `POST /parsing-jobs` `{user_blogger_id}` + `Idempotency-Key`, `GET /parsing-jobs`, `GET /parsing-jobs/{id}`, `GET/PATCH /bloggers/{id}/parsing`, `GET /bloggers?limit≤100` | staff |
+| Расписание | `GET/PUT /workspace/schedule` (PUT — владелец·менеджер), `GET/PUT/DELETE /bloggers/{id}/schedule` (DELETE — вернуть аккаунт к правилу пространства) | staff |
 | Аналитика | `GET /analytics/summary`, `GET /analytics/content` | staff |
 | Креатор (портал) | `GET /creator/results`, `GET /creator/results/summary` | creator |
 | Квота | `GET /me/quota` | **только owner** |
@@ -42,7 +43,7 @@
 ## Удалено / не существует
 
 `/team/join` (→ `/team/invites/accept`), `/portal/token-login` (креатор входит по email+паролю),
-`/bloggers/{id}/reparse` (→ `/parsing-jobs`), `/workspace/schedule` (расписание — F4.3),
+`/bloggers/{id}/reparse` (→ `/parsing-jobs`),
 `DELETE /team/invites/{token}` (→ по id).
 
 ## Правила
