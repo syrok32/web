@@ -1,0 +1,33 @@
+# Проверки веба на каждый push и pull request.
+#
+# e2e сюда НЕ вынесены осознанно: `npm run test:e2e` ходит в живой стек
+# (FastAPI + Postgres + ClickHouse + RabbitMQ) и регистрирует владельца через API.
+# Поднимать всю тройку в сборке — отдельная задача (F8); пока e2e гоняются локально
+# по инструкции в docs/development/setup.md. Лучше честно не запускать, чем
+# запускать «зелёный» прогон, который на самом деле ничего не проверяет.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      # ci, а не install: ставит ровно то, что записано в package-lock.json
+      - run: npm ci
+
+      - name: Проверка типов
+        run: npm run typecheck
+
+      - name: Сборка
+        run: npm run build
