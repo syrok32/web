@@ -137,6 +137,27 @@
 .portal { background: var(--bg); }
 .portal .sidebar { background: linear-gradient(180deg, rgba(123,180,255,0.05), transparent 30%); }
 
+/* Узкий экран: боковое меню портала занимало почти половину ширины и не
+   сворачивалось (в отличие от кабинета), рабочая область ужималась до колонки.
+   Здесь оно становится обычной полосой сверху. */
+@media (max-width: 720px) {
+  .portal .app { grid-template-columns: minmax(0, 1fr); }
+  .portal .sidebar {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .portal .sidebar .sb-group { display: flex; flex-direction: row; gap: 6px; }
+  .portal .sidebar .sb-label { display: none; }
+  /* ширина пунктов задана инлайном в разметке — перебиваем явно */
+  .portal .sidebar .sb-item { width: auto !important; padding: 8px 12px; }
+  .portal .sidebar .sb-foot { margin-left: auto; }
+}
+
 /* ── Segmented platform legend dots ─────────────────────────────────────── */
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-3); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }

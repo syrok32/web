@@ -172,11 +172,13 @@ export function Topstrip({
 }
 
 // ── Creator portal shell (lighter, friendlier) ──────────────────────────────
+// Пункты соответствуют секциям портала (`portal-<id>`). «План/факт» убран:
+// такой секции в портале нет и данных под неё в API тоже, а пункт молча
+// ничего не делал при клике.
 const PORTAL_NAV: NavItem[] = [
   { id: 'home', ic: 'home', l: 'Главная' },
   { id: 'links', ic: 'link', l: 'Мои ссылки' },
   { id: 'stats', ic: 'chart', l: 'Мои метрики' },
-  { id: 'plan', ic: 'target', l: 'План/факт' },
 ]
 
 export function PortalShell({ active, children }: { active: string; children: ReactNode }) {

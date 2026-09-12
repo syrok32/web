@@ -210,3 +210,19 @@
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "lnum" 1;
 }
+
+
+/* ── Sidebar: длинное меню должно читаться как прокручиваемое ───────────────
+   У суперпользователя добавляется раздел «Платформа», меню перестаёт помещаться
+   в экран, и последний пункт выглядел просто обрезанным: полоса прокрутки
+   спрятана классом no-scrollbar. Возвращаем тонкую полосу только здесь. */
+[data-sidebar="content"] {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+[data-sidebar="content"]::-webkit-scrollbar { width: 6px; }
+[data-sidebar="content"]::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 999px;
+}
+[data-sidebar="content"]::-webkit-scrollbar-track { background: transparent; }
