@@ -85,7 +85,9 @@
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
-.acc-modal-in { animation: accModalIn 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+/* 0.26s вместо 0.5s: полсекунды на появление модалки ощущаются как задержка,
+   а не как плавность — окно «Добавить креатора» открывалось вязко. */
+.acc-modal-in { animation: accModalIn 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .acc-fade-swap { animation: accFadeSwap 0.3s ease both; }
 
 /* инпут с зелёным фокус-кольцом из дизайна */
@@ -116,6 +118,9 @@
   .acc-ring::before,
   .ps.parsing .dot::after,
   .btn.primary:hover .acc-nudge,
-  .acc-nudge-always { animation: none; }
+  .acc-nudge-always,
+  /* Появление модалок и смена шагов: показываем сразу, без въезда снизу. */
+  .acc-modal-in,
+  .acc-fade-swap { animation: none; }
   .ps.parsing .dot::after { content: none; }
 }

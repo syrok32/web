@@ -325,8 +325,24 @@ export function AppProductDetail() {
     return (
       <Shell active="products">
         <Topstrip search="Поиск по продуктам, артикулам, роликам…" />
-        <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
-          <RowsSkeleton rows={7} />
+        {/* Скелетон повторяет форму карточки: шапка, воронка, графики. Один
+            общий блок на семь строк подменялся страницей втрое выше, и при
+            загрузке всё подпрыгивало. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="glass" style={{ padding: 0, overflow: 'hidden', minHeight: 174 }}>
+            <RowsSkeleton rows={2} />
+          </div>
+          <div className="glass" style={{ padding: 0, overflow: 'hidden', minHeight: 288 }}>
+            <RowsSkeleton rows={3} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 16, alignItems: 'start' }}>
+            <div className="glass" style={{ padding: 0, overflow: 'hidden', minHeight: 300 }}>
+              <RowsSkeleton rows={4} />
+            </div>
+            <div className="glass" style={{ padding: 0, overflow: 'hidden', minHeight: 170 }}>
+              <RowsSkeleton rows={2} />
+            </div>
+          </div>
         </div>
       </Shell>
     )
@@ -558,7 +574,9 @@ export function AppProductDetail() {
 
       {/* ── воронка ──────────────────────────────────────────────────────── */}
       {rollQ.loading ? (
-        <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+        // Высота под готовую воронку: без неё блок был вдвое ниже скелетона,
+        // и при подгрузке вся страница подпрыгивала.
+        <div className="glass" style={{ padding: 0, overflow: 'hidden', minHeight: 288 }}>
           <RowsSkeleton rows={3} />
         </div>
       ) : rollQ.error ? (

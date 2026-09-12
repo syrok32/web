@@ -107,7 +107,9 @@ export function WhoWorked({ period = '30 дней' }: { period?: string }) {
                   </div>
                 </td>
                 <td>
-                  <span className="chip accent" style={{ height: 24, fontSize: 11 }}>
+                  {/* nowrap: в узкой колонке «по месяцам» рвалось на две строки
+                      и капсула распухала на две высоты. */}
+                  <span className="chip accent" style={{ height: 24, fontSize: 11, whiteSpace: 'nowrap' }}>
                     {modeLabel[mode]}
                   </span>
                 </td>

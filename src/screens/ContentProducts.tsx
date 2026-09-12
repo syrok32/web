@@ -557,7 +557,9 @@ export function AppContentProducts() {
         <>
           {/* ── Покрытие ─────────────────────────────────────────────────── */}
           {covLoading ? (
-            <div className="glass" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            // Место под готовый блок покрытия резервируем заранее: иначе
+            // карточка вырастает при загрузке и толкает таблицу вниз.
+            <div className="glass" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14, minHeight: 328 }}>
               <div className="sk" style={{ width: 200, height: 14 }} />
               <div style={{ display: 'flex', gap: 14 }}>
                 {[0, 1, 2].map((i) => (

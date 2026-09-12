@@ -147,7 +147,7 @@ function TopByDay({
         <div>
           <div style={{ fontSize: 16, fontWeight: 600 }}>Разбор по дням</div>
           <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            Просмотры по периодам · текущий топ роликов и креаторов
+            Просмотры по дням · текущий топ роликов и креаторов
           </div>
         </div>
         {peakIdx >= 0 && days[peakIdx] && (
@@ -158,9 +158,11 @@ function TopByDay({
         )}
       </div>
 
-      {days.length === 0 ? (
+      {days.length === 0 || maxV === 0 ? (
+        // Семь нулей подряд и пустая шкала выглядели как поломка. Пишем прямо:
+        // за эту неделю роликов не было, данные есть в другом периоде.
         <div className="muted" style={{ fontSize: 13, padding: '24px 28px 26px' }}>
-          Пока нет данных по периодам.
+          За последние семь дней роликов не было — смотрите график выше за весь период.
         </div>
       ) : (
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, padding: '18px 28px 22px' }}>

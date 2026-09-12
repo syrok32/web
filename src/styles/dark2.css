@@ -82,7 +82,13 @@
 @keyframes bspark-blink { 0%, 100% { opacity: 0.15; transform: scale(0.7); } 50% { opacity: 0.9; transform: scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Самые заметные движения интерфейса: фоновые звёзды, пульс статуса
+     «парсинг», бегущий блик скелетонов и кольцо загрузки. Спиннер не
+     выключаем совсем — иначе непонятно, что идёт загрузка, только замедляем. */
   .bstar, .bspark { animation: none !important; }
+  .ps.parsing .dot { animation: none !important; opacity: 1; }
+  .sk::after { animation: none !important; content: none; }
+  .ring { animation-duration: 1.6s !important; }
 }
 .field {
   display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;
