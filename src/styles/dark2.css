@@ -150,6 +150,12 @@
 .portal { background: var(--bg); }
 .portal .sidebar { background: linear-gradient(180deg, rgba(123,180,255,0.05), transparent 30%); }
 
+/* Ряд карточек портала: три колонки на просторе, одна — на узком экране. */
+.portal-cards { grid-template-columns: 1fr 1fr 1.4fr; }
+@media (max-width: 900px) {
+  .portal-cards { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Узкий экран: боковое меню портала занимало почти половину ширины и не
    сворачивалось (в отличие от кабинета), рабочая область ужималась до колонки.
    Здесь оно становится обычной полосой сверху. */

@@ -166,7 +166,10 @@ export function CreatorPortal() {
         )}
       </div>
 
-      <div id="portal-links" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr', gap: 16, scrollMarginTop: 16 }}>
+      {/* Пропорции колонок живут в CSS: на узком экране ряд складывается в одну
+          колонку, иначе карточки сжимались до 116 px и кнопка «Добавить
+          площадку» обрезалась на полуслове. */}
+      <div id="portal-links" className="portal-cards" style={{ display: 'grid', gap: 16, scrollMarginTop: 16 }}>
         <div className="glass" style={{ padding: 24 }}>
           <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 16 }}>Мои площадки</div>
           {accs.length === 0 && (
