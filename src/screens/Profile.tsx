@@ -846,8 +846,22 @@ export function AppProfile() {
                       <ParseStatus s={r.st} t={r.upd} />
                       {/* F4.6: текст ошибки последней задачи парсинга — иначе «Внимание» без причины */}
                       {r.err && (
+                        // Длинная причина раньше выводилась целиком и растягивала
+                        // строку таблицы на пол-экрана. Показываем две строки,
+                        // остальное — в подсказке.
                         <span
-                          style={{ display: 'block', fontSize: 10.5, color: 'var(--bad)', marginTop: 3, maxWidth: 160, whiteSpace: 'normal', lineHeight: 1.35 }}
+                          style={{
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                            fontSize: 10.5,
+                            color: 'var(--bad)',
+                            marginTop: 3,
+                            maxWidth: 170,
+                            lineHeight: 1.35,
+                            textAlign: 'right',
+                          }}
                           title={r.err}
                         >
                           {r.err}
