@@ -42,13 +42,17 @@
   letter-spacing: -0.03em;
   line-height: 1.05;
 }
-/* Big in-product numbers → Geist Mono + tabular figures so KPI columns
-   align. Previously mixed --ff-display (landing .kpi) with --ff-mono
-   (cabinet .kgroup) — unified here to mono everywhere. */
+/* Крупные числа продукта → дисплейный шрифт с ТАБЛИЧНЫМИ цифрами.
+   Раньше здесь стоял моноширинный: он выравнивал колонки, но заодно давал
+   запятой и точке целое знакоместо — «2,0K» на 52 px читалось как «2 , 0K».
+   tabular-nums держит цифры в одной сетке и в пропорциональном шрифте, так что
+   колонки по-прежнему выстраиваются, а разделитель встаёт на своё место.
+   Табличные данные (.num, .dtable td.num) остаются моноширинными: там читают
+   столбцы, а не отдельное число. */
 .dk .kpi-cell .v,
 .dk .mcell .v,
 .dk .kg-hero .kh-v {
-  font-family: var(--ff-mono);
+  font-family: var(--ff-display);
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "lnum" 1;
 }
@@ -75,7 +79,16 @@
   transform: translateY(-0.04em);
 }
 /* sub-row figures: align as a column with tabular figures too */
-.dk .kg-srow .ks-v { font-variant-numeric: tabular-nums lining-nums; min-width: 56px; text-align: right; }
+/* Значение строки KPI — пара «подпись : число», а не колонка таблицы: тот же
+   дисплейный шрифт, что у героя карточки. Табличные цифры и min-width держат
+   значения выровненными по правому краю. */
+.dk .kg-srow .ks-v {
+  font-family: var(--ff-display);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  min-width: 56px;
+  text-align: right;
+}
 .dk .num { font-family: var(--ff-mono); }
 
 /* Marketing display NUMBERS — never serif. Instrument Serif has NO tabular

@@ -784,5 +784,7 @@
    Every large figure (KPI, donut center, chart headline) renders through the
    <Stat> component so digits are Geist Mono + tabular (columns don't dance) and
    the unit (M · K · % · пп) sits ~62% size in muted ink. */
-.stat { font-family: var(--ff-mono); font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1, "lnum" 1; letter-spacing: -0.02em; }
+/* Показатель — героическое число, а не ячейка таблицы: дисплейный шрифт с
+   табличными цифрами (см. refine.css). Моноширинный оставлен таблицам. */
+.stat { font-family: var(--ff-display); font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum" 1, "lnum" 1; letter-spacing: -0.025em; }
 .stat .stat-u { font-size: 0.62em; font-weight: 500; color: var(--ink-3); letter-spacing: 0; margin-left: 0.06em; }
