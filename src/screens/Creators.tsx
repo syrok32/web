@@ -3,7 +3,9 @@
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fmt } from '@/lib/format'
+// fmtFull — таблица сравнивает конкретных креаторов по метрикам, округление
+// («8,4M» у всех в диапазоне 8,35–8,44M) прятало реальную разницу между ними.
+import { fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
 import { ApiError, deleteCreatorApi, getArchivedCreators, getCreator, getCreators, getCuratorOptions, restoreCreatorApi, startParsing, updateCreatorApi } from '@/api/client'
 import { store } from '@/data/store'
@@ -228,7 +230,7 @@ export function AppCreators() {
     ['error', 'Внимание'],
   ]
 
-  const num = (id: keyof Creator, label: string, render: (c: Creator) => string | number = (c) => fmt(Number(c[id]) || 0)): DataColumn<Creator> => ({
+  const num = (id: keyof Creator, label: string, render: (c: Creator) => string | number = (c) => fmtFull(Number(c[id]) || 0)): DataColumn<Creator> => ({
     id: String(id),
     header: label,
     accessorFn: (c: Creator) => Number(c[id]) || 0,

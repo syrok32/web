@@ -840,13 +840,13 @@ export function AppProducts() {
                               </td>
                               <td className="r num" style={{ fontWeight: 600 }}>{cell(r?.videos)}</td>
                               <td className="r num">{cell(r?.mentions)}</td>
-                              <td className="r num" title={r ? fmtFull(r.views) : undefined}>
+                              <td className="r num">
                                 {rollupsLoading ? (
                                   <MetricSk w={44} />
                                 ) : statsMissing ? (
                                   <span className="muted">—</span>
                                 ) : (
-                                  fmt(r?.views ?? 0)
+                                  fmtFull(r?.views ?? 0)
                                 )}
                               </td>
                               <td className="r num">{salesCell(r?.orders)}</td>

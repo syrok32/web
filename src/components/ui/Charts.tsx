@@ -12,15 +12,18 @@ export function Stat({
   className,
   style,
   unitStyle,
+  title,
 }: {
   value: string | number
   className?: string
   style?: CSSProperties
   unitStyle?: CSSProperties
+  /** Точное значение под курсором, когда `value` округлено (K/M) для места на карточке. */
+  title?: string
 }) {
   const [head, unit] = splitUnit(value as string)
   return (
-    <span className={'stat' + (className ? ' ' + className : '')} style={style}>
+    <span className={'stat' + (className ? ' ' + className : '')} style={style} title={title}>
       {head}
       {unit && (
         <span className="stat-u" style={unitStyle}>

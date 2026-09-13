@@ -4,7 +4,7 @@
 // куратора и рисовал «тренд», которого у API нет.
 
 import { useState } from 'react'
-import { fmt } from '@/lib/format'
+import { fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
 import { getCreators, getCuratorAnalytics } from '@/api/client'
 import { Shell, Topstrip } from '@/components/Shell'
@@ -77,7 +77,7 @@ export function AppCuratorAnalytics() {
       id: 'views',
       header: 'Просмотры',
       accessorFn: (r: CuratorRow) => r.views,
-      cell: ({ row }) => <span style={{ fontWeight: 600 }}>{fmt(row.original.views)}</span>,
+      cell: ({ row }) => <span style={{ fontWeight: 600 }}>{fmtFull(row.original.views)}</span>,
       sortDescFirst: true,
       meta: { label: 'Просмотры', numeric: true },
     },
@@ -85,7 +85,7 @@ export function AppCuratorAnalytics() {
       id: 'videos',
       header: 'Ролики',
       accessorFn: (r: CuratorRow) => r.videos,
-      cell: ({ row }) => <span className="muted">{fmt(row.original.videos)}</span>,
+      cell: ({ row }) => <span className="muted">{fmtFull(row.original.videos)}</span>,
       sortDescFirst: true,
       meta: { label: 'Ролики', numeric: true },
     },
@@ -160,8 +160,8 @@ export function AppCuratorAnalytics() {
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   {([
-                    ['Просмотры', fmt(detail.views)],
-                    ['Ролики', fmt(detail.videos)],
+                    ['Просмотры', fmtFull(detail.views)],
+                    ['Ролики', fmtFull(detail.videos)],
                     ['Креаторы', String(detail.creators)],
                     ['Ср. ER', detail.er.toFixed(1).replace('.', ',') + '%'],
                   ] as Array<[string, string]>).map(([l, v]) => (
@@ -191,7 +191,7 @@ export function AppCuratorAnalytics() {
                         <div style={{ fontWeight: 500, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</div>
                         <div style={{ fontSize: 11, color: 'var(--ink-4)' }}>{c.h}</div>
                       </div>
-                      <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)' }}>{fmt(c.views)}</span>
+                      <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)' }}>{fmtFull(c.views)}</span>
                     </div>
                   ))
                 )}
@@ -204,7 +204,7 @@ export function AppCuratorAnalytics() {
                     Лучший креатор — <strong>{[...detailCreators].sort((a, b) => b.views - a.views)[0].name}</strong>
                     <span style={{ color: 'var(--ink-4)', fontSize: 12 }}>
                       {' · '}
-                      {fmt([...detailCreators].sort((a, b) => b.views - a.views)[0].views)} просм.
+                      {fmtFull([...detailCreators].sort((a, b) => b.views - a.views)[0].views)} просм.
                     </span>
                   </div>
                 </div>

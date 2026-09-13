@@ -192,7 +192,7 @@
 .kpi.compact .kpi-cell .ktop { gap: 7px; }
 .kpi.compact .kpi-cell .kico { width: 26px; height: 26px; border-radius: 7px; }
 .kpi.compact .kpi-cell .l { font-size: 10px; letter-spacing: 0.07em; white-space: nowrap; }
-.kpi.compact .kpi-cell .v { font-size: 28px; }
+.kpi.compact .kpi-cell .v { font-size: clamp(15px, 13cqi, 28px); }
 .kpi.compact .kpi-cell .dpill { font-size: 10px; height: 20px; padding: 0 8px; }
 
 /* ==========================================================================

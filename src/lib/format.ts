@@ -58,6 +58,22 @@ export function splitUnit(s: string): [head: string, unit: string] {
 }
 
 /**
+ * Отзывчивый размер шрифта для героя-KPI, который показывает точное число
+ * (fmtFull), а не «8,4M»: у длинного значения («407 207 738») ровно тот же
+ * набор цифр, что и у короткого («0»), может не влезть в узкую карточку на
+ * фиксированном кегле — вместо аккуратного текста получался обрез соседней
+ * ячейкой. Требует `container-type: inline-size` на самой карточке (cqi
+ * считается от её ширины, а не от вьюпорта), рассчитывается по факту длины
+ * конкретного значения, не по «среднему» случаю.
+ */
+export function kpiFontSize(value: string, opts?: { max?: number; min?: number }): string {
+  const max = opts?.max ?? 36
+  const min = opts?.min ?? 16
+  const len = value.length || 1
+  return `clamp(${min}px, ${(100 / (len * 0.62)).toFixed(2)}cqi, ${max}px)`
+}
+
+/**
  * Reach formatter — keeps reference precision (30,7M · 6,66M · 980K),
  * unlike fmt() which rounds 10M+.
  */

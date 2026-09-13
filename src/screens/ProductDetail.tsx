@@ -746,8 +746,8 @@ export function AppProductDetail() {
                       />
                     </div>
                   </div>
-                  <div className="num" style={{ fontSize: 13, fontWeight: 600, flex: '0 0 auto' }} title={fmtFull(c.views) + ' просмотров'}>
-                    {fmt(c.views)}
+                  <div className="num" style={{ fontSize: 13, fontWeight: 600, flex: '0 0 auto' }}>
+                    {fmtFull(c.views)}
                   </div>
                 </div>
               ))}
@@ -823,12 +823,12 @@ export function AppProductDetail() {
                         </span>
                       </div>
                     </td>
-                    <td className="r num" style={{ fontWeight: 600 }} title={fmtFull(v.views)}>
-                      {fmt(v.views)}
+                    <td className="r num" style={{ fontWeight: 600 }}>
+                      {fmtFull(v.views)}
                     </td>
-                    <td className="r num">{fmt(v.likes)}</td>
-                    <td className="r num">{fmt(v.comments)}</td>
-                    <td className="r num">{fmt(v.shares)}</td>
+                    <td className="r num">{fmtFull(v.likes)}</td>
+                    <td className="r num">{fmtFull(v.comments)}</td>
+                    <td className="r num">{fmtFull(v.shares)}</td>
                     <td className="r">
                       <a
                         className="btn sm ghost"

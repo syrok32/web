@@ -4,7 +4,7 @@
 // сотрудника, креатору они отдают 403, и портал оставался пустым.
 
 import { useState } from 'react'
-import { accountParseState, fmt } from '@/lib/format'
+import { accountParseState, fmt, fmtFull, kpiFontSize } from '@/lib/format'
 import { useToast } from '@/lib/toast'
 import { parseLinks } from '@/data/store'
 import { useAuth } from '@/lib/auth'
@@ -120,10 +120,12 @@ export function CreatorPortal() {
         {(
           [
             // Дельты и спарклайны бэкенд не отдаёт — показываем только реальные значения (ADR-002).
-            ['Подписчики', fmt(profile?.followers ?? 0), 'users'],
-            ['Просмотры', fmt(profile?.views ?? 0), 'eye'],
+            // Точные числа (fmtFull), не «8,4M»: это единственная страница, где креатор
+            // видит именно свою статистику — округление здесь прячет реальные цифры.
+            ['Подписчики', fmtFull(profile?.followers ?? 0), 'users'],
+            ['Просмотры', fmtFull(profile?.views ?? 0), 'eye'],
             ['Ролики', String(profile?.videos ?? 0), 'video'],
-            ['Репосты', fmt(profile?.shares ?? 0), 'share'],
+            ['Репосты', fmtFull(profile?.shares ?? 0), 'share'],
             ['Ср. ER', profile?.er ?? '—', 'zap'],
           ] as Array<[string, string, string]>
         ).map(([l, v, ic]) => (
@@ -132,7 +134,7 @@ export function CreatorPortal() {
               <span className="kico"><Ic n={ic} size={15} /></span>
               <span className="l">{l}</span>
             </div>
-            <div className="v">{v}</div>
+            <div className="v" style={{ fontSize: kpiFontSize(v) }}>{v}</div>
           </div>
         ))}
       </div>
@@ -235,7 +237,7 @@ export function CreatorPortal() {
                   )}
                 </span>
                 <span style={{ flex: 1 }} />
-                <span className="num" style={{ fontWeight: 600 }}>{fmt(x.views)}</span>
+                <span className="num" style={{ fontWeight: 600 }}>{fmtFull(x.views)}</span>
                 <span className="num" style={{ color: 'var(--ink-4)', width: 38, textAlign: 'right' }}>
                   {Math.round((x.views / shareTotal) * 100)}%
                 </span>

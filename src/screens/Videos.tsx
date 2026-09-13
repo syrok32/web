@@ -4,7 +4,9 @@
 // пагинация и состояние в URL. Свой самописный сорт удалён (ADR-005).
 
 import { useMemo, useState } from 'react'
-import { fmt } from '@/lib/format'
+// fmtFull — таблица роликов сравнивает конкретные ролики, округление здесь
+// прятало разницу («2,3M» и у ролика с 2 250 000, и у ролика с 2 349 999).
+import { fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
 import { getCreators, getVideos } from '@/api/client'
 import { getProducts } from '@/api/products'
@@ -157,7 +159,7 @@ export function AppVideos() {
     id,
     header: label,
     accessorFn: (v: VideoRow) => v[id],
-    cell: ({ row }) => <span style={{ fontWeight: id === 'views' ? 600 : 400 }}>{fmt(row.original[id])}</span>,
+    cell: ({ row }) => <span style={{ fontWeight: id === 'views' ? 600 : 400 }}>{fmtFull(row.original[id])}</span>,
     sortDescFirst: true,
     meta: { label, numeric: true },
   })

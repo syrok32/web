@@ -1,7 +1,9 @@
 // Tables.tsx — "Кто отработал" (workers) + "Все ролики" (full DB). From dark-tables.jsx.
 
 import { useState } from 'react'
-import { fmt, fmtR } from '@/lib/format'
+// fmtFull — строки таблицы сравнивают конкретных креаторов/ролики, округление
+// прятало разницу между соседними строками.
+import { fmtFull } from '@/lib/format'
 import { getAllVideos } from '@/api/client'
 import { useApi } from '@/lib/useApi'
 import { useStore } from '@/lib/useStore'
@@ -100,7 +102,7 @@ export function WhoWorked({ period = '30 дней' }: { period?: string }) {
                       </div>
                       <div className="bk" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 6px', marginTop: 6 }}>
                         <span className="bkseg num">
-                          {fmtR(c.views)} · {c.videos} рол.
+                          {fmtFull(c.views)} · {c.videos} рол.
                         </span>
                       </div>
                     </div>
@@ -115,11 +117,11 @@ export function WhoWorked({ period = '30 дней' }: { period?: string }) {
                 </td>
                 <td className="r num">{c.videos}</td>
                 <td className="r num" style={{ fontWeight: 600 }}>
-                  {fmtR(c.views)}
+                  {fmtFull(c.views)}
                 </td>
                 <td className="r num">{c.er}</td>
-                <td className="r num">{fmt(c.comments)}</td>
-                <td className="r num">{fmt(c.shares)}</td>
+                <td className="r num">{fmtFull(c.comments)}</td>
+                <td className="r num">{fmtFull(c.shares)}</td>
                 <td>
                   <span style={{ fontSize: 12, color: 'var(--ink-2)' }}>—</span>
                 </td>
@@ -259,11 +261,11 @@ export function AllVideos() {
                   </span>
                 </td>
                 <td className="r num" style={{ fontWeight: 600 }}>
-                  {fmtR(v.views)}
+                  {fmtFull(v.views)}
                 </td>
-                <td className="r num">{fmt(v.likes)}</td>
-                <td className="r num">{fmt(v.com)}</td>
-                <td className="r num">{fmt(v.shares)}</td>
+                <td className="r num">{fmtFull(v.likes)}</td>
+                <td className="r num">{fmtFull(v.com)}</td>
+                <td className="r num">{fmtFull(v.shares)}</td>
                 <td className="r num">{v.er}</td>
                 <td>{statusChip(v.status)}</td>
               </tr>

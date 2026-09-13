@@ -99,7 +99,8 @@ function PlatformGauge({ plats, periodLabel, share }: { plats: Platform[]; perio
                   <span style={{ fontSize: 12, color: 'var(--ink-2)', whiteSpace: 'nowrap' }}>{PLAT_MAP[p].name}</span>
                   <span className="num" style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-4)' }}>{Math.round((v / total) * 100)}%</span>
                 </div>
-                <Stat value={fmt(v)} style={{ fontSize: 26, marginTop: 8, display: 'block' }} />
+                {/* Ряд площадок — построчное сравнение, как в таблице: точное число. */}
+                <Stat value={fmtFull(v)} style={{ fontSize: 26, marginTop: 8, display: 'block' }} />
               </div>
             ))}
           </div>
@@ -234,7 +235,7 @@ function TopByDay({
                   </div>
                 </div>
                 <div className="num" style={{ fontSize: 14, fontWeight: 600, flex: '0 0 auto' }}>
-                  {fmt(vd.views)}
+                  {fmtFull(vd.views)}
                 </div>
               </div>
             ))
@@ -265,7 +266,7 @@ function TopByDay({
                 </div>
                 <div style={{ textAlign: 'right', flex: '0 0 auto' }}>
                   <div className="num" style={{ fontSize: 14, fontWeight: 600 }}>
-                    {fmt(c.views)}
+                    {fmtFull(c.views)}
                   </div>
                   {/* Рост по креатору API не отдаёт — пустое значение не рисуем (ADR-002) */}
                   {c.growthPct && (
@@ -345,9 +346,10 @@ export function AppDashboard() {
 
   // Total views = sum of selected platform shares (consistent with PlatformGauge)
   const totalViews = gaugeShare.filter(([p]) => plats.includes(p)).reduce((s, [, v]) => s + v, 0)
-  // Адаптивный формат: 2 000 просмотров — это «2,0K», а не «0,0M». Жёсткие
-  // миллионы превращали любой живой, но небольшой воркспейс в сплошные нули.
-  const totalViewsFmt = fmt(totalViews)
+  // Точное число, как у соседних KPI (подписчики/лайки/комментарии/репосты
+  // ниже уже fmtFull) — раньше здесь стоял fmt(), и «Просмотры» были единственной
+  // округлённой карточкой в этом ряду без видимой причины.
+  const totalViewsFmt = fmtFull(totalViews)
 
   // Summary-driven KPI values (fresh workspace → zeros).
   const totalVideosFmt = fmtFull(summary?.totalVideos ?? 0)

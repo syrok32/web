@@ -709,7 +709,7 @@ export function AppContentProducts() {
                             </td>
                             <td className="r num">{fmtFull(r.videos)}</td>
                             <td className="r num muted">{fmtFull(r.mentions)}</td>
-                            <td className="r num">{fmt(r.views)}</td>
+                            <td className="r num">{fmtFull(r.views)}</td>
                             <td className="r num">{sales(fmtFull(r.carts))}</td>
                             <td className="r num" style={{ fontWeight: 600 }}>{sales(fmtFull(r.orders))}</td>
                             <td className="r num">{sales(fmtFull(r.buyouts))}</td>
@@ -761,7 +761,7 @@ export function AppContentProducts() {
                             —
                           </td>
                           <td className="num" style={TFR}>{fmtFull(totals.mentions)}</td>
-                          <td className="num" style={TFR}>{fmt(totals.views)}</td>
+                          <td className="num" style={TFR}>{fmtFull(totals.views)}</td>
                           <td className="num" style={TFR}>{sales(fmtFull(totals.carts))}</td>
                           <td className="num" style={{ ...TFR, fontWeight: 600 }}>{sales(fmtFull(totals.orders))}</td>
                           <td className="num" style={TFR}>{sales(fmtFull(totals.buyouts))}</td>

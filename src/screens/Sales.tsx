@@ -372,7 +372,8 @@ export function AppSales() {
                 <div className="ktop">
                   <span className="l">{l}</span>
                 </div>
-                <Stat className="v" value={v} style={{ fontSize: 26 }} />
+                {/* tip — точная сумма (rubFull), а не только название поля формулы */}
+                <Stat className="v" value={v} title={tip} style={{ fontSize: 26 }} />
                 <div className="kbot">
                   <span className="d" title={tip}>
                     {formula}

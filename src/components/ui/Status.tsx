@@ -2,7 +2,7 @@
 // Ported from dark-components.jsx + dark-data.jsx.
 
 import type { ParseState } from '@/lib/format'
-import { fmt } from '@/lib/format'
+import { fmt, fmtFull } from '@/lib/format'
 import type { Video } from '@/data/types'
 import { Ic } from './Icon'
 import { Plat, PLAT_MAP } from './Platform'
@@ -80,13 +80,15 @@ export function VideoMini({ v }: { v: Video }) {
         {v.a} · {v.d}
       </div>
       <div className="vmini-foot">
-        <span className="num">
+        {/* Три метрики в одну строку узкой карточки — компактно, как везде в
+            чартах/визуальных элементах; точное число доступно под курсором. */}
+        <span className="num" title={fmtFull(v.views) + ' просмотров'}>
           <Ic n="eye" size={11} /> {fmt(v.views)}
         </span>
-        <span className="num">
+        <span className="num" title={fmtFull(v.likes) + ' лайков'}>
           <Ic n="heart" size={11} /> {fmt(v.likes)}
         </span>
-        <span className="num">
+        <span className="num" title={fmtFull(v.shares) + ' репостов'}>
           <Ic n="share" size={11} /> {fmt(v.shares)}
         </span>
         <span className="chip accent" style={{ height: 18, fontSize: 10, marginLeft: 'auto' }}>

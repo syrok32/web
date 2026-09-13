@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { fmt } from '@/lib/format'
+import { fmt, fmtFull } from '@/lib/format'
 import { getAnalyticsSummary, getCreators } from '@/api/client'
 import { useApi } from '@/lib/useApi'
 import { Shell, Topstrip } from '@/components/Shell'
@@ -21,11 +21,13 @@ const fmtEr = (s: string) => parseFloat(s.replace(',', '.').replace('%', '')) ||
 const fmtM = (n: number) => (n >= 1_000_000 ? (n / 1_000_000).toFixed(1).replace('.', ',') + 'M' : fmt(n))
 
 // ── KPI card ─────────────────────────────────────────────────────────────────
-function KpiCard({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
+function KpiCard({ label, value, sub, color, exact }: { label: string; value: string; sub?: string; color?: string; exact?: string }) {
   return (
     <div className="glass" style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div className="muted" style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</div>
-      <Stat value={value} style={{ fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em', color: color ?? 'inherit' }} />
+      {/* exact — точная сумма под курсором: сводка по всей команде компактна («8,4M»),
+          как и везде в аналитике по многим креаторам, но точное число не теряется. */}
+      <Stat value={value} title={exact} style={{ fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em', color: color ?? 'inherit' }} />
       {sub && <div className="muted" style={{ fontSize: 11 }}>{sub}</div>}
     </div>
   )
@@ -98,7 +100,7 @@ export function AppCreatorAnalytics() {
       id: 'views',
       header: 'Просмотры',
       accessorFn: (c: Creator) => c.views,
-      cell: ({ row }) => <span style={{ fontWeight: 600 }}>{fmt(row.original.views)}</span>,
+      cell: ({ row }) => <span style={{ fontWeight: 600 }}>{fmtFull(row.original.views)}</span>,
       sortDescFirst: true,
       meta: { label: 'Просмотры', numeric: true },
     },
@@ -106,7 +108,7 @@ export function AppCreatorAnalytics() {
       id: 'videos',
       header: 'Ролики',
       accessorFn: (c: Creator) => c.videos,
-      cell: ({ row }) => <span className="muted">{fmt(row.original.videos)}</span>,
+      cell: ({ row }) => <span className="muted">{fmtFull(row.original.videos)}</span>,
       sortDescFirst: true,
       meta: { label: 'Ролики', numeric: true },
     },
@@ -114,7 +116,7 @@ export function AppCreatorAnalytics() {
       id: 'followers',
       header: 'Подписчики',
       accessorFn: (c: Creator) => c.followers,
-      cell: ({ row }) => <span>{fmt(row.original.followers)}</span>,
+      cell: ({ row }) => <span>{fmtFull(row.original.followers)}</span>,
       sortDescFirst: true,
       meta: { label: 'Подписчики', numeric: true },
     },
@@ -183,10 +185,11 @@ export function AppCreatorAnalytics() {
             <KpiCard
               label="Просмотры"
               value={fmtM(totalViews)}
+              exact={fmtFull(totalViews)}
               sub={growthPct !== 0 && !filtered ? `${growthPct > 0 ? '+' : ''}${growthPct}% за месяц` : 'суммарно'}
             />
-            <KpiCard label="Ролики" value={fmt(totalVideos)} sub="опубликовано" />
-            <KpiCard label="Подписчики" value={fmtM(totalFollowers)} sub="суммарная аудитория" />
+            <KpiCard label="Ролики" value={fmt(totalVideos)} exact={fmtFull(totalVideos)} sub="опубликовано" />
+            <KpiCard label="Подписчики" value={fmtM(totalFollowers)} exact={fmtFull(totalFollowers)} sub="суммарная аудитория" />
             <KpiCard
               label="Средний ER"
               value={avgEr.toFixed(1).replace('.', ',') + '%'}
