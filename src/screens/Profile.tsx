@@ -5,7 +5,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { accountParseState, fmt, fmtFull, fmtR, plural } from '@/lib/format'
 import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
 import type { ArticleSearchMode } from '@/api/client'
+import { assignCreatorPlan, createPlanCategory, getCreatorPlan, getPlanCategories } from '@/api/plan'
+import type { PlanProgressMetric } from '@/api/plan'
 import { store } from '@/data/store'
+import { useAuth } from '@/lib/auth'
 import { useStore } from '@/lib/useStore'
 import { useApi } from '@/lib/useApi'
 import { useToast } from '@/lib/toast'
@@ -13,6 +16,7 @@ import { Shell, Topstrip } from '@/components/Shell'
 import { AreaChart, Av, DonutGauge, Ic, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, ParseStatus, Plat } from '@/components/ui'
 import { EmptyState } from '@/components/States'
 import { MvpTgChannel } from '@/components/Mvp'
+import { PlanStatusCard } from '@/components/PlanCard'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { DAY_LABELS, fmtNextRun, scheduleSummary } from '@/lib/schedule'
@@ -20,6 +24,111 @@ import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { Creator, HistoryPoint, Platform, Schedule, SocialAccount, Video, WbMode } from '@/data/types'
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
+// ── План/KPI креатора (F45) ───────────────────────────────────────────────────
+// Категория — набор целей на месяц (просмотры/ролики), статус — по темпу месяца,
+// не «план минус факт». Денежной «ставки» нет — см. спеку 2026-09-13.
+function PlanSection({ c }: { c: Creator }) {
+  const toast = useToast()
+  const { user } = useAuth()
+  const canManageCategories = user?.teamRole === 'owner' || user?.teamRole === 'manager'
+  const { data: status, reload: reloadStatus } = useApi(() => getCreatorPlan(c.id), [c.id])
+  const { data: categories, reload: reloadCategories } = useApi(getPlanCategories, [])
+  const [busy, setBusy] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newMetric, setNewMetric] = useState<PlanProgressMetric>('views')
+  const [newTarget, setNewTarget] = useState('')
+
+  if (!status) return null // ручки плана ещё нет на бэкенде (или ещё грузится) — секция не показывается, не ломается
+
+  const assign = (categoryId: string) => {
+    setBusy(true)
+    assignCreatorPlan(c.id, categoryId || null)
+      .then(() => {
+        toast.success(categoryId ? 'План назначен' : 'План снят')
+        reloadStatus()
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось изменить план'))
+      .finally(() => setBusy(false))
+  }
+
+  const createCategory = async () => {
+    if (!newName.trim() || !newTarget.trim()) return
+    try {
+      const created = await createPlanCategory({
+        name: newName.trim(),
+        progressMetric: newMetric,
+        planViews: newMetric === 'views' ? Number(newTarget) : undefined,
+        planVideos: newMetric === 'videos' ? Number(newTarget) : undefined,
+      })
+      setNewName('')
+      setNewTarget('')
+      setNewOpen(false)
+      await reloadCategories()
+      assign(created.id)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Не удалось создать категорию')
+    }
+  }
+
+  return (
+    <PlanStatusCard
+      status={status}
+      title="План"
+      actions={
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <select
+            value={status.category?.id ?? ''}
+            disabled={busy}
+            onChange={(e) => assign(e.target.value)}
+            style={{ height: 30, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 8px' }}
+          >
+            <option value="">— без плана —</option>
+            {(categories ?? []).filter((cat) => cat.isActive || cat.id === status.category?.id).map((cat) => (
+              <option key={cat.id} value={cat.id}>{cat.name}</option>
+            ))}
+          </select>
+          {canManageCategories && (
+            <button type="button" className="btn sm ghost" style={{ height: 30 }} onClick={() => setNewOpen((v) => !v)}>
+              <Ic n="plus" size={12} />
+              Категория
+            </button>
+          )}
+        </div>
+      }
+    >
+      {newOpen && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Название категории"
+            style={{ flex: 1, minWidth: 140, height: 32, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 10px' }}
+          />
+          <select
+            value={newMetric}
+            onChange={(e) => setNewMetric(e.target.value as PlanProgressMetric)}
+            style={{ height: 32, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 8px' }}
+          >
+            <option value="views">Просмотры</option>
+            <option value="videos">Ролики</option>
+          </select>
+          <input
+            value={newTarget}
+            onChange={(e) => setNewTarget(e.target.value.replace(/\D/g, ''))}
+            inputMode="numeric"
+            placeholder="Цель за месяц"
+            style={{ width: 120, height: 32, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 10px' }}
+          />
+          <button type="button" className="btn sm primary" style={{ height: 32 }} disabled={!newName.trim() || !newTarget.trim()} onClick={createCategory}>
+            Создать и назначить
+          </button>
+        </div>
+      )}
+    </PlanStatusCard>
+  )
+}
+
 function WbSection({ c }: { c: Creator }) {
   const toast = useToast()
   const { data: itemsData, reload: reloadArticles } = useApi(() => getCreatorArticles(c.id), [c.id])
@@ -1131,6 +1240,8 @@ export function AppProfile() {
       )}
 
       {/* ── WB артикулы ─────────────────────────────────────────────────────── */}
+      <PlanSection c={c} />
+
       {FEATURES.wb && <WbSection c={c} />}
 
       <CreatorVideos videos={rawRows} total={c.videos} onAll={() => navigate('/app/videos')} />

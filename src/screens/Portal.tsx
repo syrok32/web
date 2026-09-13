@@ -10,6 +10,8 @@ import { parseLinks } from '@/data/store'
 import { useAuth } from '@/lib/auth'
 import { useApi } from '@/lib/useApi'
 import { addMyAccount, getMyAccounts, getMyCreatorProfile, getMyHistory, getMyResults, ApiError } from '@/api/client'
+import { getMyPlan } from '@/api/plan'
+import { PlanStatusCard } from '@/components/PlanCard'
 import { PortalShell } from '@/components/Shell'
 import { AreaChart, DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, VideoMini } from '@/components/ui'
 import { EmptyState } from '@/components/States'
@@ -75,6 +77,7 @@ export function CreatorPortal() {
   const { data: accounts, reload: reloadAccounts } = useApi(getMyAccounts, [])
   const { data: videos } = useApi(getMyResults, [])
   const { data: history } = useApi(getMyHistory, [])
+  const { data: planStatus } = useApi(getMyPlan, [])
 
   const accs = accounts ?? []
   // Строка на аккаунт, а не на площадку: у креатора бывает две площадки одной
@@ -138,6 +141,13 @@ export function CreatorPortal() {
           </div>
         ))}
       </div>
+
+      {/* ── Мой план (F45): статус по темпу месяца, не «план минус факт» ────── */}
+      {planStatus && (
+        <div id="portal-plan" style={{ scrollMarginTop: 16 }}>
+          <PlanStatusCard status={planStatus} title="Мой план" />
+        </div>
+      )}
 
       {/* ── Динамика по дням (F4.2: GET /creator/results/history) ───────────── */}
       <div id="portal-dynamics" className="glass" style={{ padding: 0, overflow: 'hidden', scrollMarginTop: 16 }}>
