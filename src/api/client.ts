@@ -510,9 +510,13 @@ export interface CreateCreatorResult {
 }
 
 /** Full add-creator flow: create the person, then attach each social URL as an account. */
+/** Режим поиска артикулов: OFF — не искать, FILTER — только ролики с артикулом,
+ *  TAG — все ролики, совпавшие помечаются. Булев флаг TAG выразить не может. */
+export type ArticleSearchMode = 'OFF' | 'FILTER' | 'TAG'
+
 export async function createCreatorFromDraft(
   draft: CreatorDraft,
-  opts?: { isSearchArticles?: boolean; firstParsingDate?: string },
+  opts?: { isSearchArticles?: boolean; articleSearchMode?: ArticleSearchMode; firstParsingDate?: string },
 ): Promise<CreateCreatorResult> {
   const links = parseLinks(draft.url).filter((l) => l.url)
   // Пустое имя — берём @handle первой распознанной ссылки (UI обещает «имя
@@ -531,7 +535,13 @@ export async function createCreatorFromDraft(
     try {
       await http(`/creators/${created.id}/accounts`, {
         method: 'POST',
-        body: JSON.stringify({ url: l.url, is_search_articles: opts?.isSearchArticles ?? false }),
+        body: JSON.stringify({
+          url: l.url,
+          is_search_articles: opts?.isSearchArticles ?? false,
+          // Режим шлём, только когда он известен: бэкенд отклоняет пару,
+          // которая противоречит флагу, а без режима выводит его из флага сам.
+          ...(opts?.articleSearchMode ? { article_search_mode: opts.articleSearchMode } : {}),
+        }),
       })
       attached++
     } catch (e) {
@@ -629,10 +639,19 @@ export const restoreAccount = async (accountId: string): Promise<void> => {
   await http(`/bloggers/${accountId}`, { method: 'PATCH', body: JSON.stringify({ is_active: true }) })
 }
 
-export const addCreatorAccount = async (creatorId: string, url: string, isSearchArticles = false): Promise<void> => {
+export const addCreatorAccount = async (
+  creatorId: string,
+  url: string,
+  isSearchArticles = false,
+  articleSearchMode?: ArticleSearchMode,
+): Promise<void> => {
   await http(`/creators/${creatorId}/accounts`, {
     method: 'POST',
-    body: JSON.stringify({ url, is_search_articles: isSearchArticles }),
+    body: JSON.stringify({
+      url,
+      is_search_articles: isSearchArticles,
+      ...(articleSearchMode ? { article_search_mode: articleSearchMode } : {}),
+    }),
   })
 }
 

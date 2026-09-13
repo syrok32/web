@@ -186,8 +186,13 @@ export function AppAddName() {
     const parsedKws = wbKeywords.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
     store.setDraft({ wbKeywords: parsedKws, wbMode })
     try {
+      // «Все + разметка» — это режим TAG: ролики без артикула тоже сохраняются,
+      // совпавшие помечаются. Раньше сюда уезжал только булев флаг, и бэкенд
+      // выводил из него FILTER — выбор режима в мастере не значил ничего.
+      const isSearchArticles = wbMode === 'all' || wbValid.length > 0
       const { creator: newCreator, attached, errors } = await createCreatorFromDraft(store.getDraft(), {
-        isSearchArticles: wbMode === 'all' || wbValid.length > 0,
+        isSearchArticles,
+        articleSearchMode: isSearchArticles ? (wbMode === 'all' ? 'TAG' : 'FILTER') : 'OFF',
         firstParsingDate: backfillDate,
       })
       if (wbValid.length > 0) store.setArticles(newCreator.h, wbValid)
