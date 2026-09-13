@@ -294,7 +294,14 @@ export function AppAddName() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 16px', borderRadius: 16, border: '1.5px solid var(--line-3)', background: 'var(--fill-1)' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 14, fontWeight: 600 }}>Собрать старый контент</div>
-                    <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>История с выбранной даты — единственный режим парсера</div>
+                    {/* Подпись про «единственный режим» устарела с ADR-012: теперь
+                        выключенный тумблер — это не «всё», а первые 30 роликов.
+                        Оператор должен понимать, за что платит при подключении. */}
+                    <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                      {backfillEnabled
+                        ? 'Соберём всё с выбранной даты — платным будет каждый новый ролик'
+                        : 'Без даты соберём 30 свежих роликов — столько стоит подключение'}
+                    </div>
                   </div>
                   <Toggle on={backfillEnabled} onClick={() => setBackfillEnabled((v) => !v)} />
                 </div>
