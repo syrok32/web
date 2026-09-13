@@ -750,7 +750,18 @@ export function AppManagerJoin() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const token = new URLSearchParams(location.search).get('t') ?? ''
+  const params = new URLSearchParams(location.search)
+  const token = params.get('t') ?? ''
+  // Роль и название пространства — только для копирайта (ADR-013): бэкенд кладёт их
+  // в ссылку при создании приглашения исключительно для отображения. На результат
+  // submit никак не влияют — accept_invite определяет всё заново по токену, так что
+  // подмена этих двух параметров в скопированной ссылке ничего не даёт.
+  const inviteRole = params.get('r') ?? ''
+  const workspaceName = params.get('w') ?? ''
+  const isCreatorInvite = inviteRole === 'creator'
+  // Старые ссылки (разосланы до этого деплоя) параметров не несут — тогда текст
+  // остаётся нейтральным, как и был.
+  const roleKnown = inviteRole === 'creator' || inviteRole === 'manager' || inviteRole === 'curator'
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -778,19 +789,25 @@ export function AppManagerJoin() {
         <div className="pane form-side">
           <ChromeSmip size={30} />
           <div style={{ marginTop: 64 }}>
-            {/* По этой же ссылке приходят креаторы: у них нет ни команды, ни
-                планов — только своя статистика. Роль зашита в приглашении, но
-                до его принятия фронтенд её не знает, поэтому текст здесь верен
-                для обеих ролей, а не обещает креатору управление командой. */}
+            {/* По этой же ссылке приходят и креаторы (у них нет ни команды, ни
+                планов — только своя статистика), и сотрудники. Роль теперь известна
+                из query (ADR-013); без неё (старая ссылка) текст остаётся нейтральным
+                и верным для обеих аудиторий. */}
             <div className="chip accent" style={{ marginBottom: 18, height: 26 }}>
               <Ic n="users" size={12} />
-              Приглашение
+              {!roleKnown ? 'Приглашение' : isCreatorInvite ? 'Приглашение в портал' : 'Приглашение в команду'}
             </div>
             <h1 className="disp" style={{ fontSize: 40 }}>
-              Присоединиться<span className="it muted"> к пространству</span>
+              Присоединиться
+              <span className="it muted">
+                {' '}
+                {workspaceName ? `к «${workspaceName}»` : 'к пространству'}
+              </span>
             </h1>
             <div className="muted" style={{ fontSize: 14, marginTop: 10 }}>
-              Задайте пароль — по нему вы будете входить дальше
+              {roleKnown && isCreatorInvite
+                ? 'Задайте пароль — по нему вы будете заходить смотреть свою статистику'
+                : 'Задайте пароль — по нему вы будете входить дальше'}
             </div>
           </div>
 
@@ -848,14 +865,27 @@ export function AppManagerJoin() {
           <div style={{ position: 'relative', zIndex: 1, margin: 'auto 0', width: '100%' }}>
             <div className="chip" style={{ marginBottom: 22 }}>
               <span className="dot" style={{ background: 'var(--accent)' }} />
-              Рабочее пространство
+              {roleKnown && !isCreatorInvite ? 'Команда' : 'Рабочее пространство'}
             </div>
-            <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
-              Ролики и метрики <span className="chrome" style={{ fontSize: 48 }}>в одном месте</span>
-            </h2>
-            <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
-              Просмотры, лайки, комментарии и репосты по всем площадкам — собираются сами.
-            </div>
+            {roleKnown && !isCreatorInvite ? (
+              <>
+                <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
+                  Управляйте командой <span className="chrome" style={{ fontSize: 48 }}>вместе</span>
+                </h2>
+                <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
+                  Добавляйте креаторов и смотрите аналитику по всем площадкам — всё в одном месте.
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
+                  Ролики и метрики <span className="chrome" style={{ fontSize: 48 }}>в одном месте</span>
+                </h2>
+                <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
+                  Просмотры, лайки, комментарии и репосты по всем площадкам — собираются сами.
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
