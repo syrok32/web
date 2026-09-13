@@ -525,6 +525,9 @@ export function AppProfile() {
   const platRows = (c.accounts ?? []).map((a) => ({
     p: a.platform,
     accountId: a.id,
+    // Ник нужен в строке: у креатора бывает две площадки одного типа (личная
+    // страница и сообщество ВКонтакте), и без ника строки неразличимы.
+    nick: a.username,
     bloggerId: a.bloggerId,
     fol: fmtR(a.followers),
     vid: a.stats.videos,
@@ -779,9 +782,12 @@ export function AppProfile() {
             />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
               {platRows.map((r) => (
-                <div key={r.p} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div key={r.accountId} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ width: 8, height: 8, borderRadius: 999, background: PLAT_SHARE_DOT[r.p as Platform], flex: '0 0 auto' }} />
-                  <span style={{ fontSize: 12, color: 'var(--ink-2)', flex: 1 }}>{PLAT_MAP[r.p].name}</span>
+                  <span style={{ fontSize: 12, color: 'var(--ink-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {PLAT_MAP[r.p].name}
+                    {r.nick && <span style={{ color: 'var(--ink-4)' }}> · @{r.nick}</span>}
+                  </span>
                   <span className="num" style={{ fontSize: 12, color: 'var(--ink-4)' }}>{Math.round((r.viewsN / platDiv) * 100)}%</span>
                 </div>
               ))}
@@ -805,13 +811,22 @@ export function AppProfile() {
               </div>
               {platRows.map((r) => {
                 const pct = Math.round((r.viewsN / platDiv) * 100)
-                const menuKey = r.p
+                // Ключ меню — по аккаунту, а не по коду площадки: у креатора бывает
+                // два аккаунта одной площадки (личная страница и сообщество
+                // ВКонтакте), и по общему ключу меню открывалось у первой строки,
+                // а действие уходило в её аккаунт — архивировалась не та площадка.
+                const menuKey = r.accountId
                 return (
-                  <div key={r.p} className="pbrow">
+                  <div key={r.accountId} className="pbrow">
                     <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                       <Plat p={r.p} />
                       <span style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' }}>{PLAT_MAP[r.p].name}</span>
-                      <span className="num" style={{ fontSize: 11, color: 'var(--ink-4)' }}>{r.fol}</span>
+                      {r.nick && (
+                        <span className="num" style={{ fontSize: 11, color: 'var(--ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={'@' + r.nick}>
+                          @{r.nick}
+                        </span>
+                      )}
+                      <span className="num" style={{ fontSize: 11, color: 'var(--ink-4)', flex: '0 0 auto' }}>{r.fol}</span>
                     </span>
                     <span className="r num">{r.vid}</span>
                     <span className="r num" style={{ fontWeight: 600 }}>{r.views}</span>
