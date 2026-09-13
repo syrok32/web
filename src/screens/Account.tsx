@@ -21,6 +21,7 @@ import { useSettings } from '@/lib/settings'
 import { downloadTextPdf } from '@/lib/pdf'
 import { store } from '@/data/store'
 import { DAY_LABELS, fmtNextRun } from '@/lib/schedule'
+import { disconnectWbCredential, getWbCredentialStatus, setWbCredential, syncWbNow } from '@/api/wb'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { TeamMember } from '@/data/types'
 import type { PaymentMethod } from '@/data/store'
@@ -809,6 +810,124 @@ function SettingRow({ t, s, children }: { t: string; s?: string; children: React
   )
 }
 
+// ── Wildberries — ключ поставщика (ADR-014) ─────────────────────────────────
+// Сам ключ с бэкенда не возвращается — только факт «настроен» и статус синка.
+function WildberriesCard() {
+  const toast = useToast()
+  const { user } = useAuth()
+  const canEdit = user?.teamRole === 'owner' || user?.teamRole === 'manager'
+  const { data: status, reload } = useApi(getWbCredentialStatus, [])
+  const [keyInput, setKeyInput] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = () => {
+    if (!keyInput.trim()) return
+    setBusy(true)
+    setWbCredential(keyInput.trim())
+      .then(() => {
+        setKeyInput('')
+        toast.success('Ключ сохранён — запустите синхронизацию, чтобы проверить')
+        reload()
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить ключ'))
+      .finally(() => setBusy(false))
+  }
+
+  const disconnect = () => {
+    if (!window.confirm('Отключить Wildberries? Уже собранные продажи останутся, новые перестанут обновляться.')) return
+    setBusy(true)
+    disconnectWbCredential()
+      .then(() => {
+        toast.success('Wildberries отключён')
+        reload()
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось отключить'))
+      .finally(() => setBusy(false))
+  }
+
+  const syncNow = () => {
+    setBusy(true)
+    syncWbNow()
+      .then((result) => {
+        if (result.ok) {
+          toast.success(
+            result.nmIdsSynced > 0
+              ? `Синхронизировано: ${result.rowsWritten} строк по ${result.nmIdsSynced} товарам`
+              : 'Синхронизация прошла, но у продуктов пока нет настоящих (не подменных) артикулов WB',
+          )
+        } else {
+          toast.error(`Не получилось: ${result.errorMessage ?? 'неизвестная ошибка'}`)
+        }
+        reload()
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось запустить синхронизацию'))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <div className="glass" style={{ padding: 24, marginTop: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: 14, fontWeight: 500 }}>Wildberries</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+            Ключ категории «Аналитика» — заказы, выкупы, корзины по вашим товарам
+          </div>
+        </div>
+        {status && (
+          <span
+            className="chip"
+            style={{
+              height: 24, fontSize: 11, border: 'none',
+              background: status.connected ? 'rgba(91,227,166,0.14)' : status.configured ? 'rgba(255,94,94,0.12)' : 'var(--fill-2)',
+              color: status.connected ? 'var(--good)' : status.configured ? 'var(--bad)' : 'var(--ink-3)',
+            }}
+          >
+            {status.connected ? 'подключено' : status.configured ? 'ключ сохранён, не проверен' : 'не подключено'}
+          </span>
+        )}
+      </div>
+
+      {status?.lastSyncAt && (
+        <div className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>
+          Последняя синхронизация: {new Date(status.lastSyncAt).toLocaleString('ru-RU')}
+          {status.lastSyncStatus === 'error' && status.lastErrorMessage && (
+            <span style={{ color: 'var(--bad)' }}> — {status.lastErrorMessage}</span>
+          )}
+        </div>
+      )}
+
+      {!canEdit ? (
+        <div className="muted" style={{ fontSize: 12, marginTop: 14 }}>
+          Ключ настраивает владелец или менеджер пространства.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input
+            type="password"
+            value={keyInput}
+            onChange={(e) => setKeyInput(e.target.value)}
+            placeholder={status?.configured ? 'Новый ключ — заменит текущий' : 'Ключ поставщика (категория «Аналитика»)'}
+            style={{ flex: 1, minWidth: 220, height: 34, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 10px' }}
+          />
+          <button type="button" className="btn sm primary" disabled={busy || !keyInput.trim()} onClick={save}>
+            Сохранить ключ
+          </button>
+          {status?.configured && (
+            <>
+              <button type="button" className="btn sm ghost" disabled={busy} onClick={syncNow}>
+                Синхронизировать сейчас
+              </button>
+              <button type="button" className="btn sm ghost" style={{ color: 'var(--bad)' }} disabled={busy} onClick={disconnect}>
+                Отключить
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Расписание сбора пространства (F4.3, ADR-008) ───────────────────────────
 function WorkspaceScheduleCard() {
   const toast = useToast()
@@ -1027,6 +1146,7 @@ export function AppSettings() {
           </div>
 
           <WorkspaceScheduleCard />
+          <WildberriesCard />
 
           <div className="glass" style={{ padding: '20px 28px 6px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
