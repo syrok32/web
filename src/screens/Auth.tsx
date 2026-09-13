@@ -760,8 +760,11 @@ export function AppManagerJoin() {
     setError('')
     setBusy(true)
     try {
-      login(await apiManagerJoin(token, name.trim(), email, password))
-      navigate('/app/dashboard', { replace: true })
+      // Креатора ведём сразу в портал: /app/dashboard ему всё равно закрыт, и
+      // редирект охраны давал лишний кадр чужого экрана.
+      const joined = await apiManagerJoin(token, name.trim(), email, password)
+      login(joined)
+      navigate(joined.role === 'creator' ? '/portal' : '/app/dashboard', { replace: true })
     } catch {
       setError('Не удалось зарегистрироваться. Ссылка могла истечь.')
     } finally {
@@ -775,15 +778,19 @@ export function AppManagerJoin() {
         <div className="pane form-side">
           <ChromeSmip size={30} />
           <div style={{ marginTop: 64 }}>
+            {/* По этой же ссылке приходят креаторы: у них нет ни команды, ни
+                планов — только своя статистика. Роль зашита в приглашении, но
+                до его принятия фронтенд её не знает, поэтому текст здесь верен
+                для обеих ролей, а не обещает креатору управление командой. */}
             <div className="chip accent" style={{ marginBottom: 18, height: 26 }}>
               <Ic n="users" size={12} />
-              Приглашение в команду
+              Приглашение
             </div>
             <h1 className="disp" style={{ fontSize: 40 }}>
-              Присоединиться<span className="it muted"> к спейсу</span>
+              Присоединиться<span className="it muted"> к пространству</span>
             </h1>
             <div className="muted" style={{ fontSize: 14, marginTop: 10 }}>
-              Создайте аккаунт и начните работу с командой
+              Задайте пароль — по нему вы будете входить дальше
             </div>
           </div>
 
@@ -844,10 +851,10 @@ export function AppManagerJoin() {
               Рабочее пространство
             </div>
             <h2 className="disp" style={{ fontSize: 48, maxWidth: '16ch' }}>
-              Управляйте командой <span className="chrome" style={{ fontSize: 48 }}>вместе</span>
+              Ролики и метрики <span className="chrome" style={{ fontSize: 48 }}>в одном месте</span>
             </h2>
             <div className="muted" style={{ fontSize: 15, marginTop: 18, maxWidth: '38ch' }}>
-              Добавляйте креаторов, смотрите аналитику и ставьте планы — всё в одном месте.
+              Просмотры, лайки, комментарии и репосты по всем площадкам — собираются сами.
             </div>
           </div>
         </div>

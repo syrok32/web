@@ -4,7 +4,7 @@
 // сотрудника, креатору они отдают 403, и портал оставался пустым.
 
 import { useState } from 'react'
-import { fmt } from '@/lib/format'
+import { accountParseState, fmt } from '@/lib/format'
 import { useToast } from '@/lib/toast'
 import { parseLinks } from '@/data/store'
 import { useAuth } from '@/lib/auth'
@@ -13,7 +13,6 @@ import { addMyAccount, getMyAccounts, getMyCreatorProfile, getMyHistory, getMyRe
 import { PortalShell } from '@/components/Shell'
 import { AreaChart, DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, VideoMini } from '@/components/ui'
 import { EmptyState } from '@/components/States'
-import type { ParseState } from '@/lib/format'
 
 /** Креатор отправляет ссылку на свой профиль или ролик — площадка определится сама. */
 function SubmitLinkModal({ onClose, onSubmit, busy }: { onClose: () => void; onSubmit: (url: string) => void; busy: boolean }) {
@@ -179,7 +178,7 @@ export function CreatorPortal() {
             <div className="muted" style={{ fontSize: 12.5, padding: '10px 0' }}>Площадки ещё не добавлены.</div>
           )}
           {accs.map((a, i) => {
-            const st: ParseState = a.status === 'active' ? 'ok' : 'error'
+            const st = accountParseState(a)
             return (
               <div
                 key={a.id}

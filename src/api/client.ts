@@ -1253,8 +1253,9 @@ export const addMyAccount = async (url: string): Promise<SocialAccount> => {
  * общий `ensureBloggerIndex()` ходит в `/bloggers`, а это роут сотрудника (403).
  */
 export const getMyResults = async (): Promise<Video[]> => {
+  // limit по умолчанию — 50: портал писал «50 всего» креатору со 123 роликами.
   const [res, accounts] = await Promise.all([
-    http<{ total: number; items?: ContentDTO[] }>('/creator/results'),
+    http<{ total: number; items?: ContentDTO[] }>('/creator/results?limit=500'),
     getMyAccounts().catch(() => [] as SocialAccount[]),
   ])
   const idx: BloggerIndex = new Map()

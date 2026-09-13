@@ -2,6 +2,22 @@
 
 export type ParseState = 'ok' | 'parsing' | 'partial' | 'error' | 'queued'
 
+/**
+ * Состояние сбора площадки для значка.
+ *
+ * Раньше и кабинет, и портал считали его по `is_active`, то есть по тому,
+ * не убрана ли площадка в архив. Только что подключённая площадка, по которой
+ * сбор ни разу не проходил, получала зелёное «Обновлено»: креатору сообщали,
+ * что его данные свежие, когда их не собирали вовсе.
+ */
+export function accountParseState(a: { status: string; parsingStatus: string }): ParseState {
+  if (a.status !== 'active') return 'error'
+  if (a.parsingStatus === 'parsing') return 'parsing'
+  if (a.parsingStatus === 'pending') return 'queued'
+  if (a.parsingStatus === 'error') return 'error'
+  return 'ok'
+}
+
 /** Parse a price string to a number: "7 900 ₽" → 7900, "0 ₽" → 0. */
 export function priceNum(s: string): number {
   return Number(String(s).replace(/[^\d]/g, '')) || 0

@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { fmt, fmtFull, fmtR, plural } from '@/lib/format'
-import type { ParseState } from '@/lib/format'
+import { accountParseState, fmt, fmtFull, fmtR, plural } from '@/lib/format'
 import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
 import type { ArticleSearchMode } from '@/api/client'
 import { store } from '@/data/store'
@@ -657,7 +656,7 @@ export function AppProfile() {
     er: a.stats.er,
     upd: a.lastParsingDate ?? '—',
     err: a.lastError?.message ?? null,
-    st: (a.status === 'active' ? 'ok' : 'error') as ParseState,
+    st: accountParseState(a),
   }))
   // Сумма и делитель разведены: раньше `|| 1` защищал от деления на ноль, но эта
   // же единица утекала в центр доната — пустой профиль показывал «1,0M» просмотров.
