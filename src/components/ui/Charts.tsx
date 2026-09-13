@@ -468,6 +468,12 @@ export const PLAT_SHARE_DOT: Record<string, string> = {
 // ── Donut gauge (3/4-arc share chart) — segments sized by share ──────────────
 export interface DonutSlice {
   name: string
+  /**
+   * Устойчивый ключ сегмента. Имя им быть не может: у креатора бывает две
+   * площадки одной сети, и два сегмента «YouTube» давали React дубль ключа —
+   * один из них мог не отрисоваться. Без `id` ключ достраивается индексом.
+   */
+  id?: string
   /** Stroke colour (may be a `url(#…)` gradient ref). */
   c: string
   /** Share of the whole, 0–100. Segment arc length is proportional to this. */
@@ -524,8 +530,8 @@ export function DonutGauge({ data, center, sub, size = 200 }: DonutGaugeProps) {
         </defs>
         {/* faint full track so small slices still read as part of a whole */}
         <path d={arc(startA, startA + sweep)} fill="none" stroke="var(--fill-2)" strokeWidth={sw} strokeLinecap="round" />
-        {segs.map(({ d, a1, a2 }) => (
-          <path key={d.name} d={arc(a1, a2)} fill="none" stroke={d.c} strokeWidth={sw} strokeLinecap="round" />
+        {segs.map(({ d, a1, a2 }, i) => (
+          <path key={d.id ?? `${d.name}#${i}`} d={arc(a1, a2)} fill="none" stroke={d.c} strokeWidth={sw} strokeLinecap="round" />
         ))}
       </svg>
       <div

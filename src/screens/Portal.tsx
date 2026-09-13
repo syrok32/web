@@ -78,7 +78,10 @@ export function CreatorPortal() {
   const { data: history } = useApi(getMyHistory, [])
 
   const accs = accounts ?? []
-  const shareRows = accs.map((a) => ({ p: a.platform, views: a.stats.views }))
+  // Строка на аккаунт, а не на площадку: у креатора бывает две площадки одной
+  // сети. Ключом идёт id аккаунта — по имени площадки React ругался на дубль
+  // ключа, и один сегмент диаграммы мог не отрисоваться.
+  const shareRows = accs.map((a) => ({ id: a.id, p: a.platform, nick: a.username, views: a.stats.views }))
   const shareTotal = shareRows.reduce((s, x) => s + x.views, 0) || 1
   const points = history ?? []
   // Бэкенд отдаёт 30 точек всегда, в том числе все нулевые. Плоская линия по нулям
@@ -218,15 +221,20 @@ export function CreatorPortal() {
               size={176}
               center={fmt(profile?.views ?? 0)}
               sub="Просмотров"
-              data={shareRows.map((x) => ({ name: PLAT_MAP[x.p].name, c: PLAT_SHARE_COLOR[x.p], pct: (x.views / shareTotal) * 100 }))}
+              data={shareRows.map((x) => ({ id: x.id, name: PLAT_MAP[x.p].name, c: PLAT_SHARE_COLOR[x.p], pct: (x.views / shareTotal) * 100 }))}
             />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
             {shareRows.length === 0 && <div className="muted" style={{ fontSize: 12 }}>Нет данных по площадкам.</div>}
             {shareRows.map((x) => (
-              <div key={x.p} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12 }}>
+              <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 12 }}>
                 <span style={{ width: 8, height: 8, borderRadius: 999, background: PLAT_SHARE_DOT[x.p], flex: '0 0 auto' }} />
-                <span style={{ color: 'var(--ink-2)' }}>{PLAT_MAP[x.p].name}</span>
+                <span style={{ color: 'var(--ink-2)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {PLAT_MAP[x.p].name}
+                  {shareRows.filter((y) => y.p === x.p).length > 1 && (
+                    <span style={{ color: 'var(--ink-4)' }}> · @{x.nick.replace(/^@/, '')}</span>
+                  )}
+                </span>
                 <span style={{ flex: 1 }} />
                 <span className="num" style={{ fontWeight: 600 }}>{fmt(x.views)}</span>
                 <span className="num" style={{ color: 'var(--ink-4)', width: 38, textAlign: 'right' }}>

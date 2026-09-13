@@ -588,16 +588,46 @@ export async function createCreatorFromDraft(
   return { creator: full, attached, errors }
 }
 
+/** Настройки сбора одного аккаунта: `GET|PATCH /bloggers/{id}/parsing`. */
+export type BloggerParsing = {
+  /** Дата начала сбора, `YYYY-MM-DD`. Пустая — сбор ограничен первыми 30 роликами (ADR-012). */
+  firstParsingDate: string | null
+  lastParsingDate: string | null
+  articleSearchMode: ArticleSearchMode
+  /** Окно перечитывания метрик уже известных роликов, дней. */
+  refreshDays: number
+}
+
+type BloggerParsingDTO = {
+  first_parsing_date: string | null
+  last_parsing_date: string | null
+  article_search_mode: ArticleSearchMode
+  refresh_days: number
+}
+
+export const getBloggerParsing = async (accountId: string): Promise<BloggerParsing> => {
+  const d = await http<BloggerParsingDTO>(`/bloggers/${encodeURIComponent(accountId)}/parsing`)
+  return {
+    firstParsingDate: d.first_parsing_date,
+    lastParsingDate: d.last_parsing_date,
+    articleSearchMode: d.article_search_mode,
+    refreshDays: d.refresh_days,
+  }
+}
+
 /**
- * Настройки сбора для одного аккаунта: `PATCH /bloggers/{id}/parsing`.
- *
  * `first_parsing_date` — единственный способ задать глубину истории, который
- * бэкенд реально принимает (у парсера нет ни «N последних», ни «всего архива»,
- * см. аудит 2026-07-22 п. 4). Формат — `YYYY-MM-DD`.
+ * бэкенд реально принимает (у парсера нет «всего архива» как отдельного режима).
+ * Без неё первый сбор берёт только 30 свежих роликов — см. ADR-012.
+ * Формат — `YYYY-MM-DD`; `null` сбрасывает дату.
  */
 export const setBloggerParsing = async (
   accountId: string,
-  patch: { first_parsing_date?: string; is_search_articles?: boolean },
+  patch: {
+    first_parsing_date?: string | null
+    is_search_articles?: boolean
+    article_search_mode?: ArticleSearchMode
+  },
 ): Promise<void> => {
   await http(`/bloggers/${encodeURIComponent(accountId)}/parsing`, {
     method: 'PATCH',
@@ -764,7 +794,10 @@ export const getQuota = async (): Promise<QuotaState> => {
   const remaining = d.total_remaining ?? (d.monthly_remaining ?? 0) + purchased
   // Пул = всё, что было доступно в этом цикле: месячный лимит + купленные кредиты.
   // Без этого воркспейс без месячного тарифа, но с купленными кредитами показывал «0 / 0».
-  const pool = limit + purchased
+  // Знаменатель не может быть меньше остатка: «877 / 500» — бессмыслица.
+  // Пул и остаток приходят из разных полей, и рассогласовать их может только
+  // ручная правка баланса, но показывать такое всё равно нельзя (ADR-002).
+  const pool = Math.max(limit + purchased, remaining)
   const used = Math.max(0, pool - remaining)
   const q: QuotaState = { used, limit, purchased, remaining, pool, pct: pool > 0 ? Math.round((used / pool) * 100) : 0 }
   store.setQuota(q)

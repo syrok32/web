@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { fmt, fmtFull, fmtR } from '@/lib/format'
+import { fmt, fmtFull, fmtR, plural } from '@/lib/format'
 import type { ParseState } from '@/lib/format'
-import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, startParsing } from '@/api/client'
+import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
+import type { ArticleSearchMode } from '@/api/client'
 import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { useApi } from '@/lib/useApi'
@@ -31,7 +32,17 @@ function WbSection({ c }: { c: Creator }) {
   // то, что пришло с сервера. Без эффекта и без лишнего цикла отрисовки.
   const [keywordsDraft, setKeywords] = useState<string | null>(null)
   const keywords = keywordsDraft ?? (kwData ? kwData.map((k) => k.keyword).join('\n') : '')
-  const [mode, setMode] = useState<WbMode>(c.wbMode ?? 'relevant')
+  // Режим сборки живёт у площадки на бэкенде. Показываем настоящий — с первой
+  // площадки креатора, — а не запомненный в браузере: иначе экран уверял, что
+  // выбран один режим, а сбор шёл по другому.
+  const firstAccountId = (c.accounts ?? [])[0]?.id
+  const { data: parsing } = useApi(
+    () => (firstAccountId ? getBloggerParsing(firstAccountId) : Promise.resolve(null)),
+    [firstAccountId],
+  )
+  const serverMode: WbMode | null = parsing ? (parsing.articleSearchMode === 'TAG' ? 'all' : 'relevant') : null
+  const [modeDraft, setMode] = useState<WbMode | null>(null)
+  const mode = modeDraft ?? serverMode ?? c.wbMode ?? 'relevant'
   const canAdd = art.trim().length >= 3 && product.trim().length >= 2
   const inp = { boxSizing: 'border-box' as const, padding: '10px 13px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)', fontSize: 13, color: 'var(--ink)', outline: 'none' }
 
@@ -48,12 +59,27 @@ function WbSection({ c }: { c: Creator }) {
     }
   }
 
+  // Режим сборки — настройка сбора, а не вид экрана: он решает, сохранять ли
+  // ролики без артикула. Раньше переключатель писал только в store браузера,
+  // рапортовал «сохранено» и до парсера не доезжал — сбор оставался прежним.
+  // Режим живёт у площадки, поэтому применяем ко всем площадкам креатора.
+  const accounts = c.accounts ?? []
   const saveSettings = async () => {
     const kws = keywords.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+    const articleSearchMode: ArticleSearchMode = mode === 'all' ? 'TAG' : 'FILTER'
     try {
       await replaceCreatorKeywords(c.id, kws)
+      await Promise.all(
+        accounts.map((a) =>
+          setBloggerParsing(a.id, { article_search_mode: articleSearchMode, is_search_articles: true }),
+        ),
+      )
       store.updateCreator(c.h, { wbMode: mode })
-      toast.success('Настройки WB сохранены')
+      toast.success(
+        accounts.length > 0
+          ? `Настройки WB сохранены · режим применён к ${accounts.length} ${plural(accounts.length, 'площадке', 'площадкам', 'площадкам')}`
+          : 'Настройки WB сохранены',
+      )
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Не удалось сохранить настройки')
     }
@@ -113,6 +139,9 @@ function WbSection({ c }: { c: Creator }) {
         </div>
         <div>
           <div className="upper" style={{ marginBottom: 8 }}>Режим сборки</div>
+          <div className="muted" style={{ fontSize: 11, marginBottom: 8, lineHeight: 1.5 }}>
+            Применяется ко всем площадкам креатора при сохранении
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {(['relevant', 'all'] as const).map((m) => {
               const active = mode === m
@@ -294,7 +323,9 @@ function CreatorVideos({ videos, total, onAll }: { videos: Video[]; total: numbe
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <div style={{ fontSize: 14, fontWeight: 500 }}>Ролики</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{total} всего</div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+            {total} всего{videos.length < total ? ` · показаны последние ${videos.length}` : ''}
+          </div>
         </div>
         <button type="button" className="btn sm ghost" onClick={onAll}>
           Все ролики <Ic n="arrow" size={12} />
@@ -306,6 +337,9 @@ function CreatorVideos({ videos, total, onAll }: { videos: Video[]; total: numbe
         data={rows}
         getRowId={(v) => v.rid}
         defaultSort={{ id: 'date', desc: true }}
+        // Это превью среза, а не вся лента: подвал со страницами считал бы
+        // только выданные строки и спорил с «{total} всего» в заголовке.
+        hideFooter
         empty={
           <div className="glass" style={{ padding: '22px 24px' }}>
             <span className="muted" style={{ fontSize: 12.5 }}>
@@ -327,6 +361,89 @@ const fmtDay = (iso: string) => {
 // ── Расписание отдельной площадки (F4.3, ADR-008) ───────────────────────────
 // Своё правило перекрывает правило пространства целиком, включая выключение сбора.
 // Пока своего правила нет, показываем унаследованное и помечаем это явно.
+// ── Глубина сбора площадки ───────────────────────────────────────────────────
+// Дата начала сбора — единственный способ забрать старые ролики: без неё первый
+// проход берёт только 30 свежих (ADR-012). Задать её можно было лишь в мастере
+// подключения, и пропустивший этот шаг оператор глубину уже не возвращал.
+function AccountDepthModal({ accountId, title, onClose }: { accountId: string; title: string; onClose: () => void }) {
+  const toast = useToast()
+  const { data, loading, error, reload } = useApi(() => getBloggerParsing(accountId), [accountId])
+  const [draft, setDraft] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const value = draft ?? data?.firstParsingDate ?? ''
+  const today = new Date().toISOString().slice(0, 10)
+
+  const save = () => {
+    setBusy(true)
+    setBloggerParsing(accountId, { first_parsing_date: value || null })
+      .then(() => {
+        toast.success(value ? `Сбор пойдёт с ${value}` : 'Дата снята — сбор ограничен свежими роликами')
+        onClose()
+      })
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить дату'))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
+      onClick={onClose}
+    >
+      <div className="glass" style={{ width: 440, maxWidth: '100%', padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
+            <div className="upper" style={{ marginBottom: 8 }}>Глубина сбора</div>
+            <h2 className="disp" style={{ fontSize: 24 }}>{title}</h2>
+          </div>
+          <button className="iconbtn" style={{ width: 34, height: 34, flex: '0 0 auto' }} onClick={onClose} aria-label="Закрыть">
+            <Ic n="cross" size={13} />
+          </button>
+        </div>
+
+        {loading && !data ? (
+          <div className="muted" style={{ fontSize: 12.5 }}>Загружаем настройки…</div>
+        ) : error ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span className="muted" style={{ fontSize: 12.5 }}>Не получилось загрузить настройки.</span>
+            <button className="btn sm ghost" onClick={reload}>Повторить</button>
+          </div>
+        ) : (
+          <>
+            <div className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
+              Без даты сбор берёт только 30 свежих роликов — столько стоит подключение площадки.
+              Укажите дату, чтобы догрузить архив: повторно присланные ролики кредитов не списывают,
+              платными будут только новые.
+            </div>
+            <div>
+              <div className="upper" style={{ marginBottom: 8 }}>Собирать с</div>
+              <input
+                type="date"
+                value={value}
+                max={today}
+                onChange={(e) => setDraft(e.target.value)}
+                style={{ boxSizing: 'border-box', width: '100%', padding: '10px 13px', borderRadius: 10, border: '1px solid var(--line-3)', background: 'var(--fill-1)', fontSize: 13, color: 'var(--ink)', outline: 'none' }}
+              />
+            </div>
+            {data?.lastParsingDate && (
+              <div className="muted" style={{ fontSize: 11.5 }}>Последний сбор — {data.lastParsingDate}</div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+              {value && (
+                <button className="btn sm ghost" disabled={busy} aria-disabled={busy} onClick={() => setDraft('')}>
+                  Снять дату
+                </button>
+              )}
+              <button className="btn sm primary" disabled={busy} aria-disabled={busy} onClick={save}>
+                Сохранить
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function AccountScheduleModal({ accountId, title, onClose }: { accountId: string; title: string; onClose: () => void }) {
   const toast = useToast()
   const { data, loading, error, reload } = useApi(() => getAccountSchedule(accountId), [accountId])
@@ -490,6 +607,7 @@ export function AppProfile() {
   const [editOpen, setEditOpen] = useState(false)
   const [accountMenu, setAccountMenu] = useState<string | null>(null)
   const [schedFor, setSchedFor] = useState<{ id: string; name: string } | null>(null)
+  const [depthFor, setDepthFor] = useState<{ id: string; name: string } | null>(null)
 
   const globalSched = useStore(() => store.getSchedule())
   // Подпись из реального правила: лимит — это аккаунты за запуск, а не «видео»,
@@ -546,6 +664,9 @@ export function AppProfile() {
   const platTotal = platRows.reduce((s, r) => s + r.viewsN, 0)
   const platDiv = platTotal || 1
   const donutData = platRows.map((r) => ({
+    // id, а не имя: у креатора бывает две площадки одной сети, и два сегмента
+    // «YouTube» давали React дубль ключа — сегмент мог пропасть с диаграммы.
+    id: r.accountId,
     name: PLAT_MAP[r.p].name,
     c: PLAT_SHARE_COLOR[r.p] ?? '#888',
     pct: (r.viewsN / platDiv) * 100,
@@ -587,6 +708,7 @@ export function AppProfile() {
     <Shell active="creators">
       {editOpen && <EditCreatorModal c={c} onClose={() => setEditOpen(false)} onSaved={() => {}} />}
       {schedFor && <AccountScheduleModal accountId={schedFor.id} title={schedFor.name} onClose={() => setSchedFor(null)} />}
+      {depthFor && <AccountDepthModal accountId={depthFor.id} title={depthFor.name} onClose={() => setDepthFor(null)} />}
 
       <Topstrip
         search="Поиск…"
@@ -687,7 +809,14 @@ export function AppProfile() {
 
         {/* KPI grid */}
         {/* Семь жёстких колонок резали длинные числа («1 215 349» → «1 215 3»).
-            Колонки подстраиваются по ширине, а размер числа — по месту. */}
+            Колонки подстраиваются по ширине, а размер числа — по месту.
+            Одного clamp() по ширине окна мало: у крупного канала числа девяти-
+            десятизначные («407 207 738»), и на 32 px они всё равно вылезали из
+            колонки, а соседняя ячейка закрашивала хвост — на экране оставалось
+            «407 207 7». Размер считаем от ширины самой ячейки (cqi, контейнер
+            объявлен у .mcell) и от длины строки: 0.62em на знак — ширина цифры
+            в дисплейном шрифте с табличными цифрами. Ellipsis страхует остаток:
+            если число всё же не влезло, обрезка хотя бы видна. */}
         <div className="mgrid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(132px, 1fr))', marginTop: 30 }}>
           {(
             [
@@ -705,7 +834,19 @@ export function AppProfile() {
             return (
               <div className="mcell" key={l}>
                 <div className="l">{l}</div>
-                <div className="v disp" style={{ fontSize: 'clamp(20px, 2vw, 32px)', letterSpacing: '-0.03em', whiteSpace: 'nowrap' }} title={v}>{v}</div>
+                <div
+                  className="v disp"
+                  style={{
+                    fontSize: `clamp(15px, ${(100 / (v.length * 0.62)).toFixed(2)}cqi, 32px)`,
+                    letterSpacing: '-0.03em',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                  title={v}
+                >
+                  {v}
+                </div>
                 {delta && <div className="d up">↗ {delta}</div>}
               </div>
             )
@@ -891,11 +1032,24 @@ export function AppProfile() {
                                 className="fopt"
                                 onClick={() => {
                                   setAccountMenu(null)
-                                  setSchedFor({ id: r.accountId, name: PLAT_MAP[r.p].name })
+                                  // С ником: у креатора бывает две площадки одной
+                                  // сети, и один «YouTube» в заголовке не говорит,
+                                  // какую из них правит оператор.
+                                  setSchedFor({ id: r.accountId, name: `${PLAT_MAP[r.p].name} · @${r.nick.replace(/^@/, '')}` })
                                 }}
                               >
                                 <Ic n="calendar" size={14} />
                                 Расписание сбора
+                              </button>
+                              <button
+                                className="fopt"
+                                onClick={() => {
+                                  setAccountMenu(null)
+                                  setDepthFor({ id: r.accountId, name: `${PLAT_MAP[r.p].name} · @${r.nick.replace(/^@/, '')}` })
+                                }}
+                              >
+                                <Ic n="clock" size={14} />
+                                Глубина сбора
                               </button>
                               {/* Мягкое удаление: DELETE /bloggers/{id} снимает is_active,
                                   собранные ролики остаются, сбор прекращается. */}

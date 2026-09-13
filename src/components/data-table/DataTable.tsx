@@ -59,6 +59,12 @@ interface DataTableProps<T extends RowData> {
   empty?: ReactNode
   /** под фильтры ничего не подошло */
   noResults?: ReactNode
+  /**
+   * Скрыть подвал со страницами. Нужен превью-таблицам, которым отдают срез
+   * данных: подвал считает только выданные строки и писал «1–12 из 12» под
+   * заголовком «123 всего» — выглядело как противоречие, а не как превью.
+   */
+  hideFooter?: boolean
 }
 
 const metaOf = <T extends RowData>(c: { columnDef: LegacyColumnDef<T, unknown> }): ColumnMeta =>
@@ -74,6 +80,7 @@ export function DataTable<T extends RowData>({
   toolbar,
   empty,
   noResults,
+  hideFooter = false,
 }: DataTableProps<T>) {
   const url = useTableUrlState(defaultSort)
   const [visibility, setVisibility] = useState<Record<string, boolean>>(() => readColumnVisibility(tableId))
@@ -224,6 +231,7 @@ export function DataTable<T extends RowData>({
         </Table>
       </div>
 
+      {!hideFooter && (
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="font-mono tabular-nums">
           {from}–{to} из {total}
@@ -252,6 +260,7 @@ export function DataTable<T extends RowData>({
           </Button>
         </div>
       </div>
+      )}
     </div>
   )
 }
