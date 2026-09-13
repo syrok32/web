@@ -287,6 +287,7 @@ export function AppDashboard() {
   const navigate = useNavigate()
   const toast = useToast()
   const { user } = useAuth()
+  const scopedToMe = user?.teamRole === 'manager' || user?.teamRole === 'curator'
   // Live data: creators from the reactive store, content + analytics via the api layer.
   const creators = useStore(() => store.getCreators())
   const { data: videosData, reload: reloadVideos } = useApi(getVideos, [])
@@ -381,6 +382,10 @@ export function AppDashboard() {
           </h1>
           <div className="muted" style={{ fontSize: 14, marginTop: 7, display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
             <span style={{ color: 'var(--accent-2)', fontWeight: 500 }}>{creators.length} {plural(creators.length, 'креатор', 'креатора', 'креаторов')}</span> в работе
+            {/* Менеджер и куратор видят только закреплённых за ними (ADR-004).
+                Без оговорки «0 креаторов в работе» читалось как «в пространстве
+                пусто», хотя у команды креаторы есть. */}
+            {scopedToMe && <span style={{ color: 'var(--ink-4)' }}>· за вами</span>}
             {newToday > 0 && (
               <>
                 <span style={{ color: 'var(--ink-5)' }}>·</span> {newToday} новых роликов за сегодня

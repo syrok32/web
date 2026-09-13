@@ -77,6 +77,7 @@ const inPeriod = (iso: string, p: string) => {
     const b = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
     return t >= a && t < b
   }
+  if (p === 'all') return true
   const days = parseInt(p, 10)
   if (!days) return true
   const from = new Date(todayStart)
@@ -85,6 +86,7 @@ const inPeriod = (iso: string, p: string) => {
 }
 
 const PERIOD_LABEL: Record<string, string> = {
+  all: 'всё время',
   today: 'сегодня',
   yesterday: 'вчера',
   '7': '7 дней',
@@ -145,7 +147,10 @@ export function AppVideos() {
     setCurator('all')
     setParse('all')
     setTag('all')
-    setPeriod('30')
+    // Именно 'all', а не дефолтные 30 дней: «Сбросить» должно снимать фильтры,
+    // а не возвращать к другому фильтру. Раньше кнопка оставалась подсвеченной
+    // и после нажатия — период всё ещё был выставлен.
+    setPeriod('all')
   }
 
   const num = (id: 'views' | 'likes' | 'comments' | 'shares', label: string): DataColumn<VideoRow> => ({

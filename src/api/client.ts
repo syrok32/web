@@ -689,8 +689,9 @@ export const getCreatorContent = async (creatorId: string): Promise<Video[]> => 
   // Индекс нужен и здесь: ролики креатора приходят тем же DTO, а площадку знает
   // аккаунт. Без явной стрелки `.map(mapContent)` подставил бы индекс массива
   // вторым аргументом — тип бы не сошёлся, а площадка молча стала бы неверной.
+  // Лимит по умолчанию у эндпоинта — 50, у активного креатора роликов больше.
   const [res, idx] = await Promise.all([
-    http<ContentDTO[] | { items?: ContentDTO[] }>(`/creators/${creatorId}/content`),
+    http<ContentDTO[] | { items?: ContentDTO[] }>(`/creators/${creatorId}/content?limit=500`),
     ensureBloggerIndex(),
   ])
   const arr = Array.isArray(res) ? res : res.items ?? []
@@ -719,21 +720,37 @@ function mapAllVideoRow(v: ContentDTO, idx?: BloggerIndex): AllVideoRow {
 }
 
 // ── Videos / content (real: /analytics/content) ──────────────────────────────
+/**
+ * Вся лента роликов страницами.
+ *
+ * `/analytics/content` без параметров отдаёт первые 50 при `total` в сотни:
+ * экран «Ролики» показывал 50 из 123 и называл это «всего», а счётчик в меню
+ * повторял ту же цифру. Ролики с 51-го были недоступны совсем.
+ */
+async function fetchAllContent(): Promise<ContentDTO[]> {
+  const PAGE = 500 // потолок эндпоинта — обычный кабинет укладывается в один запрос
+  const MAX_PAGES = 40
+  const items: ContentDTO[] = []
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await http<{ total: number; items?: ContentDTO[] }>(
+      `/analytics/content?limit=${PAGE}&offset=${page * PAGE}`,
+    )
+    const chunk = res.items ?? []
+    items.push(...chunk)
+    if (chunk.length < PAGE || items.length >= (res.total ?? 0)) break
+  }
+  return items
+}
+
 export const getVideos = async (): Promise<Video[]> => {
-  const [res, idx] = await Promise.all([
-    http<{ total: number; items?: ContentDTO[] }>('/analytics/content'),
-    ensureBloggerIndex(),
-  ])
-  const list = (res.items ?? []).map((v) => mapContent(v, idx))
+  const [rows, idx] = await Promise.all([fetchAllContent(), ensureBloggerIndex()])
+  const list = rows.map((v) => mapContent(v, idx))
   store.setVideos(list)
   return list
 }
 export const getAllVideos = async (): Promise<AllVideoRow[]> => {
-  const [res, idx] = await Promise.all([
-    http<{ total: number; items?: ContentDTO[] }>('/analytics/content'),
-    ensureBloggerIndex(),
-  ])
-  return (res.items ?? []).map((v) => mapAllVideoRow(v, idx))
+  const [rows, idx] = await Promise.all([fetchAllContent(), ensureBloggerIndex()])
+  return rows.map((v) => mapAllVideoRow(v, idx))
 }
 
 // ── Analytics summary (real: /analytics/summary) ─────────────────────────────

@@ -7,6 +7,7 @@ import { fmt } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
 import { ApiError, deleteCreatorApi, getArchivedCreators, getCreator, getCreators, getCuratorOptions, restoreCreatorApi, startParsing, updateCreatorApi } from '@/api/client'
 import { store } from '@/data/store'
+import { useAuth } from '@/lib/auth'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, ParseStatus, Plat } from '@/components/ui'
 import { FB_PARSE, FB_PLATFORM, FilterBar, fbCuratorOpts, fbTagOpts, filterCreators } from '@/components/Filters'
@@ -193,6 +194,10 @@ const erNum = (er: string): number => Number.parseFloat(String(er).replace(',', 
 export function AppCreators() {
   const navigate = useNavigate()
   const toast = useToast()
+  // Владелец видит всё пространство; менеджер и куратор — только закреплённых
+  // за ними креаторов (ADR-004). От этого зависит заголовок и пустое состояние.
+  const { user } = useAuth()
+  const scoped = user?.teamRole === 'manager' || user?.teamRole === 'curator'
     // Архив — это тот же список с is_active=false: удаление у нас мягкое.
   const [archivedParam, setArchivedParam] = useUrlParam('archived', '')
   const archived = archivedParam === 'yes'
@@ -377,8 +382,16 @@ export function AppCreators() {
           <div className="upper" style={{ marginBottom: 12 }}>
             Креаторы · {creators?.length ?? 0}
           </div>
+          {/* «Все креаторы команды» — правда только для владельца. Менеджеру и
+              куратору бэкенд отдаёт лишь закреплённых за ними (ADR-004), и
+              пустой список читался как «у команды нет креаторов»: менеджер шёл
+              заводить тех, кто в пространстве уже есть. */}
           <h1 className="disp" style={{ fontSize: 30 }}>
-            Все креаторы<span className="muted"> команды</span>
+            {scoped ? (
+              <>Ваши<span className="muted"> креаторы</span></>
+            ) : (
+              <>Все креаторы<span className="muted"> команды</span></>
+            )}
           </h1>
         </div>
         <div className="tabs">
@@ -443,8 +456,12 @@ export function AppCreators() {
               <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
                 <EmptyState
                   icon="users"
-                  title="Пока ни одного креатора"
-                  desc="Добавьте первого по ссылке на профиль или ролик — площадка определится сама."
+                  title={scoped ? 'За вами пока никто не закреплён' : 'Пока ни одного креатора'}
+                  desc={
+                    scoped
+                      ? 'В пространстве могут быть другие креаторы — вы видите только закреплённых за вами. Попросите владельца назначить вас куратором или заведите своего.'
+                      : 'Добавьте первого по ссылке на профиль или ролик — площадка определится сама.'
+                  }
                   action={
                     <button className="btn primary" style={{ marginTop: 6 }} onClick={() => navigate('/app/creators/add')}>
                       <Ic n="plus" size={14} />
