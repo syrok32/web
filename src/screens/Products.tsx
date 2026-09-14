@@ -790,7 +790,7 @@ export function AppProducts() {
             ) : (
               <>
                 <div className="dtwrap">
-                  <table className="dtable" style={{ minWidth: 1120 }}>
+                  <table className="dtable" style={{ minWidth: 1280 }}>
                     <thead>
                       <tr>
                         <th style={{ minWidth: 220 }}>Продукт</th>
@@ -798,6 +798,8 @@ export function AppProducts() {
                         <th className="r" title="Уникальные ролики: ролик с тремя продуктами считается один раз">Ролики</th>
                         <th className="r" title="Пары ролик × продукт: ролик с тремя продуктами даёт +1 каждому">Упоминания</th>
                         <th className="r">Просмотры</th>
+                        <th className="r" title="Открытий карточки WB — первая стадия воронки продаж">Переходы</th>
+                        <th className="r">Корзины</th>
                         <th className="r">Заказы</th>
                         <th className="r">Выкупы</th>
                         <th className="r" title="Сумма выкупов за период; мелким — сумма заказов">Выручка ₽</th>
@@ -807,7 +809,7 @@ export function AppProducts() {
                     <tbody>
                       {rows.length === 0 ? (
                         <tr>
-                          <td colSpan={9}>
+                          <td colSpan={11}>
                             <div className="muted" style={{ padding: '40px 24px', textAlign: 'center', fontSize: 13 }}>
                               Ничего не нашлось под фильтры — сбросьте часть условий
                             </div>
@@ -849,6 +851,8 @@ export function AppProducts() {
                                   fmtFull(r?.views ?? 0)
                                 )}
                               </td>
+                              <td className="r num">{salesCell(r?.cardOpens)}</td>
+                              <td className="r num">{salesCell(r?.carts)}</td>
                               <td className="r num">{salesCell(r?.orders)}</td>
                               <td className="r num">{salesCell(r?.buyouts)}</td>
                               <td className="r num">

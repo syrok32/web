@@ -206,10 +206,12 @@ function Funnel({ r, salesOn }: { r: ProductRollup; salesOn: boolean }) {
         title="Воронка: контент → выкуп"
         desc="Ролик считается один раз, даже если в нём несколько продуктов. Упоминание — это пара «ролик × продукт»."
         right={
-          <div style={{ display: 'flex', gap: 22, flex: '0 0 auto' }}>
+          <div style={{ display: 'flex', gap: 22, rowGap: 12, flexWrap: 'wrap', justifyContent: 'flex-end', flex: '0 0 auto' }}>
             {(
               [
-                // Все три конверсии считаются от заказов: без источника продаж их нет.
+                // Без источника продаж ни одной конверсии нет.
+                ['Переходы → корзина', salesOn ? pctLabel(r.carts, r.cardOpens) : '—', 'Конверсия открытия карточки в корзину'],
+                ['Корзина → заказ', salesOn ? pctLabel(r.orders, r.carts) : '—', 'Конверсия корзины в заказ'],
                 ['Ролик → заказ', salesOn ? pctLabel(r.orders, r.videos) : '—', 'Сколько заказов приносит один ролик'],
                 ['Просмотр → заказ', salesOn ? pctLabel(r.orders, r.views) : '—', 'Конверсия просмотра в заказ'],
                 ['Заказ → выкуп', salesOn ? pctLabel(r.buyouts, r.orders) : '—', 'Доля выкупленных заказов'],

@@ -36,6 +36,8 @@ const NO_BRAND_KEY = '__nobrand'
 const dec = (n: number, d = 2) => n.toFixed(d).replace('.', ',')
 /** Отношение с честным «—» при нулевом знаменателе (никогда не NaN/Infinity). */
 const ratio = (a: number, b: number): string => (b > 0 ? dec(a / b) : '—')
+/** Конверсия между стадиями воронки: b=0 → «—», никогда не NaN%/Infinity%. */
+const pct = (a: number, b: number): string => (b > 0 ? dec((a / b) * 100, 2) + '%' : '—')
 const rub = (n: number): string =>
   n >= 1e6 ? dec(n / 1e6, 1) + 'M ₽' : n >= 1e4 ? fmt(n) + ' ₽' : fmtFull(n) + ' ₽'
 const brandOf = (r: ProductRollup) => r.brand.trim()
@@ -43,7 +45,7 @@ const brandKey = (r: ProductRollup) => brandOf(r) || NO_BRAND_KEY
 
 // ── колонки главной таблицы ──────────────────────────────────────────────────
 type SortKey =
-  | 'brand' | 'name' | 'videos' | 'mentions' | 'views'
+  | 'brand' | 'name' | 'videos' | 'mentions' | 'views' | 'cardOpens'
   | 'carts' | 'orders' | 'buyouts' | 'perVideo' | 'orderSum'
 
 interface Col {
@@ -71,6 +73,7 @@ const COLS: Col[] = [
     hint: 'Пары «ролик × продукт». Ролик с тремя продуктами даёт +1 каждому из них, поэтому упоминаний всегда больше или столько же, сколько роликов.',
   },
   { key: 'views', label: 'Просмотры', num: true },
+  { key: 'cardOpens', label: 'Переходы', num: true, hint: 'Открытий карточки WB (первая стадия воронки продаж).' },
   { key: 'carts', label: 'Корзины', num: true },
   { key: 'orders', label: 'Заказы', num: true },
   { key: 'buyouts', label: 'Выкупы', num: true },
@@ -265,6 +268,38 @@ function CoverageBlock({ c, onOpenProducts }: { c: ContentCoverage; onOpenProduc
   )
 }
 
+// ── воронка WB: переходы → корзина → заказ → выкуп ──────────────────────────
+// Тот же смысл, что у карточек «Конверсия в корзину / Конверсия корзина-заказ
+// / % выкупа» в референсном дашборде: не просто сырые числа, а сразу видно,
+// на какой стадии воронка теряет больше всего.
+function WbFunnelBlock({ t }: { t: { cardOpens: number; carts: number; orders: number; buyouts: number } }) {
+  const cells: Array<[string, string, string]> = [
+    ['Переходов', fmtFull(t.cardOpens), 'Открытий карточки WB за период'],
+    ['В корзину', fmtFull(t.carts), `${pct(t.carts, t.cardOpens)} от переходов`],
+    ['Заказов', fmtFull(t.orders), `${pct(t.orders, t.carts)} от корзин`],
+    ['Выкуплено', fmtFull(t.buyouts), `${pct(t.buyouts, t.orders)} от заказов`],
+  ]
+  return (
+    <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
+      <div style={{ padding: '22px 24px 4px', display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ width: 24, height: 24, borderRadius: 8, display: 'grid', placeItems: 'center', background: 'var(--fill-2)', color: 'var(--ink-3)' }}>
+          <Ic n="layers" size={12} />
+        </span>
+        <div style={{ fontSize: 15, fontWeight: 600 }}>Воронка Wildberries</div>
+      </div>
+      <div className="mgrid" style={{ gridTemplateColumns: 'repeat(4, 1fr)', borderRadius: 0 }}>
+        {cells.map(([l, v, d]) => (
+          <div className="mcell" key={l}>
+            <div className="l">{l}</div>
+            <Stat className="v" value={v} style={{ fontSize: 26 }} />
+            <div className="d muted">{d}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // ── инсайты: только на реальных данных ───────────────────────────────────────
 interface Insight {
   id: string
@@ -423,12 +458,13 @@ export function AppContentProducts() {
         (s, r) => ({
           mentions: s.mentions + r.mentions,
           views: s.views + r.views,
+          cardOpens: s.cardOpens + r.cardOpens,
           carts: s.carts + r.carts,
           orders: s.orders + r.orders,
           buyouts: s.buyouts + r.buyouts,
           orderSum: s.orderSum + r.orderSum,
         }),
-        { mentions: 0, views: 0, carts: 0, orders: 0, buyouts: 0, orderSum: 0 },
+        { mentions: 0, views: 0, cardOpens: 0, carts: 0, orders: 0, buyouts: 0, orderSum: 0 },
       ),
     [rows],
   )
@@ -457,6 +493,7 @@ export function AppContentProducts() {
         { key: 'videos', label: 'Ролики (уникальные)' },
         { key: 'mentions', label: 'Упоминания (ролик × продукт)' },
         { key: 'views', label: 'Просмотры' },
+        { key: 'cardOpens', label: 'Переходы' },
         { key: 'carts', label: 'Корзины' },
         { key: 'orders', label: 'Заказы' },
         { key: 'buyouts', label: 'Выкупы' },
@@ -469,6 +506,7 @@ export function AppContentProducts() {
         videos: r.videos,
         mentions: r.mentions,
         views: r.views,
+        cardOpens: salesOn ? r.cardOpens : '',
         carts: salesOn ? r.carts : '',
         orders: salesOn ? r.orders : '',
         buyouts: salesOn ? r.buyouts : '',
@@ -595,6 +633,9 @@ export function AppContentProducts() {
             <CoverageBlock c={coverage} onOpenProducts={() => navigate('/app/products')} />
           )}
 
+          {/* ── Воронка WB ───────────────────────────────────────────────── */}
+          {salesOn && rows.length > 0 && <WbFunnelBlock t={totals} />}
+
           {/* ── Инсайты ──────────────────────────────────────────────────── */}
           {insights.length > 0 && (
             <div className="glass" style={{ padding: '20px 24px' }}>
@@ -669,7 +710,7 @@ export function AppContentProducts() {
                   </div>
                 </div>
                 <div className="dtwrap">
-                  <table className="dtable" style={{ minWidth: 1180 }}>
+                  <table className="dtable" style={{ minWidth: 1280 }}>
                     <thead>
                       <tr>
                         {COLS.map((c) => (
@@ -710,6 +751,7 @@ export function AppContentProducts() {
                             <td className="r num">{fmtFull(r.videos)}</td>
                             <td className="r num muted">{fmtFull(r.mentions)}</td>
                             <td className="r num">{fmtFull(r.views)}</td>
+                            <td className="r num">{sales(fmtFull(r.cardOpens))}</td>
                             <td className="r num">{sales(fmtFull(r.carts))}</td>
                             <td className="r num" style={{ fontWeight: 600 }}>{sales(fmtFull(r.orders))}</td>
                             <td className="r num">{sales(fmtFull(r.buyouts))}</td>
@@ -762,6 +804,7 @@ export function AppContentProducts() {
                           </td>
                           <td className="num" style={TFR}>{fmtFull(totals.mentions)}</td>
                           <td className="num" style={TFR}>{fmtFull(totals.views)}</td>
+                          <td className="num" style={TFR}>{sales(fmtFull(totals.cardOpens))}</td>
                           <td className="num" style={TFR}>{sales(fmtFull(totals.carts))}</td>
                           <td className="num" style={{ ...TFR, fontWeight: 600 }}>{sales(fmtFull(totals.orders))}</td>
                           <td className="num" style={TFR}>{sales(fmtFull(totals.buyouts))}</td>
