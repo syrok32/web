@@ -6,25 +6,54 @@
 ## О проекте (контекст, прочитай первым)
 
 **SMIP** — кабинет контент-аналитики для контент-команд: креаторы, ролики, метрики
-площадок (TikTok, YouTube, Instagram, VK, Threads), продажи WB.
+площадок (TikTok, YouTube, Instagram, VK, Threads, Likee, Дзен), продажи WB.
 
-- Этот репозиторий — **фронтенд**: React 18 + TypeScript + Vite + react-router, без
-  state-библиотек (store на `useSyncExternalStore`, см. `src/data/store.ts`).
-- Бэкенд кабинета — отдельный репозиторий `client` (`/Users/step/Documents/client`,
-  FastAPI, префикс `/api-v2`). Контракт: `docs/api/openapi.yaml`.
-- Парсер соцсетей — `parsersocialmedia-develop` (`/Users/step/PycharmProjects/…`).
-  С `client` он должен общаться по RabbitMQ; на 2026-09-11 этой интеграции нет.
+**Прежде чем начинать задачу, прочитай [`docs/product/project-memory.md`](docs/product/project-memory.md)** —
+память проекта: принятые решения, инварианты, открытые вопросы. Она отвечает на
+большинство вопросов «а почему тут так» без переспрашивания у владельца.
+
+Три репозитория, все на ветке `feat/release-v1`:
+
+| Репо | Путь | Origin | Что это |
+| --- | --- | --- | --- |
+| `web` | `/Users/step/Downloads/smip/web` | `github.com/syrok32/web` | этот репозиторий — фронтенд |
+| `client` | `/Users/step/Documents/client` | `gitlab.com/parserteam/multi-monolit/clients-layer` | бэкенд кабинета, FastAPI, префикс `/api-v2` |
+| `parser` | `/Users/step/Documents/parser/parser` | `gitlab.com/parserteam/multi-monolit/parser` | парсер соцсетей |
+
+- Фронтенд: React 18 + TypeScript + Vite + react-router, без state-библиотек
+  (store на `useSyncExternalStore`, см. `src/data/store.ts`).
+- `client` ↔ `parser` общаются по RabbitMQ, и **эта интеграция работает**: `client`
+  публикует `ParseRequested` через outbox (`app/rabbitmq/publisher.py`,
+  `app/workers/outbox_worker.py`), `parser` слушает очередь и возвращает
+  `content.parsed` / `parse.heartbeat` / `parse.finished` / `parse.failed`
+  (`app/rabbitmq/topology.py`), с DLQ и повторами.
+- Контракт API — `docs/api/openapi.yaml`, но **сейчас он отстал от бэкенда**
+  (см. раздел A в карте ниже). Пока спека не выправлена, источник истины по
+  эндпоинтам — код `client` в `app/api/`, а не `openapi.yaml`.
 - Dev-прокси: `/api-v2 → http://localhost:8000` (`vite.config.ts`). Никакого mock-режима:
   экраны без бэкенда показывают честное «не подключено», а не выдуманные цифры.
 
 Команды: `npm run dev` · `npm run typecheck` · `npm run build` · `npm run test:e2e`.
 
-Где что лежит в `docs/` сейчас (структура ниже — целевая, переносить постепенно):
-- `docs/api/` — OpenAPI, аудиты расхождений фронт↔бэкенд↔парсер, контракты;
-  актуальный список работ: `docs/api/web-todo-vs-parser-2026-09-11.md`.
-- `docs/pages/` — описание экранов; `docs/RUNBOOK.md` — запуск;
-  `docs/SMIP_SITE_STATE_AND_VISION.md` — состояние и видение.
+Где что лежит в `docs/`:
+- `docs/product/project-memory.md` — **память проекта** (решения, инварианты, открытые вопросы);
+  `docs/product/functional-map-2026-09-18.md` — сверка всех 12 разделов продукта с кодом;
+  `docs/product/vision.md`, `requirements.md`, `user-flows.md`.
+- `docs/architecture/` — `overview.md`, `data-model.md`, `api.md`, `security.md`,
+  `decisions/` (ADR-001…ADR-014).
+- `docs/development/` — `setup.md` (как поднять локально), `roadmap.md` (статусы F1–F45),
+  `changelog.md`, `archive/`.
+- `docs/api/` — OpenAPI и аудиты расхождений фронт↔бэкенд↔парсер;
+  `web-todo-vs-parser-2026-09-11.md` — исходный реестр пунктов F/B/M (нумерация
+  оттуда, актуальные статусы — в `docs/development/roadmap.md`).
+  Аудиты с датой в имени — историческая справка; если дата старше сверки карты,
+  верить карте. `parser-capabilities-vs-site-2026-07-22.md` помечен как устаревший.
+- `docs/pages/` — описание экранов.
 - `docs/superpowers/specs`, `docs/superpowers/plans` — спеки и планы задач.
+
+Документация соседних репозиториев (читать там, а не пересказывать здесь):
+`parser/docs/RABBITMQ_CONTRACT.md` — контракт очередей, `parser/docs/PARSING_CAPABILITIES.md` —
+что умеет каждая площадка, `parser/docs/OPERATIONS.md` — эксплуатация.
 
 ## Главная цель
 
