@@ -1,0 +1,42 @@
+# Override для `client/docker-compose.local.yml` — локальный запуск всего стека в Docker.
+#
+# Зачем: в `client/.env` хосты БД и брокера равны `localhost`, потому что этот файл
+# рассчитан на запуск процессов на хост-машине. Внутри compose-сети `localhost` — это
+# сам контейнер, поэтому каждый сервис обязан получить имя сервиса compose.
+# Пропущенный в списке сервис поднимется с `localhost` и упадёт на подключении к Postgres.
+#
+# Проверено `docker-compose config` 2026-09-18: все шесть сервисов получают
+# postgres/clickhouse/rabbitmq. Фактический `up -d` НЕ проверен (см. setup.md §0.4).
+#
+# Запуск:
+#   cd /Users/step/Documents/client
+#   export DATABASE_HOST=postgres CLICKHOUSE_HOST=clickhouse RABBITMQ_HOST=rabbitmq \
+#          DATABASE_NAME=smip_fresh CLICKHOUSE_DB=smip_fresh
+#   docker compose -f docker-compose.local.yml \
+#     -f /Users/step/Downloads/smip/web/docs/development/docker-compose.override.local.yml \
+#     up -d --build
+#
+# `export` нужен дополнительно к `environment:` ниже: compose интерполирует
+# `${CLICKHOUSE_HOST}` внутри `command:` сервиса migrate-clickhouse ещё до того,
+# как читает `environment:`.
+
+x-hosts: &hosts
+  DATABASE_HOST: postgres
+  CLICKHOUSE_HOST: clickhouse
+  RABBITMQ_HOST: rabbitmq
+  DATABASE_NAME: ${DATABASE_NAME:-smip_fresh}
+  CLICKHOUSE_DB: ${CLICKHOUSE_DB:-smip_fresh}
+
+services:
+  migrate:
+    environment: *hosts
+  migrate-clickhouse:
+    environment: *hosts
+  application:
+    environment: *hosts
+  parser-events-worker:
+    environment: *hosts
+  outbox-worker:
+    environment: *hosts
+  scheduler-worker:
+    environment: *hosts

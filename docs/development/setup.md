@@ -7,8 +7,133 @@
 Проверенные источники:
 
 - фронтенд — `/Users/step/Downloads/smip/web`
-- контракт clients-layer — `/Users/step/Downloads/smip/web/docs/api/openapi.yaml`, `frontend-backend-gaps-2026-07-10.md`, `backend-parser-fix-handoff.md`
-- парсер — `/Users/step/PycharmProjects/parsersocialmedia-develop`
+- clients-layer — `/Users/step/Documents/client` (исходники есть локально, ветка `feat/release-v1`)
+- парсер — `/Users/step/Documents/parser/parser` (ветка `feat/release-v1`)
+- контракт clients-layer — `docs/api/openapi.yaml`, `frontend-backend-gaps-2026-07-10.md`, `backend-parser-fix-handoff.md`
+- старый продукт на Google-таблицах — `/Users/step/PycharmProjects/parsersocialmedia-develop`,
+  **только для чтения бизнес-логики**, не запускается
+
+---
+
+## 0. Поднять среду (короткий путь)
+
+Раздел проверен 2026-09-18. Ниже разделено на «проверено командой» и «не проверено» —
+не считайте непроверенное работающим.
+
+### 0.1 Три репозитория
+
+| Репо | Путь | Remote | Ветка |
+|---|---|---|---|
+| `web` | `/Users/step/Downloads/smip/web` | github.com/syrok32/web | `feat/release-v1` ✅ |
+| `client` | `/Users/step/Documents/client` | gitlab.com/parserteam/multi-monolit/clients-layer | `feat/release-v1` ✅ |
+| `parser` | `/Users/step/Documents/parser/parser` | gitlab.com/parserteam/multi-monolit/parser | `feat/release-v1` ✅ |
+
+Инструменты на машине: Node 25.9.0, npm 11.12.1, Python 3.14.3, Poetry 2.4.1,
+Docker Compose v5.0.2. Обе Python-версии попадают в `>=3.12,<3.15` из `pyproject.toml`.
+
+⚠️ `docker compose` как подкоманда в этой установке **не работает** (`unknown shorthand
+flag: 'f'`). Работает отдельный бинарь **`docker-compose`** — во всех командах ниже
+используйте его.
+
+### 0.2 Порядок запуска
+
+`client` поднимается первым: парсер подключается к его сети `client_default` и
+контейнеру `rabbitmq`.
+
+```bash
+# ── 1. clients-layer: Postgres + ClickHouse + RabbitMQ + API + 3 воркера ────
+cd /Users/step/Documents/client
+export DATABASE_HOST=postgres CLICKHOUSE_HOST=clickhouse RABBITMQ_HOST=rabbitmq \
+       DATABASE_NAME=smip_fresh CLICKHOUSE_DB=smip_fresh
+docker-compose -f docker-compose.local.yml \
+  -f /Users/step/Downloads/smip/web/docs/development/docker-compose.override.local.yml \
+  up -d --build
+
+# ── 2. Парсер: своя Postgres на 5433 + миграции + воркер ────────────────────
+cd /Users/step/Documents/parser/parser
+docker-compose -f docker-compose.local.yml up -d --build
+
+# ── 3. Фронтенд ─────────────────────────────────────────────────────────────
+cd /Users/step/Downloads/smip/web
+npm install && npm run dev            # → http://localhost:5173
+```
+
+Проверка живости:
+
+```bash
+docker ps --format '{{.Names}}\t{{.Status}}'
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/api-v2/docs   # ждём 200
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5173/              # ждём 200
+docker exec rabbitmq rabbitmqctl list_queues name consumers \
+  | grep -E 'parse_requests|parser_events'                                   # по 1 консьюмеру
+```
+
+Ожидаемые контейнеры `client`: `postgres`, `clickhouse-server`, `rabbitmq`,
+`clients_layer_app`, `clients_layer_parser_events_worker`,
+`clients_layer_outbox_worker`, `clients_layer_scheduler_worker`,
+`clients_layer_migrate` и `clients_layer_migrate_clickhouse` (оба Exited 0 — это норма).
+Контейнеры `parser`: `postgres-parser`, `parser_migrate` (Exited 0), `parser_worker`.
+
+⚠️ Имена воркеров — с префиксом `clients_layer_`. Коротких `outbox_worker` /
+`scheduler_worker` / `parser_events_worker` в стеке нет, `docker logs outbox_worker`
+не найдёт контейнер.
+
+### 0.3 Почему нужен override-файл
+
+В `client/.env` заданы `DATABASE_HOST=localhost`, `CLICKHOUSE_HOST=localhost`,
+`RABBITMQ_HOST=localhost` — это конфигурация под запуск процессов на хосте. Все
+сервисы compose читают тот же `.env` через `env_file`, а внутри контейнера
+`localhost` — это сам контейнер. Без override `clients_layer_migrate` не найдёт
+Postgres, а `application` зависит от `migrate: service_completed_successfully` и
+не стартует вообще.
+
+Проверено `docker-compose config`: с override все шесть сервисов (`migrate`,
+`migrate-clickhouse`, `application`, `parser-events-worker`, `outbox-worker`,
+`scheduler-worker`) получают `postgres` / `clickhouse` / `rabbitmq`, а команда
+`migrate-clickhouse` — `--db-host clickhouse`. Отдельный `export` обязателен:
+compose интерполирует `${CLICKHOUSE_HOST}` внутри `command:` раньше, чем читает
+`environment:`.
+
+Правильное лечение — перенести эти overrides в `client/docker-compose.local.yml`
+(в `parser/docker-compose.local.yml` это уже сделано: `DATABASE_HOST: postgres-parser`,
+`RABBITMQ_HOST: rabbitmq`). Тогда внешний файл не нужен.
+
+### 0.4 Что проверено, а что нет
+
+Проверено командами 2026-09-18:
+
+- ✅ все три репозитория на ветке `feat/release-v1`, remote'ы совпадают с задачей;
+- ✅ `npm run typecheck` в `web` — без ошибок;
+- ✅ фронтенд отвечает `200` на `http://localhost:5173`;
+- ✅ прокси `/api-v2` объявлен на `http://localhost:8000` (`vite.config.ts`) и
+  отдаёт `500`, когда бэкенда нет — то есть проксирование включено, а бэкенд не поднят;
+- ✅ `docker-compose config` для `client` и `parser` — валиден, переменные раскрываются;
+- ✅ override-файл даёт корректные хосты всем шести сервисам.
+
+> Устарело: 18.09.2026 04:45 — стек подняли вручную, контейнеры `client`, Postgres,
+> ClickHouse и RabbitMQ работали, базовый прогон тестов прошёл (SMI-9: pytest client 575,
+> parser 284, e2e 54/55). На 19.09.2026 Docker Desktop снова не запущен и из агентской
+> песочницы не стартует (`open -a Docker` не поднимает демон) — перед живой проверкой
+> его нужно запустить руками. Список ниже оставлен как исторический.
+
+**Не проверено** (в агентской среде не стартует docker-демон: `/var/run/docker.sock`
+отсутствует, Docker Desktop из CLI не поднимается — нужен ручной запуск):
+
+- ❌ `docker-compose up -d --build` фактически не запускался;
+- ❌ контейнеры `clients_layer_app` и три воркера не наблюдались живыми;
+- ❌ доступность Postgres, ClickHouse, RabbitMQ не проверена;
+- ❌ миграции Alembic и `clickhouse-migrations` не накатывались;
+- ❌ `/api-v2/docs` не отвечал (порт 8000 свободен, бэкенда нет);
+- ❌ сквозной прогон `scripts/e2e_parse.py` не запускался.
+
+### 0.5 Расхождения в конфигурации, найденные при проверке
+
+| Что | Факт | Почему важно |
+|---|---|---|
+| `DATABASE_NAME` в `client/.env` | `parser_soc_db`, а не `smip_fresh` | В release-v1 миграции накатывались на `smip_fresh` (см. `release-v1-plan.md`). Без override сервисы пойдут в старую базу с несовместимым `alembic_version`. |
+| `ENV` в `client/.env` | `development1` | Похоже на опечатку. От `ENV` зависят флаг `Secure` на refresh-cookie и выключение Swagger; `development1` не равен ни одному ожидаемому значению. |
+| `client/.env` vs `.env.example` | в `.env` нет ~30 ключей из примера | Все проверенные (`CORS_ALLOW_ORIGINS`, `FRONTEND_BASE_URL`, `INVITE_TOKEN_ENCRYPTION_KEY`, `RATE_LIMIT_*`, `OUTBOX_*`) имеют дефолты в `app/config/settings.py` → старт не ломают. Но `CORS_ALLOW_ORIGINS` по умолчанию `http://localhost:3000`, а фронт на `5173`: пока запросы идут через прокси Vite, это не мешает. |
+| Секреты в открытом виде | `parser/local-broker.env` и `client/.env` содержат пароли RabbitMQ и ClickHouse текстом | Файлы в `.gitignore`, но в логи/скриншоты попадать не должны. `docker-compose config` печатает их в открытом виде — не выкладывайте его вывод. |
 
 ---
 
@@ -174,8 +299,8 @@ docker logs -f parser_app
 
 ```bash
 # ── 3. Миграции (внутри compose выполняются сами, вручную — так) ────────────
-# Postgres:
-alembic -c app/db/alembic.ini upgrade head
+# Postgres (clients-layer и parser — путь одинаковый, проверено 2026-09-18):
+alembic -c app/db/postgres/alembic.ini upgrade head
 # ClickHouse:
 clickhouse-migrations \
   --db-host "$CLICKHOUSE_HOST" --db-port "$CLICKHOUSE_TCP_PORT" \
@@ -255,8 +380,12 @@ clients-layer занят на `:8000`. Локально поднимать их 
 
 ### 4.2 clients-layer
 
-Исходников локально нет, поэтому полный список переменных **не подтверждён кодом**.
-Достоверно известно из `docs/api/backend-parser-fix-handoff.md`:
+Источник истины — `/Users/step/Documents/client/app/config/settings.py` и
+`/Users/step/Documents/client/.env.example` (проверено 2026-09-18; раньше здесь
+было написано, что исходников локально нет — это устарело). Расхождения фактического
+`.env` с примером разобраны в §0.5.
+
+Из `docs/api/backend-parser-fix-handoff.md`:
 
 | Переменная | Назначение | Факт |
 |---|---|---|
@@ -771,8 +900,10 @@ docs/superpowers/         спека и план витрин «ролики × 
    ```bash
    docker exec rabbitmq rabbitmqctl list_queues name consumers | grep -E 'parse_requests|parser_events'
    ```
-4. Сквозной прогон (регистрирует тестового владельца, заводит креатора через инвайт, парсит аккаунт):
+4. Сквозной прогон (регистрирует тестового владельца, заводит креатора через инвайт, парсит аккаунт).
+   Скрипт лежит во **фронтенд**-репозитории, а не в парсере (проверено 2026-09-18):
    ```bash
+   cd /Users/step/Downloads/smip/web
    python3 scripts/e2e_parse.py "https://www.youtube.com/@MrBeast" 2026-09-01 600
    ```
    Ожидаемо: `status=finished`, `analytics/content … total= N>0`, `parsing_status: done`.
