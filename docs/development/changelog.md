@@ -2,6 +2,44 @@
 
 Формат: дата · что изменилось · где. Новые записи сверху.
 
+## 2026-09-19 — SMI-12: В-6/В-7 по коду `client` — ADR-010 работает, M3 не начат
+
+Два открытых вопроса из `project-memory.md` §7, ответ по коду, а не по документам.
+
+**В-6 (закрыт).** Архивация креатора (`DELETE /creators/{id}` → `is_active=false`)
+останавливает сбор по всем трём путям: ручной reparse, групповой проход
+планировщика и пер-аккаунтное расписание. Ворота одни, как и требует ADR-010—
+`collectible_account_filters()` в `client:app/db/postgres/queries/blogger_accounts.py:19-28`,
+применены в `get_account_for_task` (`parsing_jobs.py:21`, зовёт и ручной запуск
+через `parser_tasks.create_parse_task`, и планировщик через `_owner_id`) и в
+`list_bloggers(only_collectible=True)` (`scheduler_worker.py:48-56`, групповой
+проход). Реализовано коммитом `c07cdbb` (12.09.2026) с живой проверкой (202 → 404
+→ 202) и пятью тестами `tests/test_bloggers/test_collection_gate.py` — раньше это
+не было закреплено в `project-memory.md`, теперь закреплено. Добавлен недостающий
+тест на третий путь (пер-аккаунтное расписание), которого не было:
+`tests/test_workers/test_scheduler_worker.py` (3 теста — `_targets` для своего
+правила не фильтрует, ворота стоят на следующем шаге в `_owner_id`).
+
+**В-7 (остаётся открытым).** Скрипта переноса истории роликов из ClickHouse
+парсера в ClickHouse `client` нет нигде — ни в `client`, ни в `parser` (у него
+своего ClickHouse нет вообще, только Postgres), ни в ветках. Легаси-система
+`parsersocialmedia-develop` (референс) хранит `parsed_content` по
+`(user_name, platform)` без связи с текущими Postgres-сущностями — прямой
+перенос таблицы невозможен, нужен join по `Blogger.platform + username` →
+`UserBlogger.id`. Объём не оценить без доступа к легаси-инстансу (не
+проверялось вживую). Предложены 2 варианта (разовый CLI-скрипт / фоновой
+бэкфилл-воркер) со сравнением по чек-листу `CLAUDE.md` — в `project-memory.md`
+§7 В-7. Roadmap M3 обновлён по факту.
+
+Файлы: `tests/test_workers/test_scheduler_worker.py` (новый, в `client`),
+`docs/product/project-memory.md` (инвариант 5, §5, §7), `docs/development/roadmap.md` (M3).
+
+Проверено: `poetry run pytest tests/test_workers/test_scheduler_worker.py
+tests/test_bloggers/test_collection_gate.py` — 8 passed в `client`. Полный
+`pytest`/`ruff` по `client` не гонялся — только затронутые тесты, задача не
+меняла рантайм-код, только добавляла тест и документацию. Живой WB/ClickHouse
+доступ не проверялся: «не проверено вживую».
+
 ## 2026-09-19 — SMI-14: аудит модели данных Postgres/ClickHouse, черновик ADR-017
 
 W2 из SMI-10 (аудит, схему не меняли). `docs/architecture/data-model.md` разросся с
