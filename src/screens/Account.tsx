@@ -51,12 +51,13 @@ const PARSE_PLATFORM_ROWS: ReadonlyArray<readonly [Platform, string, string]> = 
 
 
 // ── helpers ─────────────────────────────────────────────────────────────────
-function Toggle({ on, onClick, disabled, title }: { on: boolean; onClick?: () => void; disabled?: boolean; title?: string }) {
+function Toggle({ on, onClick, disabled, title, label }: { on: boolean; onClick?: () => void; disabled?: boolean; title?: string; label?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       disabled={disabled}
       title={title}
       onClick={onClick}
@@ -1154,13 +1155,13 @@ export function AppSettings() {
               <span className="muted" style={{ fontSize: 11 }}>Хранится в этом браузере</span>
             </div>
             <SettingRow t="Всплески просмотров" s="Письмо при росте > 2× от среднего за день">
-              <Toggle on={values.alertSpikes} onClick={() => set('alertSpikes', !values.alertSpikes)} />
+              <Toggle label="Всплески просмотров" on={values.alertSpikes} onClick={() => set('alertSpikes', !values.alertSpikes)} />
             </SettingRow>
             <SettingRow t="Ошибки парсинга" s="Сразу, в Telegram и на почту">
-              <Toggle on={values.alertErrors} onClick={() => set('alertErrors', !values.alertErrors)} />
+              <Toggle label="Ошибки парсинга" on={values.alertErrors} onClick={() => set('alertErrors', !values.alertErrors)} />
             </SettingRow>
             <SettingRow t="Еженедельный дайджест" s="Понедельник, 09:00 — сводка по команде">
-              <Toggle on={values.weeklyDigest} onClick={() => set('weeklyDigest', !values.weeklyDigest)} />
+              <Toggle label="Еженедельный дайджест" on={values.weeklyDigest} onClick={() => set('weeklyDigest', !values.weeklyDigest)} />
             </SettingRow>
           </div>
         </div>

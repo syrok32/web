@@ -2,6 +2,42 @@
 
 Формат: дата · что изменилось · где. Новые записи сверху.
 
+## 2026-09-19 — SMI-11: чиним e2e `live.spec.ts:8` и потерю запроса глобального поиска
+
+Два известных бага фронта из SMI-10, первый по очереди.
+
+**E2E `live.spec.ts:8` (падает с 18.09, SMI-9).** Локатор `button[role="switch"]:not([disabled]).first()`
+после коммита `e61e11c` (карточка `WorkspaceScheduleCard`, ADR-008) стал попадать
+в тумблер «Автоматический сбор», а не в тумблер уведомлений — оба на экране
+`/app/settings` и оба активны. Три тумблера карточки «Уведомления» получили
+уникальный `aria-label` (`Toggle` в `Account.tsx` — новый необязательный пропс
+`label`), тест теперь берёт `page.getByRole('switch', { name: 'Всплески просмотров' })` —
+однозначно по Playwright strict mode. Сами уведомления остаются локальными
+(В-5 в разделе 7) — функциональность не трогали, только локатор.
+
+**Глобальный поиск в шапке терял запрос** при переходе на `/app/creators`
+(`Shell.tsx:150-158`). Оказалось, что `Creators.tsx` уже читал фильтр `q` из URL
+через `useUrlParam('q')` (`src/components/data-table/url-state.ts`) — не хватало
+только передать значение из поля поиска в шапке. `Topstrip` теперь переходит на
+`/app/creators?q=<запрос>` вместо `/app/creators`. Добавлен/переписан e2e
+`'topstrip: search navigates to creators and filters the list'`: вводит запрос в
+шапке на `/app/dashboard`, проверяет URL с `?q=`, что поле фильтра на экране
+креаторов показывает то же значение и что созданный тестом креатор виден в
+отфильтрованном списке.
+
+Файлы: `src/screens/Account.tsx`, `src/components/Shell.tsx`, `e2e/live.spec.ts`,
+`docs/product/project-memory.md` (раздел 6, строка про поиск помечена устаревшей).
+
+Проверено: `npm run typecheck`, `npm run lint`, `npm run build` — чисто. Живые
+e2e (Playwright, 55 спек + изменённые) **не прогнаны** — Docker Desktop не
+запущен и не стартует из песочницы (`docker ps` → `dial unix
+/var/run/docker.sock: connect: no such file or directory`, `curl
+localhost:8000/api-v2/health` → нет ответа). Весь набор e2e зависит от
+`globalSetup` (`e2e/global-setup.ts`), который регистрирует владельца через
+живой `/api-v2/auth/register` — без бэкенда не стартует ни один спек, включая
+`smoke.spec.ts` и `clickthrough.spec.ts`. Нужна ручная проверка после подъёма
+Docker.
+
 ## 2026-09-19 — старт SMI-10: раздача работ до «рабочего состояния»
 
 Задание владельца SMI-10 разложено на задачи исполнителям в порядке «известные

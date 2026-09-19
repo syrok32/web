@@ -153,7 +153,7 @@ export function Topstrip({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && q.trim()) navigate('/app/creators')
+            if (e.key === 'Enter' && q.trim()) navigate(`/app/creators?q=${encodeURIComponent(q.trim())}`)
           }}
           placeholder={search}
           style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: 'var(--ink)', font: 'inherit', fontSize: 13 }}

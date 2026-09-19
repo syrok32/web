@@ -8,13 +8,13 @@ import { createCreator, loginAsFreshOwner, makePortalCreator, sidebarLink } from
 test('settings: notification toggle flips and survives reload (localStorage)', async ({ page, request }) => {
   await loginAsFreshOwner(page, request)
   await page.goto('/app/settings')
-  const toggle = page.locator('button[role="switch"]:not([disabled])').first()
+  const toggle = page.getByRole('switch', { name: 'Всплески просмотров' })
   const before = await toggle.getAttribute('aria-checked')
   const after = before === 'true' ? 'false' : 'true'
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', after)
   await page.reload()
-  await expect(page.locator('button[role="switch"]:not([disabled])').first()).toHaveAttribute('aria-checked', after)
+  await expect(page.getByRole('switch', { name: 'Всплески просмотров' })).toHaveAttribute('aria-checked', after)
 })
 
 test('settings: save shows a confirmation toast', async ({ page, request }) => {
@@ -89,11 +89,15 @@ test('portal: invited creator signs in and lands on the portal', async ({ page, 
   await expect(page).toHaveURL(/\/portal/)
 })
 
-test('topstrip: search navigates to creators on Enter', async ({ page, request }) => {
-  await loginAsFreshOwner(page, request)
+test('topstrip: search navigates to creators and filters the list', async ({ page, request }) => {
+  const owner = await loginAsFreshOwner(page, request)
+  const name = 'Шапка Поиск ' + Date.now()
+  await createCreator(request, owner.token, name)
   await page.goto('/app/dashboard')
   const search = page.getByPlaceholder('Поиск креаторов, роликов, площадок…')
-  await search.fill('дима')
+  await search.fill(name)
   await search.press('Enter')
-  await expect(page).toHaveURL(/\/app\/creators/)
+  await expect(page).toHaveURL(/\/app\/creators\?q=/)
+  await expect(page.getByPlaceholder('Поиск по имени, нику, тегам…')).toHaveValue(name)
+  await expect(page.locator('[data-slot=data-table] tbody tr', { hasText: name })).toBeVisible()
 })
