@@ -113,6 +113,12 @@ web ──HTTP /api-v2──► client ──RabbitMQ──► parser ──► 
   месяца, виден и в кабинете, и в портале.
 - **Все бэкенд-блокеры B1–B8 сняты**, кроме остатка B6 (серии «подписчики»/«ER»
   в `/analytics/summary`).
+- **Drill-down по креатору (SMI-15, ADR-015) сдан** — клик по строке на
+  `/app/analytics/creators` открывает боковую панель (KPI из списка, донат
+  площадок, динамика по дням) вместо ухода на `/app/profile/<id>`; состояние
+  в `?creator=<id>`. Бэкенд и `DataTable` не менялись. Живой прогон e2e и
+  проверка в браузере не сделаны — Docker в песочнице не поднимался; страница
+  `docs/pages/06-creator-analytics.md`.
 - **ADR-010 (архивация останавливает сбор) реализована**, не только предложена:
   ворота `collectible_account_filters()` (`client:app/db/postgres/queries/blogger_accounts.py:19-28`)
   стоят на обоих входах сбора — `get_account_for_task` (ручной reparse и, через
