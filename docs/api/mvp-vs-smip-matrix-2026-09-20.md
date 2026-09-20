@@ -218,6 +218,9 @@ CREATE TABLE IF NOT EXISTS creator_payroll
 | --- | --- | --- | --- | --- | --- |
 | Закреплённые Reels Instagram проверяются только по одному из двух полей → лента с закрепом отдаёт ноль найденных роликов | `app/messengers/instagram/service/instagram_service.py:305` — читает оба поля (`clips_tab_pinned_user_ids` и `timeline_pinned_user_ids`), с объяснением бага в докстроке (`app/messengers/instagram/service/instagram_service.py:296`) и тестом `tests/test_instagram_pinned_stop.py` | parser `app/messengers/instagram/service/instagram_service.py:147` — читает только `clips_tab_pinned_user_ids` | да (не чинить в этой задаче) | P1 | S — однострочный фикс, есть готовый эталон и тест на воспроизведение. Уже названо приоритетом №1 в ADR-016 («Самая приоритетная находка... идёт отдельной задачей вне зависимости от исхода этого ADR») — эта строка не открывает новый вопрос, а подтверждает решение, уже принятое |
 
+**Решение владельца от 20.09.2026:** чинить сейчас, отдельной задачей,
+параллельно документации — заведена SMI-25 для «Бэкенд SMIP».
+
 Других новых дефектов (кроме уже зафиксированных в project-memory В-9/В-10 —
 Threads browser-fallback и Instagram-провайдер `social-api4`, оба вне кода) при
 этой разведке не найдено.
@@ -230,6 +233,12 @@ Threads browser-fallback и Instagram-провайдер `social-api4`, оба �
 | --- | --- | --- | --- | --- | --- |
 | Канон регистра подменного артикула WB (`WW…`) | Верхний регистр: `app/services/articles.py:25` (`SUBSTITUTION_ARTICLE_PREFIX = "ww"`), приведение к верхнему в `app/services/articles.py:28` (`normalize_substitution_article`), фактическое приведение на `app/services/articles.py:39` | Канон есть, но противоположный — `app/db/postgres/queries/products.py:10` (`normalize_article`) приводит к нижнему регистру (`.casefold()`, `app/db/postgres/queries/products.py:12`); тип артикула по префиксу тоже проверяется через `.lower()` (`app/api/products/schemas.py:27`) | да — решить единый канон | P1 | S — не перенос кода, а решение: конфликт регистров помешает будущему переносу/сверке данных клиента между двумя системами (первоначальное предположение брифа «в SMIP канона нет» не подтвердилось — канон есть, только другой) |
 | Извлечение «голого» хэндла из ссылки на профиль (в т.ч. когда менеджер вставил ссылку целиком, а не юзернейм) | `app/services/handle_extractor.py:37` (`extract_handle`) — 6 площадок: TikTok, YouTube, Instagram, Threads, VK, Likee (`app/services/handle_extractor.py:68`); Дзен не выделен, идёт через общий фолбэк (`app/services/handle_extractor.py:111`) | да, шире — `app/services/social_url.py:65` (`parse_profile_url`) явно обрабатывает 7 площадок включая Дзен с распознаванием безымянного канала по 24-символьному hex-id (`app/services/social_url.py:43`), плюс альтернативные домены (`vk.ru`, `l.likee.video`, `zen.yandex.ru`) | нет | P3 | — эквивалент уже есть и полнее покрывает площадки, переносить нечего |
+
+**Решение владельца от 20.09.2026 по канону артикулов (В-11):** канон —
+**верхний** регистр, как в MVP; подстраивается SMIP. Приведение
+`app/db/postgres/queries/products.py:12` (`.casefold()`) и
+`app/api/products/schemas.py:27` (`.lower()`) к верхнему регистру идёт
+отдельной задачей — на дату этой правки не заведена.
 
 ---
 
