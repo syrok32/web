@@ -103,3 +103,33 @@ test('креатор без аккаунтов — «Площадок не по�
   await expect(sheet).toContainText(name)
   await expect(sheet.getByText('Площадок не подключено')).toBeVisible()
 })
+
+// SMI-19: onRowClick/onClose дёргали useUrlParam('creator'), а тот безусловно стирал
+// ?page= из URL (url-state.ts) — открытие и закрытие панели откатывало список на
+// первую страницу. 26 своих креаторов гарантируют вторую страницу при size=25
+// независимо от того, сколько строк уже накопилось в общем e2e-воркспейсе.
+test('открытие и закрытие панели не сбрасывает страницу таблицы на первую', async ({ page, request }) => {
+  test.setTimeout(60_000)
+  const owner = await loginAsFreshOwner(page, request)
+  const prefix = uniqName('Стр')
+  await Promise.all(Array.from({ length: 26 }, (_, i) => createCreator(request, owner.token, `${prefix} ${i}`)))
+
+  await page.goto('/app/analytics/creators?size=25&page=2')
+  const pageIndicator = page.locator('span.mx-2.font-mono')
+  await expect(pageIndicator).toHaveText(/^2 \/ \d+$/)
+
+  const row = page.locator('[data-slot=data-table] tbody tr').first()
+  await expect(row).toBeVisible()
+  const rowName = (await row.locator('.font-medium').first().innerText()).trim()
+
+  await row.click()
+  await expect(sheetContent(page)).toBeVisible()
+  await expect(sheetContent(page)).toContainText(rowName)
+  await expect(page).toHaveURL(/[?&]page=2\b/)
+
+  await page.keyboard.press('Escape')
+  await expect(sheetContent(page)).toBeHidden()
+  await expect(page).not.toHaveURL(/creator=/)
+  await expect(page).toHaveURL(/[?&]page=2\b/)
+  await expect(pageIndicator).toHaveText(/^2 \/ \d+$/)
+})

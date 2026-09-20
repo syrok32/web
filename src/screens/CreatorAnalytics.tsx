@@ -216,8 +216,9 @@ export function AppCreatorAnalytics() {
   const [tag, setTag] = useState('all')
   const [open, setOpen] = useState<string | null>(null)
   // SMI-15 / ADR-015: id открытого в панели креатора живёт в URL — шарится
-  // ссылкой и переживает F5 (спека §3, п.5).
-  const [creatorParam, setCreatorParam] = useUrlParam('creator')
+  // ссылкой и переживает F5 (спека §3, п.5). SMI-19: resetPage:false — drill-down
+  // не меняет состав/порядок строк таблицы, поэтому не должен сбрасывать страницу.
+  const [creatorParam, setCreatorParam] = useUrlParam('creator', '', { resetPage: false })
   const selectedId = creatorParam || null
   const selectedRow = (creators ?? []).find((c) => c.id === selectedId)
 

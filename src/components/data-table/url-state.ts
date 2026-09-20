@@ -9,8 +9,17 @@ export interface SortState {
   desc: boolean
 }
 
+export interface UrlParamOptions {
+  /** false — для параметров вроде drill-down (`creator`), которые не меняют состав/порядок строк таблицы. */
+  resetPage?: boolean
+}
+
 /** Один строковый параметр URL с значением по умолчанию (значение по умолчанию в URL не пишется). */
-export function useUrlParam(key: string, fallback = ''): [string, (v: string) => void] {
+export function useUrlParam(
+  key: string,
+  fallback = '',
+  { resetPage = true }: UrlParamOptions = {},
+): [string, (v: string) => void] {
   const [params, setParams] = useSearchParams()
   const value = params.get(key) ?? fallback
   const set = useCallback(
@@ -20,13 +29,13 @@ export function useUrlParam(key: string, fallback = ''): [string, (v: string) =>
           const next = new URLSearchParams(prev)
           if (!v || v === fallback) next.delete(key)
           else next.set(key, v)
-          if (key !== 'page') next.delete('page')
+          if (resetPage && key !== 'page') next.delete('page')
           return next
         },
         { replace: true },
       )
     },
-    [key, fallback, setParams],
+    [key, fallback, resetPage, setParams],
   )
   return [value, set]
 }
