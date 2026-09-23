@@ -7,8 +7,7 @@ import { useNavigate } from 'react-router-dom'
 // («8,4M» у всех в диапазоне 8,35–8,44M) прятало реальную разницу между ними.
 import { fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
-import { ApiError, deleteCreatorApi, getArchivedCreators, getCreator, getCreators, getCuratorOptions, restoreCreatorApi, startParsing, updateCreatorApi } from '@/api/client'
-import { store } from '@/data/store'
+import { ApiError, deleteCreatorApi, getArchivedCreators, getCreator, getCreators, getCuratorOptions, MutationCommittedError, restoreCreatorApi, startParsing, updateCreatorApi } from '@/api/client'
 import { useAuth } from '@/lib/auth'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, ParseStatus, Plat } from '@/components/ui'
@@ -18,6 +17,7 @@ import { useToast } from '@/lib/toast'
 import { exportCsv } from '@/lib/exportCsv'
 import type { Creator } from '@/data/types'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
+import { parsingErrorMessage } from '@/lib/parsing-workflow'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import { useUrlParam } from '@/components/data-table/url-state'
 
@@ -27,16 +27,21 @@ function CuratorCell({ c, curators, onChanged }: { c: Creator; curators: Array<{
   const toast = useToast()
   // F15: PATCH /creators/{id} принимает только curator_id — список берём из участников команды.
   const curatorOpts = curators.map((m) => m.name)
-  const pick = (name: string) => {
+  const pick = async (name: string) => {
     const m = curators.find((x) => x.name === name)
     if (!m) return
-    updateCreatorApi(c.id, { curator_id: m.id })
-      .then(() => {
-        store.updateCreator(c.h, { curator: m.name, curatorId: m.id })
-        toast.success(`Куратор изменён на ${m.name}`)
+    try {
+      await updateCreatorApi(c.id, { curator_id: m.id })
+      toast.success(`Куратор изменён на ${m.name}`)
+      onChanged()
+    } catch (error) {
+      if (error instanceof MutationCommittedError) {
         onChanged()
-      })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сменить куратора'))
+        toast.error(`${error.message}. Обновите список.`)
+      } else {
+        toast.error(error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось сменить куратора')
+      }
+    }
   }
 
   return (
@@ -92,7 +97,7 @@ function CuratorCell({ c, curators, onChanged }: { c: Creator; curators: Array<{
 }
 
 // ── Per-row ⋯ actions menu ────────────────────────────────────────────────────
-function RowMenu({ c, onNavigate, onEdit }: { c: Creator; onNavigate: () => void; onEdit: () => void }) {
+function RowMenu({ c, onNavigate, onEdit, onChanged }: { c: Creator; onNavigate: () => void; onEdit: () => void; onChanged: () => void }) {
   const [open, setOpen] = useState(false)
   const toast = useToast()
 
@@ -121,11 +126,24 @@ function RowMenu({ c, onNavigate, onEdit }: { c: Creator; onNavigate: () => void
             </button>
             <button
               className="fopt"
-              onClick={() => {
-                getCreator(c.id).then((full) => (full?.accounts ?? []).forEach((a) => startParsing(a.id).catch(() => {}))).catch(() => {})
-                store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' })
-                toast.success('Парсинг запущен для ' + c.name)
+              onClick={async () => {
                 setOpen(false)
+                try {
+                  const full = await getCreator(c.id)
+                  if (!full?.accounts.length) throw new Error('У креатора нет активных площадок')
+                  const results = await Promise.allSettled(
+                    full.accounts.map((account) => startParsing(account.id, { platform: account.platform })),
+                  )
+                  const started = results.filter((result) => result.status === 'fulfilled').length
+                  const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+                  if (started === 0 && failed) throw failed.reason
+                  await getCreator(c.id)
+                  onChanged()
+                  if (failed) toast.error(`Запущено ${started} из ${results.length}: ${parsingErrorMessage(failed.reason instanceof ApiError ? failed.reason : { message: String(failed.reason) })}`)
+                  else toast.success(`Парсинг запущен для ${c.name}`)
+                } catch (error) {
+                  toast.error(error instanceof ApiError ? parsingErrorMessage(error) : error instanceof Error ? error.message : 'Не удалось запустить парсинг')
+                }
               }}
             >
               <Ic n="refresh" size={14} />
@@ -134,13 +152,21 @@ function RowMenu({ c, onNavigate, onEdit }: { c: Creator; onNavigate: () => void
             <button
               className="fopt"
               style={{ color: 'var(--bad)' }}
-              onClick={() => {
+              onClick={async () => {
                 setOpen(false)
                 if (!window.confirm(`Архивировать ${c.name}? Аккаунты перестанут собираться.`)) return
-                // F14: реальный DELETE /creators/{id}; deleteCreatorApi сам убирает креатора из store.
-                deleteCreatorApi(c.id)
-                  .then(() => toast.success(c.name + ' архивирован'))
-                  .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось архивировать'))
+                let archived = false
+                try {
+                  await deleteCreatorApi(c.id)
+                  archived = true
+                  await getCreators()
+                  onChanged()
+                  toast.success(c.name + ' архивирован')
+                } catch (error) {
+                  toast.error(archived
+                    ? `${c.name} архивирован, но список не обновился. Обновите страницу.`
+                    : error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось архивировать')
+                }
               }}
             >
               <Ic n="box" size={14} />
@@ -317,19 +343,25 @@ export function AppCreators() {
               type="button"
               className="btn sm ghost"
               style={{ height: 28, fontSize: 11 }}
-              onClick={() => {
-                restoreCreatorApi(row.original.id)
-                  .then(() => {
-                    toast.success(row.original.name + ' вернулся в работу')
-                    reload()
-                  })
-                  .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось вернуть из архива'))
+              onClick={async () => {
+                let restored = false
+                try {
+                  await restoreCreatorApi(row.original.id)
+                  restored = true
+                  await getArchivedCreators()
+                  reload()
+                  toast.success(row.original.name + ' вернулся в работу')
+                } catch (error) {
+                  toast.error(restored
+                    ? `${row.original.name} возвращён, но архив не обновился. Обновите страницу.`
+                    : error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось вернуть из архива')
+                }
               }}
             >
               Вернуть в работу
             </button>
           ) : (
-            <RowMenu c={row.original} onNavigate={() => navigate('/app/profile/' + row.original.id)} onEdit={() => setEditCreator(row.original)} />
+            <RowMenu c={row.original} onNavigate={() => navigate('/app/profile/' + row.original.id)} onEdit={() => setEditCreator(row.original)} onChanged={reload} />
           )}
         </div>
       ),

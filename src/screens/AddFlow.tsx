@@ -6,17 +6,19 @@
 
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Av, Ic, Plat, PLAT_MAP } from '@/components/ui'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
+import { ParsingJobStatus } from '@/components/ParsingJobStatus'
 import { AppCreators } from './Creators'
 import { store, parseLinks } from '@/data/store'
-import { createCreatorFromDraft, getCreator } from '@/api/client'
+import { ApiError, createCreatorFromDraft, getCreator, getParsingJob, PartialCreatorWorkflowError, startParsing } from '@/api/client'
 import { useStore } from '@/lib/useStore'
 import { useToast } from '@/lib/toast'
 import { plural } from '@/lib/format'
 import { parseWbArticles } from '@/lib/wb'
 import type { ParsingStatus, WbMode } from '@/data/types'
+import { isTerminalParsingJob, parsingErrorMessage, type ParsingJob } from '@/lib/parsing-workflow'
 
 /** YYYY-MM-DD для <input type="date"> (локальная дата, без сдвига в UTC) */
 const isoDate = (d: Date): string =>
@@ -164,10 +166,11 @@ export function AppAddName() {
   const [wbRaw, setWbRaw] = useState('')
   const [wbKeywords, setWbKeywords] = useState('')
   const [wbMode, setWbMode] = useState<WbMode>('relevant')
+  const [submitting, setSubmitting] = useState(false)
 
   const parsed = parseLinks(draft.url)
   const recognized = parsed.filter((p) => p.platform)
-  const canSubmit = recognized.length > 0
+  const canSubmit = recognized.length > 0 && recognized.length === parsed.length && recognized.length <= 20 && !submitting
   const now = new Date()
   const todayIso = isoDate(now)
   // input[type=date] понимает только YYYY-MM-DD — раньше сюда клали DD.MM.YYYY и поле было пустым
@@ -183,6 +186,7 @@ export function AppAddName() {
 
   const submit = async () => {
     if (!canSubmit) return
+    setSubmitting(true)
     const parsedKws = wbKeywords.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
     store.setDraft({ wbKeywords: parsedKws, wbMode })
     try {
@@ -190,28 +194,39 @@ export function AppAddName() {
       // совпавшие помечаются. Раньше сюда уезжал только булев флаг, и бэкенд
       // выводил из него FILTER — выбор режима в мастере не значил ничего.
       const isSearchArticles = wbMode === 'all' || wbValid.length > 0
-      const { creator: newCreator, attached, errors } = await createCreatorFromDraft(store.getDraft(), {
+      const { creator: newCreator, attached, errors, jobs } = await createCreatorFromDraft(store.getDraft(), {
         isSearchArticles,
         articleSearchMode: isSearchArticles ? (wbMode === 'all' ? 'TAG' : 'FILTER') : 'OFF',
-        firstParsingDate: backfillDate,
+        firstParsingDate: backfillEnabled ? backfillDate : undefined,
       })
       if (wbValid.length > 0) store.setArticles(newCreator.h, wbValid)
       store.resetDraft()
       if (errors.length > 0) {
-        const msg = /credit/i.test(errors[0])
-          ? 'Недостаточно кредитов — площадки не привязаны. Пополните квоту в разделе «Оплата».'
-          : `Часть площадок не привязалась: ${errors[0]}`
+        const quotaError = /credit|кредит/i.test(errors[0])
+        const msg = quotaError
+          ? attached > 0
+            ? 'Площадки привязаны, но часть задач не запущена: недостаточно кредитов.'
+            : 'Недостаточно кредитов — площадки не привязаны.'
+          : `Операция завершена частично: ${errors[0]}`
         toast.error(msg)
       }
       // Ни одна площадка не привязалась — парсинг не стартовал, экран
       // «идёт парсинг» был бы враньём; ведём в список к созданному креатору.
-      if (attached === 0) {
+      if (attached === 0 || jobs.length === 0) {
+        if (attached > 0 && jobs.length === 0) toast.error('Площадки добавлены, но сервер не подтвердил запуск парсинга')
         navigate('/app/creators')
         return
       }
-      navigate('/app/creators/add/parsing')
+      navigate('/app/creators/add/parsing', { state: { jobs } })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось добавить креатора')
+      if (e instanceof PartialCreatorWorkflowError) {
+        toast.error(e.message)
+        navigate('/app/creators')
+      } else {
+        toast.error(e instanceof Error ? e.message : 'Не удалось добавить креатора')
+      }
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -229,8 +244,8 @@ export function AppAddName() {
               <span style={{ display: 'inline-flex', transform: 'rotate(180deg)' }}><Ic n="chevron" size={13} /></span>
               Назад
             </button>
-            <button className="btn primary" disabled={!canSubmit} aria-disabled={!canSubmit} onClick={submit}>
-              Добавить <span className="acc-nudge"><Ic n="arrow" size={14} /></span>
+            <button className={'btn primary' + (submitting ? ' is-loading' : '')} disabled={!canSubmit} aria-disabled={!canSubmit} onClick={submit}>
+              {submitting ? 'Добавляем…' : 'Добавить'} <span className="acc-nudge"><Ic n="arrow" size={14} /></span>
             </button>
           </>
         }
@@ -516,10 +531,17 @@ const PARSE_UI: Record<ParsingStatus, { sub: string; chip: string; cls: string }
 
 export function AppAddParsing() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const toast = useToast()
   // F20: опрашиваем GET /creators/{id} каждые 5 с, пока все аккаунты не done/error,
   // максимум 3 минуты — дальше честно говорим, что сбор идёт дольше обычного.
   const [created, setCreated] = useState(() => store.getLastCreated())
   const [slow, setSlow] = useState(false)
+  const [jobs, setJobs] = useState<ParsingJob[]>(() => {
+    const state = location.state as { jobs?: unknown } | null
+    return Array.isArray(state?.jobs) ? state.jobs as ParsingJob[] : []
+  })
+  const [jobPollError, setJobPollError] = useState('')
   useEffect(() => {
     if (!created?.id) return
     const id = created.id
@@ -543,6 +565,28 @@ export function AppAddParsing() {
     let timer = window.setTimeout(tick, 5000)
     return () => { stopped = true; window.clearTimeout(timer) }
   }, [created?.id])
+  useEffect(() => {
+    const active = jobs.filter((job) => !isTerminalParsingJob(job.status))
+    if (active.length === 0) return
+    let stopped = false
+    let timer = 0
+    const tick = async () => {
+      const settled = await Promise.allSettled(active.map((job) => getParsingJob(job.id)))
+      if (stopped) return
+      const refreshed = settled.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+      const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+      if (refreshed.length > 0) {
+        setJobPollError('')
+        setJobs((current) => current.map((job) => refreshed.find((next) => next.id === job.id) ?? job))
+      }
+      if (failed) {
+        setJobPollError(parsingErrorMessage(failed.reason instanceof ApiError ? failed.reason : { message: String(failed.reason) }))
+      }
+      if (!stopped) timer = window.setTimeout(tick, 5000)
+    }
+    timer = window.setTimeout(tick, 5000)
+    return () => { stopped = true; window.clearTimeout(timer) }
+  }, [jobs])
   // Прогресс — из parsing_status привязанных аккаунтов, а не «n−1 из n готово».
   const accounts = created?.accounts ?? []
   const doneCount = accounts.filter((a) => a.parsingStatus === 'done').length
@@ -609,6 +653,30 @@ export function AppAddParsing() {
               </div>
             )}
           </div>
+
+          {jobPollError && <div role="alert" style={{ color: 'var(--bad)', fontSize: 12 }}>{jobPollError}. Повторная проверка будет выполнена автоматически.</div>}
+          {jobs.length > 0 && (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {jobs.map((job) => {
+                const account = accounts.find((item) => item.id === job.accountId)
+                return (
+                  <ParsingJobStatus
+                    key={job.id}
+                    job={job}
+                    onRetry={account ? async (targetUrls) => {
+                      try {
+                        const retried = await startParsing(account.id, { platform: account.platform, targetUrls })
+                        setJobs((current) => [retried, ...current])
+                        toast.success('Повторная задача принята')
+                      } catch (error) {
+                        toast.error(parsingErrorMessage(error instanceof ApiError ? error : { message: error instanceof Error ? error.message : String(error) }))
+                      }
+                    } : undefined}
+                  />
+                )
+              })}
+            </div>
+          )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="muted" style={{ fontSize: 11 }}>

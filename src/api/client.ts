@@ -29,6 +29,13 @@ import type { AccountStatus, AllVideoRow, Article, Creator, HistoryPoint, Invite
 import type { SessionUser } from '@/lib/auth'
 import type { ParseState } from '@/lib/format'
 import {
+  type ParsingIssue,
+  type ParsingJob,
+  type ParsingJobStatusValue,
+  parsingErrorMessage,
+  validateTargetUrls,
+} from '@/lib/parsing-workflow'
+import {
   clearSession,
   getSessionEpoch,
   getToken,
@@ -668,6 +675,22 @@ export interface CreateCreatorResult {
   attached: number
   /** сообщения ошибок по непривязанным ссылкам (например, 402 «Not enough credits») */
   errors: string[]
+  /** Реальные jobs, принятые сервером; пусто означает, что запуск не подтверждён. */
+  jobs: ParsingJob[]
+}
+
+export class PartialCreatorWorkflowError extends Error {
+  constructor(public creatorId: string, message: string) {
+    super(message)
+    this.name = 'PartialCreatorWorkflowError'
+  }
+}
+
+export class MutationCommittedError extends Error {
+  constructor(message: string, public cause?: unknown) {
+    super(message)
+    this.name = 'MutationCommittedError'
+  }
 }
 
 /** Full add-creator flow: create the person, then attach each social URL as an account. */
@@ -680,7 +703,11 @@ export async function createCreatorFromDraft(
   opts?: { isSearchArticles?: boolean; articleSearchMode?: ArticleSearchMode; firstParsingDate?: string },
 ): Promise<CreateCreatorResult> {
   const requestEpoch = getSessionEpoch()
-  const links = parseLinks(draft.url).filter((l) => l.url)
+  const rawLinks = parseLinks(draft.url).filter((l) => l.url)
+  if (rawLinks.length > 20) throw new Error('Можно добавить не более 20 площадок за один раз')
+  const links = rawLinks.filter((link, index) => rawLinks.findIndex((candidate) => candidate.url === link.url) === index)
+  const invalidLink = links.find((link) => !link.platform)
+  if (invalidLink) throw new Error(`Неподдерживаемая или некорректная ссылка: ${invalidLink.url}`)
   // Пустое имя — берём @handle первой распознанной ссылки (UI обещает «имя
   // подтянем из профиля»); «Новый креатор» — только если и хэндла нет.
   const firstHandle = links.find((l) => l.handle)?.handle
@@ -707,15 +734,18 @@ export async function createCreatorFromDraft(
       })
       attached++
     } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e))
+      errors.push(e instanceof ApiError ? parsingErrorMessage(e) : e instanceof Error ? e.message : String(e))
     }
   }
   let full: Creator
   try {
     const detail = await http<CreatorDetailDTO>(`/creators/${created.id}`)
     full = mapCreator(detail, detail.accounts)
-  } catch {
-    full = mapCreator(created)
+  } catch (error) {
+    throw new PartialCreatorWorkflowError(
+      created.id,
+      `Креатор создан, но сервер не вернул актуальный список площадок: ${error instanceof Error ? error.message : String(error)}`,
+    )
   }
 
   // Глубину истории задаём ПОСЛЕ привязки: blogger_id появляется только вместе
@@ -729,7 +759,7 @@ export async function createCreatorFromDraft(
         await setBloggerParsing(a.id, { first_parsing_date: opts.firstParsingDate })
       } catch (e) {
         errors.push(
-          `Дата начала сбора для ${a.username}: ${e instanceof Error ? e.message : String(e)}`,
+          `Дата начала сбора для ${a.username}: ${e instanceof ApiError ? parsingErrorMessage(e) : e instanceof Error ? e.message : String(e)}`,
         )
       }
     }
@@ -737,11 +767,12 @@ export async function createCreatorFromDraft(
 
   // «Добавить и запустить парсинг»: привязка аккаунта сама задачу не создаёт — запускаем явно,
   // после даты бэкфилла, чтобы задача взяла нужное окно. 402 (нет кредитов) уходит в errors.
+  const jobs: ParsingJob[] = []
   for (const a of full.accounts ?? []) {
     try {
-      await startParsing(a.id)
+      jobs.push(await startParsing(a.id, { platform: a.platform }))
     } catch (e) {
-      errors.push(`Запуск парсинга ${a.username}: ${e instanceof Error ? e.message : String(e)}`)
+      errors.push(`Запуск парсинга ${a.username}: ${e instanceof ApiError ? parsingErrorMessage(e) : e instanceof Error ? e.message : String(e)}`)
     }
   }
 
@@ -749,7 +780,7 @@ export async function createCreatorFromDraft(
     store.upsertCreator(full)
     store.setLastCreated(full)
   }
-  return { creator: full, attached, errors }
+  return { creator: full, attached: full.accounts?.length ?? attached, errors, jobs }
 }
 
 /** Настройки сбора одного аккаунта: `GET|PATCH /bloggers/{id}/parsing`. */
@@ -802,8 +833,13 @@ export const setBloggerParsing = async (
 export const updateCreatorApi = async (
   id: string,
   patch: { display_name?: string; curator_id?: string | null; tags?: string[]; is_active?: boolean },
-): Promise<void> => {
+): Promise<Creator> => {
   await http(`/creators/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+  const creator = await getCreator(id).catch((error) => {
+    throw new MutationCommittedError('Изменения сохранены, но актуальные данные не загрузились', error)
+  })
+  if (!creator) throw new MutationCommittedError('Изменения сохранены, но креатор не найден при повторной загрузке')
+  return creator
 }
 
 export const deleteCreatorApi = async (id: string): Promise<void> => {
@@ -839,7 +875,7 @@ export const addCreatorAccount = async (
   url: string,
   isSearchArticles = false,
   articleSearchMode?: ArticleSearchMode,
-): Promise<void> => {
+): Promise<SocialAccount[]> => {
   await http(`/creators/${creatorId}/accounts`, {
     method: 'POST',
     body: JSON.stringify({
@@ -847,6 +883,9 @@ export const addCreatorAccount = async (
       is_search_articles: isSearchArticles,
       ...(articleSearchMode ? { article_search_mode: articleSearchMode } : {}),
     }),
+  })
+  return getCreatorAccounts(creatorId).catch((error) => {
+    throw new MutationCommittedError('Площадка добавлена, но актуальный список не загрузился', error)
   })
 }
 
@@ -1243,12 +1282,154 @@ export const deleteCreatorArticle = (creatorId: string, articleId: string): Prom
  * Разовый запуск парсинга аккаунта: POST /parsing-jobs (id привязки аккаунта = SocialAccount.id).
  * Кредиты списываются за сохранённые ролики; 402 — кредиты кончились.
  */
-export const startParsing = (accountId: string): Promise<void> =>
-  http('/parsing-jobs', {
-    method: 'POST',
-    headers: { 'Idempotency-Key': crypto.randomUUID() },
-    body: JSON.stringify({ user_blogger_id: accountId }),
+interface ParsingIssueDTO {
+  scope?: unknown
+  target?: unknown
+  target_url?: unknown
+  code?: unknown
+  message?: unknown
+  retryable?: unknown
+}
+
+const RETRYABLE_ISSUE_CODES = new Set(['rate_limited', 'platform_unavailable', 'provider_timeout', 'provider_error'])
+
+interface ParsingJobDTO {
+  job_id: string
+  user_blogger_id: string
+  status: string
+  parameters?: { target_urls?: unknown }
+  discovered_items_count?: number | null
+  new_items_count?: number | null
+  updated_items_count?: number | null
+  skipped_items_count?: number | null
+  failed_items_count?: number | null
+  tokens_spent?: number | null
+  finish_reason?: string | null
+  truncated?: boolean
+  issues?: ParsingIssueDTO[]
+  error_code?: string | null
+  error_message?: string | null
+}
+
+interface ParsingJobCreatedDTO {
+  job_id: string
+  status: string
+}
+
+function mapParsingJobStatus(status: string): ParsingJobStatusValue {
+  if (status === 'pending') return 'queued'
+  if (status === 'finishing') return 'running'
+  if (status === 'finished') return 'completed'
+  if (
+    status === 'queued' || status === 'running' || status === 'completed' || status === 'partial' ||
+    status === 'failed' || status === 'cancelled' || status === 'insufficient_credits'
+  ) return status
+  throw new Error(`Сервер вернул неизвестный статус задачи: ${status}`)
+}
+
+const nullableCount = (value: number | null | undefined): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null
+
+function mapParsingJob(dto: ParsingJobDTO): ParsingJob {
+  if (!dto.job_id || !dto.user_blogger_id) {
+    throw new Error('Сервер вернул некорректную задачу парсинга')
+  }
+  const issues: ParsingIssue[] = (dto.issues ?? []).map((issue) => {
+    const target = typeof issue.target === 'string'
+      ? issue.target
+      : typeof issue.target_url === 'string' ? issue.target_url : null
+    const code = typeof issue.code === 'string' ? issue.code : 'unknown'
+    return {
+      scope: typeof issue.scope === 'string' ? issue.scope : target ? 'target' : 'job',
+      target,
+      code,
+      message: typeof issue.message === 'string' ? issue.message : `Ошибка парсинга (${code})`,
+      retryable: issue.retryable === true || (target !== null && RETRYABLE_ISSUE_CODES.has(code)),
+    }
   })
+  if (issues.length === 0 && (dto.error_code || dto.error_message)) {
+    issues.push({
+      scope: 'job',
+      target: null,
+      code: dto.error_code ?? 'job_failed',
+      message: dto.error_message ?? 'Задача завершилась с ошибкой',
+      retryable: false,
+    })
+  }
+  const parameterTargets = dto.parameters?.target_urls
+  return {
+    id: dto.job_id,
+    accountId: dto.user_blogger_id,
+    status: mapParsingJobStatus(dto.status),
+    discovered: nullableCount(dto.discovered_items_count),
+    new: nullableCount(dto.new_items_count),
+    updated: nullableCount(dto.updated_items_count),
+    skipped: nullableCount(dto.skipped_items_count),
+    failed: nullableCount(dto.failed_items_count),
+    charged: nullableCount(dto.tokens_spent),
+    finishReason: dto.finish_reason ?? null,
+    truncated: dto.truncated === true,
+    targetUrls: Array.isArray(parameterTargets) ? parameterTargets.filter((url): url is string => typeof url === 'string') : [],
+    issues,
+  }
+}
+
+export interface StartParsingOptions {
+  platform: Platform
+  targetUrls?: readonly string[]
+}
+
+const parsingStarts = new Map<string, Promise<ParsingJob>>()
+
+export const startParsing = (accountId: string, options?: StartParsingOptions): Promise<ParsingJob> => {
+  let targetUrls: string[]
+  try {
+    targetUrls = options ? [...validateTargetUrls(options.platform, options.targetUrls ?? [])].sort() : []
+  } catch (error) {
+    return Promise.reject(error)
+  }
+  const requestKey = `${accountId}\n${targetUrls.join('\n')}`
+  const existing = parsingStarts.get(requestKey)
+  if (existing) return existing
+  const request = http<ParsingJobCreatedDTO>('/parsing-jobs', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      body: JSON.stringify({ user_blogger_id: accountId, target_urls: targetUrls }),
+    })
+    .then((dto): ParsingJob => {
+      if (!dto.job_id) throw new Error('Сервер не вернул id задачи парсинга')
+      return {
+        id: dto.job_id,
+        accountId,
+        status: mapParsingJobStatus(dto.status),
+        discovered: null,
+        new: null,
+        updated: null,
+        skipped: null,
+        failed: null,
+        charged: null,
+        finishReason: null,
+        truncated: false,
+        targetUrls,
+        issues: [],
+      }
+    })
+    .finally(() => {
+      if (parsingStarts.get(requestKey) === request) parsingStarts.delete(requestKey)
+    })
+  parsingStarts.set(requestKey, request)
+  return request
+}
+
+export const getParsingJob = async (jobId: string): Promise<ParsingJob> =>
+  mapParsingJob(await http<ParsingJobDTO>(`/parsing-jobs/${encodeURIComponent(jobId)}`))
+
+export const getParsingJobs = async (accountId: string): Promise<ParsingJob[]> => {
+  const response = await http<{ total: number; items: ParsingJobDTO[] }>(
+    `/parsing-jobs?user_blogger_id=${encodeURIComponent(accountId)}&limit=100&offset=0`,
+  )
+  return response.items.map(mapParsingJob)
+}
 
 // ── Auth (real — FastAPI JWT bearer) ─────────────────────────────────────────
 

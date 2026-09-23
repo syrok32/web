@@ -30,7 +30,12 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
-      include: ['src/lib/session.ts', 'src/lib/auth.tsx'],
+      include: [
+        'src/lib/session.ts',
+        'src/lib/auth.tsx',
+        'src/lib/parsing-workflow.ts',
+        'src/components/ParsingJobStatus.tsx',
+      ],
       thresholds: {
         statements: 80,
         branches: 80,

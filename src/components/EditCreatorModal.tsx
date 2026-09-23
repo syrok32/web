@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { store, parseLinks } from '@/data/store'
 import { parseWbArticles } from '@/lib/wb'
 import { useApi } from '@/lib/useApi'
-import { updateCreatorApi, addCreatorAccount, getCuratorOptions, ApiError } from '@/api/client'
+import { updateCreatorApi, addCreatorAccount, getCuratorOptions, getCreator, ApiError, MutationCommittedError } from '@/api/client'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { Av, Ic, Plat } from '@/components/ui'
 import { useToast } from '@/lib/toast'
@@ -18,6 +18,8 @@ const PLAT_URL: Record<string, string> = {
   IG: 'https://instagram.com/',
   VK: 'https://vk.com/',
   TH: 'https://threads.net/',
+  LK: 'https://likee.video/',
+  DZ: 'https://dzen.ru/',
 }
 const accountUrl = (a: SocialAccount): string => (PLAT_URL[a.platform] ?? 'https://') + a.username
 
@@ -49,72 +51,72 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
     const tags = tagInput.split(',').map((t) => t.trim()).filter(Boolean)
     const { valid: wbCodes } = parseWbArticles(wbRaw)
     const keywords = wbKeywords.split(',').map((s) => s.trim()).filter(Boolean)
-    const parsedLinks = parseLinks(linksRaw)
-    const newAccounts: SocialAccount[] = parsedLinks
-      .filter((p) => p.platform)
-      .map((p, i): SocialAccount => {
-        const username = p.handle || p.url
-        // Reuse the existing account (keeps its id/stats/status) when the link is
-        // unchanged; otherwise fall back to a platform+username match.
-        const existing = (c.accounts ?? []).find(
-          (a) => accountUrl(a) === p.url || (a.platform === p.platform && a.username === username),
-        )
-        return (
-          existing ?? {
-            id: `${c.id}_${p.platform!.toLowerCase()}_${i}`,
-            creatorId: c.id,
-            platform: p.platform!,
-            username,
-            fullName: name.trim() || c.name,
-            status: 'active',
-            isActive: true,
-            followers: 0,
-            parsingStatus: 'pending',
-            stats: { views: 0, videos: 0, likes: 0, comments: 0, shares: 0, er: '—', trend: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] },
-          }
-        )
-      })
+    const rawLinks = parseLinks(linksRaw)
+    if (rawLinks.length > 20) {
+      toast.error('Можно добавить не более 20 площадок за один раз')
+      return
+    }
+    const parsedLinks = rawLinks.filter((link, index) => rawLinks.findIndex((candidate) => candidate.url === link.url) === index)
+    const invalidLink = parsedLinks.find((p) => !p.platform)
+    if (invalidLink) {
+      toast.error(`Неподдерживаемая или некорректная ссылка: ${invalidLink.url}`)
+      return
+    }
     // F13: имя, теги и куратор — через PATCH /creators/{id}; новые ссылки — POST …/accounts.
     // Удаления аккаунта в API нет (см. ⛔ в списке работ), поэтому существующие аккаунты
     // никогда не выбрасываем из store — иначе UI разошёлся бы с бэкендом.
     const existing = c.accounts ?? []
     const displayName = name.trim() || c.name
     const curatorPick = (curatorList ?? []).find((m) => m.name === curator)
-    const addedAccounts = newAccounts.filter((a) => !existing.includes(a))
     const addedLinks = parsedLinks.filter(
       (p) => p.platform && !existing.some((a) => accountUrl(a) === p.url || (a.platform === p.platform && a.username === (p.handle || p.url))),
     )
-    const removedCount = existing.length - newAccounts.filter((a) => existing.includes(a)).length
+    const retainedCount = existing.filter((a) => parsedLinks.some(
+      (p) => accountUrl(a) === p.url || (a.platform === p.platform && a.username === (p.handle || p.url)),
+    )).length
+    const removedCount = existing.length - retainedCount
     setBusy(true)
+    const mutationErrors: string[] = []
     try {
-      await updateCreatorApi(c.id, {
-        display_name: displayName,
-        tags,
-        ...(curatorPick && curatorPick.id !== c.curatorId ? { curator_id: curatorPick.id } : {}),
-      })
-      for (const p of addedLinks) await addCreatorAccount(c.id, p.url, wbMode === 'all' || wbCodes.length > 0)
+      try {
+        await updateCreatorApi(c.id, {
+          display_name: displayName,
+          tags,
+          ...(curatorPick && curatorPick.id !== c.curatorId ? { curator_id: curatorPick.id } : {}),
+        })
+      } catch (error) {
+        if (!(error instanceof MutationCommittedError)) throw error
+      }
+      for (const p of addedLinks) {
+        try {
+          await addCreatorAccount(c.id, p.url, wbMode === 'all' || wbCodes.length > 0)
+        } catch (error) {
+          if (!(error instanceof MutationCommittedError)) {
+            mutationErrors.push(error instanceof ApiError ? error.message : `Не удалось привязать ${p.url}`)
+          }
+        }
+      }
     } catch (e) {
       setBusy(false)
       toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить изменения')
       return
     }
+    const authoritative = await getCreator(c.id).catch(() => undefined)
     setBusy(false)
-    const mergedAccounts = [...existing, ...addedAccounts]
-    const plats = [...new Set(mergedAccounts.map((a) => a.platform))] as typeof c.plats
+    if (!authoritative) {
+      toast.error('Изменения отправлены, но актуальные данные не загрузились. Обновите карточку.')
+      onSaved()
+      return
+    }
     store.setArticles(c.h, wbCodes)
-    store.updateCreator(c.h, {
-      name: displayName,
-      curator: curatorPick?.name ?? c.curator,
-      curatorId: curatorPick?.id ?? c.curatorId,
-      tags,
-      accounts: mergedAccounts,
-      plats,
-      wbKeywords: keywords,
-      wbMode,
-    })
-    toast.success(removedCount > 0 ? 'Сохранено. Удалить аккаунт через API пока нельзя — ссылки остались' : 'Изменения сохранены')
+    store.upsertCreator({ ...authoritative, wbKeywords: keywords, wbMode })
+    if (mutationErrors.length > 0) {
+      toast.error(`Изменения сохранены частично: ${mutationErrors[0]}`)
+    } else {
+      toast.success(removedCount > 0 ? 'Сохранено. Удалите лишнюю площадку через её меню в карточке.' : 'Изменения сохранены')
+    }
     onSaved()
-    onClose()
+    if (mutationErrors.length === 0) onClose()
   }
 
   const inp: React.CSSProperties = {

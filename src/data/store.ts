@@ -6,6 +6,7 @@
 
 import type { Article, Creator, Invite, InviteRole, Platform, QuotaAction, QuotaState, Schedule, Tier, TierKey, Video, WbMode } from './types'
 import { CREATORS, TIERS, VIDEOS, buildCreatorAccounts, slugFromHandle } from './mock'
+import { platformForUrl } from '@/lib/parsing-workflow'
 
 type Listener = () => void
 
@@ -148,16 +149,7 @@ let payDraft: PayDraft = { tier: 'pro', dataLens: true }
 
 /** Detect the social platform from a profile/video URL. Returns null when unknown. */
 export function detectPlatform(url: string): Platform | null {
-  const u = url.toLowerCase().trim()
-  if (!u) return null
-  if (u.includes('tiktok')) return 'TT'
-  if (u.includes('youtu')) return 'YT'
-  if (u.includes('instagr')) return 'IG'
-  if (u.includes('threads')) return 'TH'
-  if (u.includes('vk.com') || u.includes('vk.ru') || u.includes('vkvideo') || u.includes('vkvideo.ru')) return 'VK'
-  if (u.includes('likee')) return 'LK'
-  if (u.includes('dzen.ru') || u.includes('zen.yandex')) return 'DZ'
-  return null
+  return platformForUrl(url)
 }
 
 export interface ParsedLink {

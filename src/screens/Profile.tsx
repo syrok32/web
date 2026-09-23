@@ -1,9 +1,9 @@
 // Profile.tsx — creator profile page. From dark-app2.jsx (AppProfile).
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { accountParseState, fmt, fmtFull, fmtR, plural } from '@/lib/format'
-import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
+import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, getParsingJob, getParsingJobs, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
 import type { ArticleSearchMode } from '@/api/client'
 import { assignCreatorPlan, createPlanCategory, getCreatorPlan, getPlanCategories } from '@/api/plan'
 import type { PlanProgressMetric } from '@/api/plan'
@@ -19,6 +19,9 @@ import { MvpTgChannel } from '@/components/Mvp'
 import { PlanStatusCard } from '@/components/PlanCard'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
+import { ParsingJobStatus } from '@/components/ParsingJobStatus'
+import { StartParsingModal } from '@/components/StartParsingModal'
+import { isTerminalParsingJob, parsingErrorMessage, type ParsingJob } from '@/lib/parsing-workflow'
 import { DAY_LABELS, fmtNextRun, scheduleSummary } from '@/lib/schedule'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { Creator, HistoryPoint, Platform, Schedule, SocialAccount, Video, WbMode } from '@/data/types'
@@ -716,6 +719,59 @@ export function AppProfile() {
   const [accountMenu, setAccountMenu] = useState<string | null>(null)
   const [schedFor, setSchedFor] = useState<{ id: string; name: string } | null>(null)
   const [depthFor, setDepthFor] = useState<{ id: string; name: string } | null>(null)
+  const [jobs, setJobs] = useState<Record<string, ParsingJob>>({})
+  const [targetFor, setTargetFor] = useState<{ id: string; platform: Platform; title: string } | null>(null)
+  const [jobPollError, setJobPollError] = useState('')
+  const accountIdsKey = (c?.accounts ?? []).map((account) => account.id).sort().join(',')
+
+  useEffect(() => {
+    const accountIds = accountIdsKey ? accountIdsKey.split(',') : []
+    if (accountIds.length === 0) return
+    let cancelled = false
+    let timer = 0
+    const loadHistory = async () => {
+      try {
+        const history = await Promise.all(accountIds.map(getParsingJobs))
+        if (cancelled) return
+        const serverJobs = history.flat()
+        setJobPollError('')
+        setJobs((current) => ({
+          ...current,
+          ...Object.fromEntries(serverJobs.map((job) => [job.id, job])),
+        }))
+      } catch (error) {
+        if (cancelled) return
+        setJobPollError(parsingErrorMessage(error instanceof ApiError ? error : { message: error instanceof Error ? error.message : String(error) }))
+        timer = window.setTimeout(loadHistory, 5000)
+      }
+    }
+    void loadHistory()
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [accountIdsKey])
+
+  useEffect(() => {
+    const active = Object.values(jobs).filter((job) => !isTerminalParsingJob(job.status))
+    if (active.length === 0) return
+    let cancelled = false
+    let timer = 0
+    const refresh = async () => {
+      const settled = await Promise.allSettled(active.map((job) => getParsingJob(job.id)))
+      if (cancelled) return
+      const refreshed = settled.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+      const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+      if (refreshed.length > 0) {
+        setJobPollError('')
+        setJobs((current) => ({
+          ...current,
+          ...Object.fromEntries(refreshed.map((job) => [job.id, job])),
+        }))
+      }
+      if (failed) setJobPollError(parsingErrorMessage(failed.reason instanceof ApiError ? failed.reason : { message: String(failed.reason) }))
+      if (!cancelled) timer = window.setTimeout(refresh, 2500)
+    }
+    timer = window.setTimeout(refresh, 2500)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [jobs])
 
   const globalSched = useStore(() => store.getSchedule())
   // Подпись из реального правила: лимит — это аккаунты за запуск, а не «видео»,
@@ -745,6 +801,44 @@ export function AppProfile() {
         </div>
       </Shell>
     )
+  }
+
+  const launchAccount = async (accountId: string, platform: Platform, targetUrls: readonly string[] = []) => {
+    try {
+      const job = await startParsing(accountId, { platform, targetUrls })
+      setJobs((current) => ({ ...current, [job.id]: job }))
+      await getCreator(c.id)
+      reloadCreator()
+      toast.success(`Задача принята: ${PLAT_MAP[platform].name}`)
+      return true
+    } catch (error) {
+      toast.error(parsingErrorMessage(error instanceof ApiError ? error : { message: error instanceof Error ? error.message : String(error) }))
+      return false
+    }
+  }
+
+  const launchAllAccounts = async () => {
+    setMenuOpen(false)
+    if (!c.accounts?.length) {
+      toast.error('У креатора нет активных площадок')
+      return
+    }
+    const settled = await Promise.allSettled(
+      c.accounts.map((account) => startParsing(account.id, { platform: account.platform })),
+    )
+    const started = settled.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+    setJobs((current) => ({
+      ...current,
+      ...Object.fromEntries(started.map((job) => [job.id, job])),
+    }))
+    await getCreator(c.id).catch(() => undefined)
+    reloadCreator()
+    const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+    if (failed) {
+      toast.error(`Запущено ${started.length} из ${settled.length}: ${parsingErrorMessage(failed.reason instanceof ApiError ? failed.reason : { message: String(failed.reason) })}`)
+    } else {
+      toast.success(`Запущено задач: ${started.length}`)
+    }
   }
 
   // Platform breakdown from the creator's real social accounts (empty → 0)
@@ -814,14 +908,30 @@ export function AppProfile() {
 
   return (
     <Shell active="creators">
-      {editOpen && <EditCreatorModal c={c} onClose={() => setEditOpen(false)} onSaved={() => {}} />}
+      {editOpen && <EditCreatorModal c={c} onClose={() => setEditOpen(false)} onSaved={reloadCreator} />}
       {schedFor && <AccountScheduleModal accountId={schedFor.id} title={schedFor.name} onClose={() => setSchedFor(null)} />}
       {depthFor && <AccountDepthModal accountId={depthFor.id} title={depthFor.name} onClose={() => setDepthFor(null)} />}
+      {targetFor && (
+        <StartParsingModal
+          platform={targetFor.platform}
+          title={targetFor.title}
+          onClose={() => setTargetFor(null)}
+          onStart={(targetUrls) => launchAccount(targetFor.id, targetFor.platform, targetUrls)}
+        />
+      )}
 
       <Topstrip
         search="Поиск…"
         actions={
-          <button className="btn sm ghost" onClick={() => toast.success('Данные обновлены')}>
+          <button className="btn sm ghost" onClick={async () => {
+            try {
+              await getCreator(c.id)
+              reloadCreator()
+              toast.success('Данные обновлены')
+            } catch (error) {
+              toast.error(error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось обновить данные')
+            }
+          }}>
             <Ic n="refresh" size={12} />
             Обновить
           </button>
@@ -889,7 +999,7 @@ export function AppProfile() {
                 <>
                   <div onClick={() => setMenuOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                   <div className="fpop right" style={{ minWidth: 200 }}>
-                    <button className="fopt" onClick={() => { setMenuOpen(false); (c.accounts ?? []).forEach((a) => startParsing(a.id).catch(() => {})); store.updateCreator(c.h, { status: 'parsing', updated: 'парсинг…' }); toast.success('Парсинг запущен'); }}>
+                    <button className="fopt" onClick={launchAllAccounts}>
                       <Ic n="refresh" size={14} />
                       Запустить парсинг
                     </button>
@@ -973,6 +1083,25 @@ export function AppProfile() {
           </span>
         </div>
       </div>
+
+      {Object.keys(jobs).length > 0 && (
+        <div className="glass" style={{ padding: 24 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>Задачи парсинга</div>
+          {jobPollError && <div role="alert" style={{ color: 'var(--bad)', fontSize: 12, marginBottom: 10 }}>{jobPollError}. Повторная проверка будет выполнена автоматически.</div>}
+          <div style={{ display: 'grid', gap: 10 }}>
+            {Object.values(jobs).map((job) => {
+              const account = c.accounts?.find((item) => item.id === job.accountId)
+              return (
+                <ParsingJobStatus
+                  key={job.id}
+                  job={job}
+                  onRetry={account ? async (targetUrls) => { await launchAccount(account.id, account.platform, targetUrls) } : undefined}
+                />
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Access + Telegram ────────────────────────────────────────────────── */}
       <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
@@ -1132,7 +1261,10 @@ export function AppProfile() {
                           <>
                             <div onClick={() => setAccountMenu(null)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                             <div className="fpop right" style={{ zIndex: 50, minWidth: 196 }}>
-                              <button className="fopt" onClick={() => { startParsing(r.accountId).catch(() => {}); toast.success(`Парсинг запущен: ${PLAT_MAP[r.p].name}`); setAccountMenu(null) }}>
+                              <button className="fopt" onClick={() => {
+                                setAccountMenu(null)
+                                setTargetFor({ id: r.accountId, platform: r.p, title: `${PLAT_MAP[r.p].name} · @${r.nick.replace(/^@/, '')}` })
+                              }}>
                                 <Ic n="refresh" size={14} />
                                 Запустить парсинг
                               </button>
@@ -1164,16 +1296,22 @@ export function AppProfile() {
                               <button
                                 className="fopt"
                                 style={{ color: 'var(--bad)' }}
-                                onClick={() => {
+                                onClick={async () => {
                                   setAccountMenu(null)
                                   if (!window.confirm(`Архивировать ${PLAT_MAP[r.p].name}? Сбор по площадке прекратится, собранные ролики останутся.`)) return
-                                  archiveAccount(r.accountId)
-                                    .then(() => {
-                                      toast.success(`${PLAT_MAP[r.p].name} в архиве`)
-                                      reloadCreator()
-                                      reloadArchived()
-                                    })
-                                    .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось архивировать площадку'))
+                                  let archived = false
+                                  try {
+                                    await archiveAccount(r.accountId)
+                                    archived = true
+                                    await Promise.all([getCreator(c.id), getCreatorAccounts(c.id, false)])
+                                    reloadCreator()
+                                    reloadArchived()
+                                    toast.success(`${PLAT_MAP[r.p].name} в архиве`)
+                                  } catch (error) {
+                                    toast.error(archived
+                                      ? `${PLAT_MAP[r.p].name} архивирован, но актуальные данные не загрузились. Обновите страницу.`
+                                      : error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось архивировать площадку')
+                                  }
                                 }}
                               >
                                 <Ic n="cross" size={14} />
@@ -1222,14 +1360,20 @@ export function AppProfile() {
                 type="button"
                 className="btn sm ghost"
                 style={{ height: 28, fontSize: 11 }}
-                onClick={() => {
-                  restoreAccount(a.id)
-                    .then(() => {
-                      toast.success(`${PLAT_MAP[a.platform]?.name ?? a.platform} вернулась в работу`)
-                      reloadCreator()
-                      reloadArchived()
-                    })
-                    .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось вернуть площадку'))
+                onClick={async () => {
+                  let restored = false
+                  try {
+                    await restoreAccount(a.id)
+                    restored = true
+                    await Promise.all([getCreator(c.id), getCreatorAccounts(c.id, false)])
+                    reloadCreator()
+                    reloadArchived()
+                    toast.success(`${PLAT_MAP[a.platform]?.name ?? a.platform} вернулась в работу`)
+                  } catch (error) {
+                    toast.error(restored
+                      ? `${PLAT_MAP[a.platform]?.name ?? a.platform} возвращена, но актуальные данные не загрузились. Обновите страницу.`
+                      : error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось вернуть площадку')
+                  }
                 }}
               >
                 Вернуть в работу
