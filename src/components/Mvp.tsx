@@ -7,12 +7,12 @@ import type { SheetImportReport } from '@/api/client'
 import { useState } from 'react'
 import type { JSX } from 'react'
 import type { Creator, TgAccess } from '@/data/types'
-import { store, PORTAL_BASE } from '@/data/store'
+import { store } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { useToast } from '@/lib/toast'
-import { copy } from '@/lib/clipboard'
 import { Ic } from './ui'
-import { MvpToggle } from './PlanFact'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
+import { AccessibleDialog } from './AccessibleDialog'
 
 // ── Telegram icon ───────────────────────────────────────────────────────────
 export function TgIcon({ size = 16 }: { size?: number }) {
@@ -37,7 +37,6 @@ export function TgIcon({ size = 16 }: { size?: number }) {
 
 // ── Telegram as a creator channel (not a parse platform) ────────────────────
 export function MvpTgChannel({ c, compact }: { c: { tg: { access: TgAccess; notify: boolean } }; compact?: boolean }) {
-  const toast = useToast()
   const s = c.tg.access
   const map: Record<TgAccess, { chip: JSX.Element; act: string }> = {
     active: {
@@ -70,7 +69,7 @@ export function MvpTgChannel({ c, compact }: { c: { tg: { access: TgAccess; noti
   }
   const m = map[s]
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 13, padding: compact ? '0' : '14px 0' }}>
+    <div className="phase8-channel-row" style={{ display: 'flex', alignItems: 'center', gap: 13, padding: compact ? '0' : '14px 0', flexWrap: 'wrap' }}>
       <TgIcon size={18} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 500 }}>Telegram-канал</div>
@@ -80,99 +79,34 @@ export function MvpTgChannel({ c, compact }: { c: { tg: { access: TgAccess; noti
       </div>
       {m.chip}
       {s === 'active' ? (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 11, color: 'var(--ink-3)' }}>
-          Уведомления <MvpToggle on={c.tg.notify} />
+        <span aria-disabled="true" style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 11, color: 'var(--ink-3)' }}>
+          Уведомления: {c.tg.notify ? 'включены' : 'выключены'} · настройка уведомлений пока недоступна
         </span>
       ) : (
-        <button className="btn sm primary" style={{ height: 30 }} onClick={() => toast.success('Доступ отправлен в Telegram')}>
-          <TgIcon size={12} />
-          {m.act}
-        </button>
+        <span style={{ display: 'grid', gap: 4, justifyItems: 'end' }}>
+          <button className="btn sm primary" style={{ height: 30 }} disabled aria-disabled="true">
+            <TgIcon size={12} />
+            {m.act}
+          </button>
+          <span className="muted" style={{ fontSize: 10 }}>Отправка доступа пока недоступна</span>
+        </span>
       )}
     </div>
   )
 }
 
 // ── Creator access (token-URL · copy · revoke) ──────────────────────────────
-export function AccessBlock({ c, reveal: _reveal }: { c: Creator; reveal?: boolean }) {
-  const toast = useToast()
-  const [access, setAccess] = useState(c.portalAccess ?? null)
-  const doCopy = (text: string, label: string) => {
-    void copy(text).then((ok) => (ok ? toast.success(label + ' скопирован') : toast.error('Не удалось скопировать')))
-  }
-
-  const generate = () => {
-    const result = store.generatePortalAccess(c.h)
-    setAccess({ token: result.token, url: result.url, issued: new Date().toLocaleDateString('ru-RU') })
-    toast.success('Доступ создан')
-  }
-
-  const revoke = () => {
-    store.revokePortalAccess(c.h)
-    setAccess(null)
-    toast.success('Доступ отозван')
-  }
-
-  if (!access) {
-    return (
-      <div className="glass" style={{ padding: 24 }}>
-        <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>Доступ к порталу</div>
-        <div className="muted" style={{ fontSize: 12, marginBottom: 16, lineHeight: 1.5 }}>
-          Сгенерируйте ссылку — креатор откроет портал одним кликом.
-        </div>
-        <button className="btn primary" style={{ width: '100%', justifyContent: 'center' }} onClick={generate}>
-          <Ic n="link" size={13} />
-          Создать доступ
-        </button>
-      </div>
-    )
-  }
-
-  const url = access.url ?? PORTAL_BASE + access.token
-
+export function AccessBlock({ c: _c, reveal: _reveal }: { c: Creator; reveal?: boolean }) {
   return (
     <div className="glass" style={{ padding: 24 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <div style={{ fontSize: 14, fontWeight: 500 }}>Доступ к порталу</div>
-        <span className="chip good" style={{ height: 24, fontSize: 11 }}>
-          <span className="dot" />
-          Активен · с {access.issued}
-        </span>
+      <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 8 }}>Доступ к порталу</div>
+      <div className="muted" style={{ fontSize: 12, marginBottom: 16, lineHeight: 1.5 }}>
+        Серверная выдача и отзыв доступа пока не подключены. Локальные ссылки не создаются и не показываются как активные.
       </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {/* Token URL */}
-        <div>
-          <div className="upper" style={{ fontSize: 10, marginBottom: 7 }}>Ссылка — отправить в Telegram</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 14px', borderRadius: 12, border: '1px solid var(--line)', background: 'var(--fill-1)' }}>
-            <Ic n="link" size={14} />
-            <span className="num" style={{ fontSize: 12, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--ink-3)' }}>
-              {url}
-            </span>
-            <button type="button" className="iconbtn" style={{ width: 28, height: 28, cursor: 'pointer' }} title="Скопировать" onClick={() => doCopy(url, 'Ссылка')}>
-              <Ic n="copy" size={13} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-        <button className="btn sm primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => doCopy(url, 'Ссылка')}>
-          <TgIcon size={12} />
-          Скопировать ссылку
-        </button>
-        <button className="btn sm ghost" onClick={generate}>
-          <Ic n="refresh" size={12} />
-          Перевыпустить
-        </button>
-        <button className="btn sm ghost" style={{ color: 'var(--bad)' }} onClick={revoke}>
-          <Ic n="cross" size={12} />
-          Отозвать
-        </button>
-      </div>
-      <div className="muted" style={{ fontSize: 11, lineHeight: 1.5, marginTop: 12 }}>
-        Ссылка открывает портал без пароля — отправьте её креатору в&nbsp;Telegram.
-      </div>
+      <button className="btn primary" style={{ width: '100%', justifyContent: 'center' }} disabled aria-disabled="true">
+        <Ic n="link" size={13} />
+        Создать доступ
+      </button>
     </div>
   )
 }
@@ -216,7 +150,7 @@ export function BackfillRow({ plan = 'trial', used = 6 }: { plan?: 'trial' | 'pr
           {left} из {limit} осталось
         </span>
       </div>
-      <div style={{ position: 'relative', height: 6, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden', marginTop: 12 }}>
+      <div role="progressbar" aria-label="Использовано квоты бэкфилла" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)} style={{ position: 'relative', height: 6, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden', marginTop: 12 }}>
         <div style={{ position: 'absolute', inset: 0, width: pct + '%', borderRadius: 999, background: tight ? '#E6A93C' : 'var(--accent)' }} />
       </div>
       {tight && (
@@ -267,7 +201,7 @@ type ImportStage = 'pick' | 'preview' | 'done'
  * Сначала всегда предпросмотр (dry_run) — пользователь видит, что создастся, до того
  * как оно создастся. XLSX пока не принимаем и говорим об этом прямо.
  */
-function SheetsImportModal({ onClose }: { onClose: () => void }) {
+export function SheetsImportModal({ onClose }: { onClose: () => void }) {
   const toast = useToast()
   const [stage, setStage] = useState<ImportStage>('pick')
   const [fileName, setFileName] = useState('')
@@ -286,7 +220,7 @@ function SheetsImportModal({ onClose }: { onClose: () => void }) {
         setReport(r)
         setStage('preview')
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Не удалось разобрать файл'))
+      .catch((e) => setError(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось разобрать файл')))
       .finally(() => setBusy(false))
   }
 
@@ -299,7 +233,7 @@ function SheetsImportModal({ onClose }: { onClose: () => void }) {
         setStage('done')
         toast.success(`Импорт завершён: креаторов ${r.creatorsCreated}, площадок ${r.accountsLinked}`)
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Не удалось выполнить импорт'))
+      .catch((e) => setError(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось выполнить импорт')))
       .finally(() => setBusy(false))
   }
 
@@ -317,12 +251,11 @@ function SheetsImportModal({ onClose }: { onClose: () => void }) {
   // содержащий блок для position: fixed — окно центрировалось внутри карточки и
   // уезжало за правый край экрана.
   return createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }} onClick={onClose}>
-      <div className="glass" style={{ width: 560, maxHeight: '86vh', overflowY: 'auto', padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Импорт из Google Sheets">
+    <AccessibleDialog titleId="sheets-import-title" onClose={onClose} panelStyle={{ width: 560, padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <div className="upper" style={{ marginBottom: 8 }}>Импорт</div>
-            <h2 className="disp" style={{ fontSize: 26 }}>Лист «Блогеры»</h2>
+            <h2 id="sheets-import-title" className="disp" style={{ fontSize: 26 }}>Импорт из Google Sheets · лист «Блогеры»</h2>
           </div>
           <button className="iconbtn" style={{ width: 34, height: 34 }} onClick={onClose} aria-label="Закрыть">
             <Ic n="cross" size={13} />
@@ -417,8 +350,7 @@ function SheetsImportModal({ onClose }: { onClose: () => void }) {
             </button>
           )}
         </div>
-      </div>
-    </div>,
+    </AccessibleDialog>,
     document.body,
   )
 }

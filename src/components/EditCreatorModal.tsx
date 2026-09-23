@@ -8,6 +8,8 @@ import { Av, Ic, Plat } from '@/components/ui'
 import { useToast } from '@/lib/toast'
 import type { AccountStatus, Creator, SocialAccount, WbMode } from '@/data/types'
 import React from 'react'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
+import { AccessibleDialog } from './AccessibleDialog'
 
 // SocialAccount no longer carries a URL (id-based model). Synthesize a platform
 // URL from platform + username so the link textarea round-trips through
@@ -92,13 +94,13 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
           await addCreatorAccount(c.id, p.url, wbMode === 'all' || wbCodes.length > 0)
         } catch (error) {
           if (!(error instanceof MutationCommittedError)) {
-            mutationErrors.push(error instanceof ApiError ? error.message : `Не удалось привязать ${p.url}`)
+            mutationErrors.push(safeApiErrorMessage(error instanceof ApiError ? error : undefined, 'Не удалось привязать площадку'))
           }
         }
       }
     } catch (e) {
       setBusy(false)
-      toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить изменения')
+      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить изменения'))
       return
     }
     const authoritative = await getCreator(c.id).catch(() => undefined)
@@ -126,15 +128,11 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
   }
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-      onClick={onClose}
-    >
-      <div className="glass" style={{ width: 560, maxHeight: '90vh', overflowY: 'auto', padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }} onClick={(e) => e.stopPropagation()}>
+    <AccessibleDialog titleId="edit-creator-title" onClose={onClose} panelStyle={{ width: 560, padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <div className="upper" style={{ marginBottom: 6 }}>Редактировать</div>
-            <h2 className="disp" style={{ fontSize: 26 }}>{c.name}</h2>
+            <h2 id="edit-creator-title" className="disp" style={{ fontSize: 26 }}>{c.name}</h2>
           </div>
           <button className="iconbtn" style={{ width: 34, height: 34 }} onClick={onClose} aria-label="Закрыть">
             <Ic n="cross" size={13} />
@@ -142,16 +140,16 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
         </div>
 
         <div>
-          <div className="upper" style={{ marginBottom: 8 }}>Имя</div>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя креатора" style={inp} />
+          <label htmlFor="edit-creator-name" className="upper" style={{ display: 'block', marginBottom: 8 }}>Имя</label>
+          <input id="edit-creator-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя креатора" style={inp} />
         </div>
 
         <div>
           <div className="upper" style={{ marginBottom: 8 }}>Куратор</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div role="radiogroup" aria-label="Куратор" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {curatorOpts.map((opt) => (
               <label key={opt} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '8px 12px', borderRadius: 10, border: `1px solid ${curator === opt ? 'var(--accent)' : 'var(--line)'}`, background: curator === opt ? 'var(--accent-soft)' : 'var(--fill-1)', transition: 'all .12s' }}>
-                <input type="radio" name="curator-edit" value={opt} checked={curator === opt} onChange={() => setCuratorVal(opt)} style={{ display: 'none' }} />
+                <input type="radio" name="curator-edit" value={opt} checked={curator === opt} onChange={() => setCuratorVal(opt)} style={{ accentColor: 'var(--accent)' }} />
                 <Av name={opt} size={22} />
                 <span style={{ fontSize: 13 }}>{opt}</span>
                 {curator === opt && <Ic n="check" size={13} />}
@@ -161,8 +159,8 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
         </div>
 
         <div>
-          <div className="upper" style={{ marginBottom: 8 }}>Теги <span style={{ textTransform: 'none', letterSpacing: 0, color: 'var(--ink-4)', fontSize: 10 }}>· через запятую</span></div>
-          <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="топ, бьюти, бренд X" style={inp} />
+          <label htmlFor="edit-creator-tags" className="upper" style={{ display: 'block', marginBottom: 8 }}>Теги <span style={{ textTransform: 'none', letterSpacing: 0, color: 'var(--ink-4)', fontSize: 10 }}>· через запятую</span></label>
+          <input id="edit-creator-tags" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="топ, бьюти, бренд X" style={inp} />
           {tagInput.trim() && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
               {tagInput.split(',').map((t) => t.trim()).filter(Boolean).map((t) => (
@@ -214,8 +212,9 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
-            <div className="upper" style={{ marginBottom: 6 }}>Артикулы WB</div>
+            <label htmlFor="edit-creator-wb" className="upper" style={{ display: 'block', marginBottom: 6 }}>Артикулы WB</label>
             <textarea
+              id="edit-creator-wb"
               rows={3}
               value={wbRaw}
               onChange={(e) => setWbRaw(e.target.value)}
@@ -234,8 +233,9 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
             })()}
           </div>
           <div>
-            <div className="upper" style={{ marginBottom: 6 }}>Ключевые слова</div>
+            <label htmlFor="edit-creator-keywords" className="upper" style={{ display: 'block', marginBottom: 6 }}>Ключевые слова</label>
             <textarea
+              id="edit-creator-keywords"
               rows={3}
               value={wbKeywords}
               onChange={(e) => setWbKeywords(e.target.value)}
@@ -267,7 +267,6 @@ export function EditCreatorModal({ c, onClose, onSaved }: { c: Creator; onClose:
           <button className="btn ghost" onClick={onClose}>Отмена</button>
           <button className="btn primary" onClick={save}>Сохранить</button>
         </div>
-      </div>
-    </div>
+    </AccessibleDialog>
   )
 }

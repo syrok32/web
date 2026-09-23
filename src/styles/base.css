@@ -347,3 +347,71 @@ button {
     animation-duration: 1.6s;
   }
 }
+
+/* Phase 8: creator workflows stay operable on a 390 × 844 viewport. */
+@media (max-width: 640px) {
+  .accessible-dialog-overlay {
+    place-items: end center !important;
+    padding: 8px !important;
+  }
+
+  .accessible-dialog-panel {
+    width: 100% !important;
+    max-height: calc(100svh - 16px) !important;
+    box-sizing: border-box;
+    padding: 18px !important;
+  }
+
+  .phase8-profile-hero,
+  .phase8-platform-layout,
+  .phase8-content-row-main,
+  .phase8-content-header {
+    flex-direction: column !important;
+  }
+
+  .phase8-profile-hero > *,
+  .phase8-content-row-main > *,
+  .phase8-content-header > * {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .phase8-profile-actions,
+  .phase8-profile-meta,
+  .phase8-content-pager {
+    flex-wrap: wrap;
+  }
+
+  .phase8-profile-actions .btn,
+  .phase8-content-row-main .btn,
+  .phase8-content-header .btn {
+    min-height: 40px;
+  }
+
+  .phase8-platform-layout > :first-child {
+    width: 100%;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--line);
+    box-sizing: border-box;
+  }
+
+  .phase8-platform-table {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .phase8-platform-table .pbrow {
+    min-width: 900px;
+  }
+
+  .phase8-billing-grid,
+  .phase8-settings-grid,
+  .phase8-tier-grid,
+  .phase8-quota-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .phase8-channel-row {
+    align-items: flex-start !important;
+  }
+}

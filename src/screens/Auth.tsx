@@ -14,6 +14,7 @@ import { SheetsImport } from '@/components/Mvp'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { parseLinks, store } from '@/data/store'
 import { useToast } from '@/lib/toast'
+import { safeInternalReturnPath } from '@/lib/safe-url'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -22,7 +23,7 @@ export function AppLogin() {
   const navigate = useNavigate()
   const location = useLocation()
   const { login } = useAuth()
-  const from = (location.state as { from?: string } | null)?.from ?? '/app/dashboard'
+  const from = safeInternalReturnPath((location.state as { from?: string } | null)?.from)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')

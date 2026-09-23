@@ -1,4 +1,5 @@
 import type { Platform } from '@/data/types'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
 
 export const MAX_TARGET_URLS = 20
 
@@ -97,11 +98,7 @@ export function parsingJobProgress(job: Pick<ParsingJob, 'status' | 'discovered'
 }
 
 export function parsingErrorMessage(error: { status?: number; message?: string }): string {
-  if (error.status === 402) return 'Недостаточно кредитов для запуска парсинга'
-  if (error.status === 403) return 'Недостаточно прав для этого действия'
-  if (error.status === 409) return 'Обнаружен конфликт запуска. Обновите данные и повторите'
-  if (error.status && error.status >= 500) return 'Ошибка сервера. Попробуйте повторить позже'
-  return error.message || 'Не удалось выполнить операцию'
+  return safeApiErrorMessage(error)
 }
 
 export const isTerminalParsingJob = (status: ParsingJobStatusValue): boolean =>

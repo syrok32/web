@@ -19,6 +19,7 @@ import { plural } from '@/lib/format'
 import { parseWbArticles } from '@/lib/wb'
 import type { ParsingStatus, WbMode } from '@/data/types'
 import { isTerminalParsingJob, parsingErrorMessage, type ParsingJob } from '@/lib/parsing-workflow'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
 
 /** YYYY-MM-DD для <input type="date"> (локальная дата, без сдвига в UTC) */
 const isoDate = (d: Date): string =>
@@ -220,10 +221,10 @@ export function AppAddName() {
       navigate('/app/creators/add/parsing', { state: { jobs } })
     } catch (e) {
       if (e instanceof PartialCreatorWorkflowError) {
-        toast.error(e.message)
+        toast.error('Креатор создан частично. Обновите список и завершите настройку площадок.')
         navigate('/app/creators')
       } else {
-        toast.error(e instanceof Error ? e.message : 'Не удалось добавить креатора')
+        toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось добавить креатора'))
       }
     } finally {
       setSubmitting(false)
@@ -580,7 +581,7 @@ export function AppAddParsing() {
         setJobs((current) => current.map((job) => refreshed.find((next) => next.id === job.id) ?? job))
       }
       if (failed) {
-        setJobPollError(parsingErrorMessage(failed.reason instanceof ApiError ? failed.reason : { message: String(failed.reason) }))
+        setJobPollError(parsingErrorMessage(failed.reason instanceof ApiError ? failed.reason : {}))
       }
       if (!stopped) timer = window.setTimeout(tick, 5000)
     }
@@ -669,7 +670,7 @@ export function AppAddParsing() {
                         setJobs((current) => [retried, ...current])
                         toast.success('Повторная задача принята')
                       } catch (error) {
-                        toast.error(parsingErrorMessage(error instanceof ApiError ? error : { message: error instanceof Error ? error.message : String(error) }))
+                        toast.error(parsingErrorMessage(error instanceof ApiError ? error : {}))
                       }
                     } : undefined}
                   />

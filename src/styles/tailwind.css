@@ -7,6 +7,8 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
+/* Playwright selectors such as `*:visible` are test syntax, not Tailwind classes. */
+@source not "../../e2e";
 
 /* Тёмная тема = на <html> нет класса theme-light (так работает src/lib/theme.tsx). */
 @custom-variant dark (&:where(html:not(.theme-light), html:not(.theme-light) *));

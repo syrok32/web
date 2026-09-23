@@ -43,6 +43,7 @@ import {
   setTokenIfSessionCurrent,
   startSession,
 } from '@/lib/session'
+import { safeAccountErrorMessage, safeApiErrorMessage, safeProviderIssueMessage } from '@/lib/safe-errors'
 
 /** Base URL of the SMIP BFF. Configure via Vite env (VITE_API_BASE). */
 export const API_BASE = import.meta.env.VITE_API_BASE ?? '/api-v2'
@@ -427,7 +428,7 @@ function mapAccount(a: AccountDTO, creatorId: string): SocialAccount {
     parsingStatus: a.parsing_status,
     lastParsingDate: a.last_parsing_date ?? undefined,
     lastError: a.last_error_code || a.last_error_message
-      ? { code: a.last_error_code ?? null, message: a.last_error_message ?? null }
+      ? { code: a.last_error_code ?? null, message: safeAccountErrorMessage(a.last_error_code, a.last_error_message) }
       : undefined,
     stats: {
       views: s.views ?? 0,
@@ -772,7 +773,7 @@ export async function createCreatorFromDraft(
       })
       attached++
     } catch (e) {
-      errors.push(e instanceof ApiError ? parsingErrorMessage(e) : e instanceof Error ? e.message : String(e))
+      errors.push(parsingErrorMessage(e instanceof ApiError ? e : {}))
     }
   }
   let full: Creator
@@ -782,7 +783,7 @@ export async function createCreatorFromDraft(
   } catch (error) {
     throw new PartialCreatorWorkflowError(
       created.id,
-      `Креатор создан, но сервер не вернул актуальный список площадок: ${error instanceof Error ? error.message : String(error)}`,
+      `Креатор создан, но актуальный список площадок не загрузился. ${safeApiErrorMessage(error instanceof ApiError ? error : undefined, 'Обновите страницу и повторите.')}`,
     )
   }
 
@@ -797,7 +798,7 @@ export async function createCreatorFromDraft(
         await setBloggerParsing(a.id, { first_parsing_date: opts.firstParsingDate })
       } catch (e) {
         errors.push(
-          `Дата начала сбора для ${a.username}: ${e instanceof ApiError ? parsingErrorMessage(e) : e instanceof Error ? e.message : String(e)}`,
+          `Дата начала сбора для ${a.username}: ${parsingErrorMessage(e instanceof ApiError ? e : {})}`,
         )
       }
     }
@@ -810,7 +811,7 @@ export async function createCreatorFromDraft(
     try {
       jobs.push(await startParsing(a.id, { platform: a.platform }))
     } catch (e) {
-      errors.push(`Запуск парсинга ${a.username}: ${e instanceof ApiError ? parsingErrorMessage(e) : e instanceof Error ? e.message : String(e)}`)
+      errors.push(`Запуск парсинга ${a.username}: ${parsingErrorMessage(e instanceof ApiError ? e : {})}`)
     }
   }
 
@@ -1421,7 +1422,7 @@ function mapParsingJob(dto: ParsingJobDTO): ParsingJob {
       scope: typeof issue.scope === 'string' ? issue.scope : target ? 'target' : 'job',
       target,
       code,
-      message: typeof issue.message === 'string' ? issue.message : `Ошибка парсинга (${code})`,
+      message: safeProviderIssueMessage(code, issue.message),
       retryable: issue.retryable === true || (target !== null && RETRYABLE_ISSUE_CODES.has(code)),
     }
   })
@@ -1430,7 +1431,7 @@ function mapParsingJob(dto: ParsingJobDTO): ParsingJob {
       scope: 'job',
       target: null,
       code: dto.error_code ?? 'job_failed',
-      message: dto.error_message ?? 'Задача завершилась с ошибкой',
+      message: safeProviderIssueMessage(dto.error_code ?? 'job_failed', dto.error_message),
       retryable: false,
     })
   }

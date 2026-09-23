@@ -12,7 +12,7 @@
 //                  не складываются;
 //   подменный артикул начинается на «ww», пустой бренд → «бренд не определён».
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Ic } from '@/components/ui'
@@ -32,6 +32,9 @@ import {
   updateProduct,
 } from '@/api/products'
 import type { Product, ProductRollup } from '@/api/products'
+import { ApiError } from '@/api/client'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
+import { AccessibleDialog } from '@/components/AccessibleDialog'
 
 const NO_BRAND = 'бренд не определён'
 /** Служебное значение фильтра «бренд не определён» — пустая строка не годится как ключ опции. */
@@ -203,7 +206,7 @@ function NotWiredBanner({ title, desc, onRetry }: { title: string; desc: string;
 }
 
 // ── Модалка создания / редактирования продукта ───────────────────────────────
-function ProductModal({
+export function ProductModal({
   product,
   onClose,
   onSaved,
@@ -220,14 +223,6 @@ function ProductModal({
     return existing.length > 0 ? existing.slice(0, MAX_ARTICLES) : ['']
   })
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   const trimmed = arts.map((a) => a.trim())
   const dupIndex = (i: number) => {
@@ -257,7 +252,7 @@ function ProductModal({
       onSaved()
       onClose()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось сохранить продукт')
+      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить продукт'))
       setSaving(false)
     }
   }
@@ -265,42 +260,22 @@ function ProductModal({
   const previewBrand = product?.brand?.trim() ?? ''
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 60,
-        display: 'grid',
-        placeItems: 'center',
-        padding: 24,
-        background: 'rgba(0,0,0,0.55)',
-        backdropFilter: 'blur(12px)',
-      }}
-      onClick={onClose}
-    >
-      <div
-        className="glass acc-modal-in"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="product-modal-title"
-        style={{
+    <AccessibleDialog
+      titleId="product-modal-title"
+      onClose={onClose}
+      panelClassName="glass acc-modal-in"
+      overlayStyle={{ backdropFilter: 'blur(12px)' }}
+      panelStyle={{
           width: 860,
           maxWidth: '94vw',
-          maxHeight: '88vh',
+          maxHeight: 'calc(100svh - 32px)',
           padding: 0,
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
           borderRadius: 26,
-        }}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && canSave) {
-            e.preventDefault()
-            void save()
-          }
-        }}
-      >
+      }}
+    >
         {/* header */}
         <div style={{ padding: '30px 38px 14px', position: 'relative', flex: 'none' }}>
           <button
@@ -503,8 +478,7 @@ function ProductModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </AccessibleDialog>
   )
 }
 
@@ -601,7 +575,7 @@ export function AppProducts() {
       reload()
       reloadRollups()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось удалить продукт')
+      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось удалить продукт'))
     }
   }
 
@@ -760,7 +734,7 @@ export function AppProducts() {
                 </div>
                 <div className="muted" style={{ fontSize: 12, marginTop: 3, lineHeight: 1.5 }}>
                   Справочник продуктов на месте, поэтому таблица осталась — в колонках метрик стоит «—».
-                  {rollupsError ? ` ${rollupsError.message}` : ''}
+                  {rollupsError ? ` ${safeApiErrorMessage(rollupsError instanceof ApiError ? rollupsError : undefined, 'Не удалось загрузить аналитику.')}` : ''}
                 </div>
               </div>
               <button className="btn sm ghost" style={{ marginLeft: 'auto', flex: '0 0 auto' }} onClick={reloadRollups}>

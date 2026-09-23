@@ -21,9 +21,11 @@ import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { ParsingJobStatus } from '@/components/ParsingJobStatus'
 import { CreatorContentPanel } from '@/components/CreatorContentPanel'
+import { AccessibleDialog } from '@/components/AccessibleDialog'
 import { StartParsingModal } from '@/components/StartParsingModal'
 import { isTerminalParsingJob, parsingErrorMessage, type ParsingJob } from '@/lib/parsing-workflow'
 import { DAY_LABELS, fmtNextRun, scheduleSummary } from '@/lib/schedule'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
 import type { Creator, HistoryPoint, Platform, Schedule, SocialAccount, WbMode } from '@/data/types'
 
 const CREATOR_CONTENT_PAGE_SIZE = 12
@@ -53,7 +55,7 @@ function PlanSection({ c }: { c: Creator }) {
         toast.success(categoryId ? 'План назначен' : 'План снят')
         reloadStatus()
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось изменить план'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось изменить план')))
       .finally(() => setBusy(false))
   }
 
@@ -72,7 +74,7 @@ function PlanSection({ c }: { c: Creator }) {
       await reloadCategories()
       assign(created.id)
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Не удалось создать категорию')
+      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось создать категорию'))
     }
   }
 
@@ -168,7 +170,7 @@ function WbSection({ c }: { c: Creator }) {
       reloadArticles()
       toast.success('Артикул привязан')
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось привязать артикул')
+      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось привязать артикул'))
     }
   }
 
@@ -194,7 +196,7 @@ function WbSection({ c }: { c: Creator }) {
           : 'Настройки WB сохранены',
       )
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось сохранить настройки')
+      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить настройки'))
     }
   }
 
@@ -306,20 +308,16 @@ function AccountDepthModal({ accountId, title, onClose }: { accountId: string; t
         toast.success(value ? `Сбор пойдёт с ${value}` : 'Дата снята — сбор ограничен свежими роликами')
         onClose()
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить дату'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить дату')))
       .finally(() => setBusy(false))
   }
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-      onClick={onClose}
-    >
-      <div className="glass" style={{ width: 440, maxWidth: '100%', padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+    <AccessibleDialog titleId="account-depth-title" onClose={onClose} panelStyle={{ width: 440, padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <div style={{ minWidth: 0 }}>
             <div className="upper" style={{ marginBottom: 8 }}>Глубина сбора</div>
-            <h2 className="disp" style={{ fontSize: 24 }}>{title}</h2>
+            <h2 id="account-depth-title" className="disp" style={{ fontSize: 24 }}>{title}</h2>
           </div>
           <button className="iconbtn" style={{ width: 34, height: 34, flex: '0 0 auto' }} onClick={onClose} aria-label="Закрыть">
             <Ic n="cross" size={13} />
@@ -341,8 +339,9 @@ function AccountDepthModal({ accountId, title, onClose }: { accountId: string; t
               платными будут только новые.
             </div>
             <div>
-              <div className="upper" style={{ marginBottom: 8 }}>Собирать с</div>
+              <label htmlFor="account-depth-date" className="upper" style={{ display: 'block', marginBottom: 8 }}>Собирать с</label>
               <input
+                id="account-depth-date"
                 type="date"
                 value={value}
                 max={today}
@@ -365,8 +364,7 @@ function AccountDepthModal({ accountId, title, onClose }: { accountId: string; t
             </div>
           </>
         )}
-      </div>
-    </div>
+    </AccessibleDialog>
   )
 }
 
@@ -404,7 +402,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
         setDraft(saved)
         toast.success('Расписание площадки сохранено')
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить расписание'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить расписание')))
       .finally(() => setBusy(false))
   }
 
@@ -415,22 +413,18 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
         setDraft(inheritedRule)
         toast.success('Площадка снова идёт по расписанию пространства')
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сбросить правило'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сбросить правило')))
       .finally(() => setBusy(false))
   }
 
   const nextRun = fmtNextRun(s?.nextRunAt)
 
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-      onClick={onClose}
-    >
-      <div className="glass" style={{ width: 480, padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }} onClick={(e) => e.stopPropagation()}>
+    <AccessibleDialog titleId="account-schedule-title" onClose={onClose} panelStyle={{ width: 480, padding: 28, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <div className="upper" style={{ marginBottom: 8 }}>Расписание сбора</div>
-            <h2 className="disp" style={{ fontSize: 24 }}>{title}</h2>
+            <h2 id="account-schedule-title" className="disp" style={{ fontSize: 24 }}>{title}</h2>
           </div>
           <button className="iconbtn" style={{ width: 34, height: 34 }} onClick={onClose} aria-label="Закрыть">
             <Ic n="cross" size={13} />
@@ -457,6 +451,8 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
               <span style={{ fontSize: 13 }}>Автоматический сбор</span>
               <button
                 type="button"
+                aria-pressed={s.enabled}
+                aria-label="Автоматический сбор"
                 className={'chip' + (s.enabled ? ' accent' : '')}
                 style={{ height: 26, fontSize: 11, cursor: 'pointer' }}
                 onClick={() => patch({ enabled: !s.enabled })}
@@ -473,7 +469,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
                   ['manual', 'Вручную'],
                 ] as Array<[Schedule['frequency'], string]>
               ).map(([key, label]) => (
-                <button key={key} type="button" className={s.frequency === key ? 'active' : ''} onClick={() => patch({ frequency: key })}>
+                <button key={key} type="button" aria-pressed={s.frequency === key} className={s.frequency === key ? 'active' : ''} onClick={() => patch({ frequency: key })}>
                   {label}
                 </button>
               ))}
@@ -485,6 +481,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
                   <button
                     key={day}
                     type="button"
+                    aria-pressed={s.days.includes(day)}
                     className={'chip' + (s.days.includes(day) ? ' accent' : '')}
                     style={{ height: 26, fontSize: 11, cursor: 'pointer' }}
                     onClick={() => toggleDay(day)}
@@ -499,6 +496,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <span style={{ fontSize: 13 }}>Время запуска <span className="muted" style={{ fontSize: 11 }}>· по Москве</span></span>
                 <label className="vsearch" style={{ width: 130, minWidth: 0 }}>
+                  <span className="sr-only">Время запуска по Москве</span>
                   <input type="time" value={s.time} onChange={(e) => patch({ time: e.target.value || '06:00' })} />
                 </label>
               </div>
@@ -514,8 +512,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
             </div>
           </>
         ) : null}
-      </div>
-    </div>
+    </AccessibleDialog>
   )
 }
 
@@ -563,7 +560,7 @@ export function AppProfile() {
         }))
       } catch (error) {
         if (cancelled) return
-        setJobPollError(parsingErrorMessage(error instanceof ApiError ? error : { message: error instanceof Error ? error.message : String(error) }))
+        setJobPollError(parsingErrorMessage(error instanceof ApiError ? error : {}))
         timer = window.setTimeout(loadHistory, 5000)
       }
     }
@@ -606,7 +603,7 @@ export function AppProfile() {
         if (!cancelled) setContentResult({ creatorId: c.id, page })
       } catch (error) {
         if (!cancelled) {
-          setContentError(error instanceof ApiError ? error.message : 'Не удалось загрузить публикации')
+          setContentError(safeApiErrorMessage(error instanceof ApiError ? error : undefined, 'Не удалось загрузить публикации'))
         }
       } finally {
         if (!cancelled) setContentLoading(false)
@@ -653,7 +650,7 @@ export function AppProfile() {
       toast.success(`Задача принята: ${PLAT_MAP[platform].name}`)
       return true
     } catch (error) {
-      toast.error(parsingErrorMessage(error instanceof ApiError ? error : { message: error instanceof Error ? error.message : String(error) }))
+      toast.error(parsingErrorMessage(error instanceof ApiError ? error : {}))
       return false
     }
   }
@@ -792,7 +789,7 @@ export function AppProfile() {
 
       {/* ── Hero ────────────────────────────────────────────────────────────── */}
       <div className="glass" style={{ padding: 32 }}>
-        <div style={{ display: 'flex', gap: 26, alignItems: 'flex-start' }}>
+        <div className="phase8-profile-hero" style={{ display: 'flex', gap: 26, alignItems: 'flex-start' }}>
           <Av name={c.name} size={96} />
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
@@ -825,7 +822,7 @@ export function AppProfile() {
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="phase8-profile-actions" style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn sm ghost" onClick={() => setEditOpen(true)}>
               <Ic n="edit" size={12} />
               Редактировать
@@ -851,7 +848,7 @@ export function AppProfile() {
                         // F14: реальный DELETE /creators/{id}; из store креатора убирает deleteCreatorApi.
                         deleteCreatorApi(c.id)
                           .then(() => { toast.success(c.name + ' архивирован'); navigate('/app/creators') })
-                          .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось архивировать'))
+                          .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось архивировать')))
                       }}
                     >
                       <Ic n="box" size={14} />
@@ -909,7 +906,7 @@ export function AppProfile() {
             )
           })}
         </div>
-        <div style={{ display: 'flex', gap: 20, marginTop: 16, fontSize: 12, color: 'var(--ink-3)' }}>
+        <div className="phase8-profile-meta" style={{ display: 'flex', gap: 20, marginTop: 16, fontSize: 12, color: 'var(--ink-3)' }}>
           {c.today > 0 && <span style={{ color: 'var(--accent)' }}><Ic n="sparkle" size={12} /> +{c.today} новых сегодня</span>}
           {/* Время следующего сбора берём из реального расписания, а не «через 2 ч». */}
           <span>
@@ -986,7 +983,7 @@ export function AppProfile() {
 
       {/* ── По площадкам ────────────────────────────────────────────────────── */}
       <div className="glass" style={{ padding: 0, overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 0 }}>
+        <div className="phase8-platform-layout" style={{ display: 'flex', alignItems: 'flex-start', gap: 0 }}>
           {/* Donut */}
           <div style={{ padding: '24px 28px 24px', borderRight: '1px solid var(--line)', flexShrink: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Доля площадок</div>
@@ -1012,7 +1009,7 @@ export function AppProfile() {
           </div>
 
           {/* Table */}
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="phase8-platform-table" style={{ flex: 1, minWidth: 0 }}>
             <div style={{ padding: '12px 0 6px' }}>
               <div className="pbrow phead">
                 <span>Площадка</span>

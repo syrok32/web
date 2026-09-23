@@ -38,7 +38,7 @@ export function PlanStatusCard({
   const pct = status.progressPct === null ? null : Math.min(status.progressPct, 999)
 
   return (
-    <div className="glass" style={{ padding: 24 }}>
+    <div className="glass phase8-kpi-card" style={{ padding: 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <div style={{ fontSize: 14, fontWeight: 500 }}>{title}</div>
@@ -73,7 +73,14 @@ export function PlanStatusCard({
                 {status.planValue !== null && <span className="muted" style={{ fontWeight: 400 }}> / {fmtFull(status.planValue)}</span>}
               </span>
             </div>
-            <div style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden', position: 'relative' }}>
+            <div
+              role="progressbar"
+              aria-label={`Выполнение плана: ${status.progressMetric ? METRIC_LABEL[status.progressMetric] : 'метрика'}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(pct ?? 0, 100)}
+              style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden', position: 'relative' }}
+            >
               <div
                 style={{
                   height: '100%',

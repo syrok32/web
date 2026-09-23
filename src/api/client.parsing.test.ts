@@ -190,4 +190,30 @@ describe('creator parsing API workflow', () => {
     expect(result.jobs).toEqual([])
     expect(result.errors[0]).toContain('кредит')
   })
+
+  it('never exposes a raw generic account failure in partial-create feedback', async () => {
+    const creatorId = '66666666-6666-4666-8666-666666666666'
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/creators') && init?.method === 'POST') return json({
+        id: creatorId, display_name: 'Creator', curator_id: null, curator_name: null,
+        tags: [], platforms: [], accounts_count: 0, is_active: true, created_at: '2026-09-24T00:00:00Z',
+      }, 201)
+      if (url.endsWith(`/creators/${creatorId}/accounts`)) throw new Error('provider-token=sentinel-secret /srv/private.py')
+      if (url.endsWith(`/creators/${creatorId}`)) return json({
+        id: creatorId, display_name: 'Creator', curator_id: null, curator_name: null,
+        tags: [], platforms: [], accounts_count: 0, accounts: [], is_active: true,
+        created_at: '2026-09-24T00:00:00Z',
+      })
+      throw new Error(`Unexpected request: ${url}`)
+    }))
+
+    const result = await createCreatorFromDraft({
+      name: 'Creator', surname: '', url: 'https://youtube.com/@creator',
+    })
+
+    expect(result.errors).toEqual(['Не удалось выполнить операцию'])
+    expect(result.errors.join(' ')).not.toContain('sentinel-secret')
+    expect(result.errors.join(' ')).not.toContain('/srv/private.py')
+  })
 })

@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import { accountParseState, fmt, fmtFull, kpiFontSize } from '@/lib/format'
 import { useToast } from '@/lib/toast'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
 import { parseLinks } from '@/data/store'
 import { useAuth } from '@/lib/auth'
 import { useApi } from '@/lib/useApi'
@@ -98,7 +99,7 @@ export function CreatorPortal() {
         toast.success('Площадка добавлена — она в очереди на сбор')
         reloadAccounts()
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось добавить площадку'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось добавить площадку')))
       .finally(() => setBusy(false))
   }
 

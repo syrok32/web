@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { CreatorContentItem, CreatorContentPage, ContentProvenanceSource } from '@/api/client'
 import { fmt } from '@/lib/format'
 import { PLAT_MAP, Plat } from '@/components/ui'
+import { AccessibleDialog } from './AccessibleDialog'
 
 export interface CreatorContentPanelProps {
   page: CreatorContentPage | null
@@ -86,8 +87,8 @@ export function CreatorContentPanel({
   ].filter(Boolean)
 
   return (
-    <section aria-label="Публикации креатора" style={{ display: 'grid', gap: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
+    <section className="phase8-content-panel" aria-label="Публикации креатора" style={{ display: 'grid', gap: 12 }}>
+      <div className="phase8-content-header" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
         <div>
           <div style={{ fontSize: 14, fontWeight: 600 }}>Публикации</div>
           <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{first}–{last} из {page.total}</div>
@@ -110,8 +111,8 @@ export function CreatorContentPanel({
           const title = item.description.trim() || item.externalContentId || item.link || 'Публикация без названия'
           const isRefreshing = refreshingItem === item
           return (
-            <article key={key} className="glass" style={{ padding: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, alignItems: 'flex-start' }}>
+            <article key={key} className="glass phase8-content-row" style={{ padding: 16 }}>
+              <div className="phase8-content-row-main" style={{ display: 'flex', justifyContent: 'space-between', gap: 14, alignItems: 'flex-start' }}>
                 <button
                   type="button"
                   onClick={() => setSelected(item)}
@@ -141,7 +142,7 @@ export function CreatorContentPanel({
                   {isRefreshing ? 'Обновляем…' : 'Обновить публикацию'}
                 </button>
               </div>
-              <div className="muted" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 12, fontSize: 12 }}>
+              <div className="muted phase8-content-metrics" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 12, fontSize: 12 }}>
                 <span>Просмотры: {metric(item.views)}</span>
                 <span>Лайки: {metric(item.likes)}</span>
                 <span>Комментарии: {metric(item.comments)}</span>
@@ -152,17 +153,16 @@ export function CreatorContentPanel({
         })}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+      <div className="phase8-content-pager" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
         <button type="button" className="btn sm ghost" aria-label="Предыдущая страница" disabled={page.offset === 0 || loading} onClick={() => onPageChange(Math.max(0, page.offset - page.limit))}>Назад</button>
         <button type="button" className="btn sm ghost" aria-label="Следующая страница" disabled={!page.hasMore || loading} onClick={() => onPageChange(page.offset + page.limit)}>Дальше</button>
       </div>
 
       {selected && (
-        <div role="dialog" aria-modal="true" aria-label="Карточка публикации" style={{ position: 'fixed', inset: 0, zIndex: 70, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,.6)' }} onClick={() => setSelected(null)}>
-          <div className="glass" style={{ width: 'min(620px, 100%)', maxHeight: '85vh', overflow: 'auto', padding: 24 }} onClick={(event) => event.stopPropagation()}>
+        <AccessibleDialog titleId="content-card-title" descriptionId="content-card-description" onClose={() => setSelected(null)} panelStyle={{ width: 620, padding: 24 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
               <div>
-                <div className="muted" style={{ fontSize: 11 }}>Канонический ID</div>
+                <div id="content-card-title" className="muted" style={{ fontSize: 11 }}>Карточка публикации · канонический ID</div>
                 <div className="num" style={{ marginTop: 3 }}>{selected.externalContentId ?? 'Не передан API'}</div>
               </div>
               <button type="button" className="btn sm ghost" onClick={() => setSelected(null)}>Закрыть</button>
@@ -184,10 +184,9 @@ export function CreatorContentPanel({
             </div>
             <div style={{ marginTop: 22, padding: 14, border: '1px solid var(--line)', borderRadius: 10 }}>
               <strong style={{ fontSize: 13 }}>История метрик недоступна</strong>
-              <div className="muted" style={{ fontSize: 12, marginTop: 5 }}>API пока отдаёт только текущий снимок публикации и не предоставляет версии по датам.</div>
+              <div id="content-card-description" className="muted" style={{ fontSize: 12, marginTop: 5 }}>API пока отдаёт только текущий снимок публикации и не предоставляет версии по датам.</div>
             </div>
-          </div>
-        </div>
+        </AccessibleDialog>
       )}
     </section>
   )

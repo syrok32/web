@@ -20,6 +20,7 @@ import { exportCsv } from '@/lib/exportCsv'
 import { FEATURES } from '@/lib/flags'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { Video } from '@/data/types'
+import { safeExternalHttpUrl } from '@/lib/safe-url'
 
 /** Строка ленты: ролик + стабильный ключ (у контента с бэкенда своего id нет). */
 type VideoRow = Video & { rid: string }
@@ -379,10 +380,11 @@ export function AppVideos() {
       id: 'open',
       header: '',
       enableSorting: false,
-      cell: ({ row }) =>
-        row.original.link ? (
+      cell: ({ row }) => {
+        const safeLink = safeExternalHttpUrl(row.original.link)
+        return safeLink ? (
           <a
-            href={row.original.link}
+            href={safeLink}
             target="_blank"
             rel="noopener noreferrer"
             className="btn sm ghost"
@@ -404,7 +406,8 @@ export function AppVideos() {
             Перейти
             <Ic n="arrow" size={10} />
           </span>
-        ),
+        )
+      },
       meta: { label: 'Ссылка', numeric: true, hideable: false },
     },
   ]

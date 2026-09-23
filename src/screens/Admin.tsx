@@ -12,13 +12,14 @@ import { Button } from '@/components/ui-kit/button'
 import { Badge } from '@/components/ui-kit/badge'
 import { Input } from '@/components/ui-kit/input'
 import { Plat } from '@/components/ui'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
 
 type Tab = 'workspaces' | 'users' | 'jobs'
 const ROLE_LABEL: Record<string, string> = { owner: 'Владелец', manager: 'Менеджер', curator: 'Куратор', creator: 'Креатор' }
 const JOB_LABEL: Record<string, string> = {
   queued: 'в очереди', pending: 'отправлена', running: 'идёт', finishing: 'завершается', finished: 'готово', failed: 'ошибка',
 }
-const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
+const errText = (e: unknown, fallback: string) => safeApiErrorMessage(e instanceof ApiError ? e : undefined, fallback)
 const num = (n: number) => n.toLocaleString('ru-RU')
 
 function Empty({ children }: { children: string }) {

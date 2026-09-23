@@ -28,6 +28,7 @@ import { useApi } from '@/lib/useApi'
 import { fmt, fmtFull, plural } from '@/lib/format'
 import { exportCsv } from '@/lib/exportCsv'
 import { useToast } from '@/lib/toast'
+import { safeExternalHttpUrl } from '@/lib/safe-url'
 import { getProduct, getProductDaily, getProductRollups, getProductVideos } from '@/api/products'
 import type { ProductRollup, ProductVideoRow } from '@/api/products'
 import type { Platform } from '@/data/types'
@@ -797,8 +798,9 @@ export function AppProductDetail() {
                 </tr>
               </thead>
               <tbody>
-                {sortedVideos.map((v, i) => (
-                  <tr key={v.link + '·' + i}>
+                {sortedVideos.map((v, i) => {
+                  const safeLink = safeExternalHttpUrl(v.link)
+                  return <tr key={v.link + '·' + i}>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                         {fmtDot(v.date)}
@@ -832,20 +834,26 @@ export function AppProductDetail() {
                     <td className="r num">{fmtFull(v.comments)}</td>
                     <td className="r num">{fmtFull(v.shares)}</td>
                     <td className="r">
-                      <a
-                        className="btn sm ghost"
-                        href={v.link}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={v.link}
-                        style={{ height: 28, fontSize: 11, gap: 5, textDecoration: 'none', whiteSpace: 'nowrap' }}
-                      >
-                        Открыть
-                        <Ic n="arrow" size={10} />
-                      </a>
+                      {safeLink ? (
+                        <a
+                          className="btn sm ghost"
+                          href={safeLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={safeLink}
+                          style={{ height: 28, fontSize: 11, gap: 5, textDecoration: 'none', whiteSpace: 'nowrap' }}
+                        >
+                          Открыть
+                          <Ic n="arrow" size={10} />
+                        </a>
+                      ) : (
+                        <span className="btn sm ghost" aria-disabled="true" title="Безопасная ссылка не предоставлена" style={{ opacity: 0.45, cursor: 'not-allowed' }}>
+                          Недоступно
+                        </span>
+                      )}
                     </td>
                   </tr>
-                ))}
+                })}
               </tbody>
             </table>
           </div>

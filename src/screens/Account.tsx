@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { DATALENS_PRICE, TIERS } from '@/data'
 
 // Эндпоинта истории счетов в API нет — список пуст, пока не подключена оплата (F3).
@@ -24,9 +23,10 @@ import { DAY_LABELS, fmtNextRun } from '@/lib/schedule'
 import { disconnectWbCredential, getWbCredentialStatus, setWbCredential, syncWbNow } from '@/api/wb'
 import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
 import type { TeamMember } from '@/data/types'
-import type { PaymentMethod } from '@/data/store'
 import { useStore } from '@/lib/useStore'
 import { copy } from '@/lib/clipboard'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
+import { AccessibleDialog } from '@/components/AccessibleDialog'
 
 const INVITE_ROLE_LABEL: Record<InviteRole, string> = { manager: 'Менеджер', curator: 'Куратор', creator: 'Креатор' }
 const INVITE_ROLE_HINT: Record<InviteRole, string> = {
@@ -108,24 +108,20 @@ function roleChip(r: string) {
 
 // ── Invite modal ──────────────────────────────────────────────────────────
 const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (role: InviteRole, ttlDays: number, email: string) => void }) {
+export function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (role: InviteRole, ttlDays: number, email: string) => void }) {
   const [role, setRole] = useState<InviteRole>('creator')
   const [ttl, setTtl] = useState(30)
   // Живой контракт требует email получателя (иначе 422) — инвайт именной.
   const [email, setEmail] = useState('')
   const emailOk = INVITE_EMAIL_RE.test(email.trim())
   return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-      onClick={onClose}
-    >
-      <div className="glass" style={{ width: 460, padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }} onClick={(e) => e.stopPropagation()}>
+    <AccessibleDialog titleId="invite-dialog-title" onClose={onClose} panelStyle={{ width: 460, padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <div className="upper" style={{ marginBottom: 8 }}>
               Приглашение в команду
             </div>
-            <h2 className="disp" style={{ fontSize: 26 }}>
+            <h2 id="invite-dialog-title" className="disp" style={{ fontSize: 26 }}>
               Новая ссылка
             </h2>
           </div>
@@ -139,13 +135,13 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
             Роль
           </div>
           <div className="tabs">
-            <button className={role === 'manager' ? 'on' : ''} onClick={() => setRole('manager')}>
+            <button type="button" aria-pressed={role === 'manager'} className={role === 'manager' ? 'on' : ''} onClick={() => setRole('manager')}>
               Менеджер
             </button>
-            <button className={role === 'curator' ? 'on' : ''} onClick={() => setRole('curator')}>
+            <button type="button" aria-pressed={role === 'curator'} className={role === 'curator' ? 'on' : ''} onClick={() => setRole('curator')}>
               Куратор
             </button>
-            <button className={role === 'creator' ? 'on' : ''} onClick={() => setRole('creator')}>
+            <button type="button" aria-pressed={role === 'creator'} className={role === 'creator' ? 'on' : ''} onClick={() => setRole('creator')}>
               Креатор
             </button>
           </div>
@@ -155,10 +151,11 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
         </div>
 
         <div>
-          <div className="upper" style={{ marginBottom: 10 }}>
+          <label htmlFor="invite-email" className="upper" style={{ display: 'block', marginBottom: 10 }}>
             Email получателя
-          </div>
+          </label>
           <input
+            id="invite-email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -174,7 +171,7 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
           </div>
           <div className="tabs">
             {[7, 30, 90].map((d) => (
-              <button key={d} className={ttl === d ? 'on' : ''} onClick={() => setTtl(d)}>
+              <button type="button" key={d} aria-pressed={ttl === d} className={ttl === d ? 'on' : ''} onClick={() => setTtl(d)}>
                 {d} дней
               </button>
             ))}
@@ -182,16 +179,15 @@ function InviteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (ro
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-          <button className="btn ghost" onClick={onClose}>
+          <button type="button" className="btn ghost" onClick={onClose}>
             Отмена
           </button>
-          <button className="btn primary" disabled={!emailOk} title={emailOk ? undefined : 'Укажите email получателя'} onClick={() => onCreate(role, ttl, email.trim())}>
+          <button type="button" className="btn primary" disabled={!emailOk} title={emailOk ? undefined : 'Укажите email получателя'} onClick={() => onCreate(role, ttl, email.trim())}>
             <Ic n="link" size={13} />
             Создать и скопировать
           </button>
         </div>
-      </div>
-    </div>
+    </AccessibleDialog>
   )
 }
 
@@ -255,7 +251,7 @@ function TeamTable({
                   toast.success(next ? 'Куратор закреплён за менеджером' : 'Куратор откреплён')
                   onChanged()
                 })
-                .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Не удалось сохранить'))
+                .catch((err) => toast.error(safeApiErrorMessage(err instanceof ApiError ? err : undefined, 'Не удалось сохранить')))
             }}
             style={{ background: 'var(--fill-1)', border: '1px solid var(--line-3)', borderRadius: 8, padding: '5px 8px', fontSize: 12, color: 'var(--ink)' }}
           >
@@ -319,7 +315,7 @@ function TeamTable({
                   toast.success(`${m.name} удалён из команды`)
                   onChanged()
                 })
-                .catch((err) => toast.error(err instanceof ApiError ? err.message : 'Не удалось удалить участника'))
+                .catch((err) => toast.error(safeApiErrorMessage(err instanceof ApiError ? err : undefined, 'Не удалось удалить участника')))
             }}
           >
             <Ic n="cross" size={14} />
@@ -382,7 +378,7 @@ export function AppTeam() {
               reloadInvites()
               copyInvite(inv)
             } catch (e) {
-              toast.error(e instanceof Error ? e.message : 'Не удалось создать приглашение')
+              toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось создать приглашение'))
             }
           }}
         />
@@ -507,55 +503,10 @@ export function AppTeam() {
   )
 }
 
-// ── Payment-method modal (mock: card last-4 / company invoice) ───────────────
-function PaymentModal({ current, onClose, onSave }: { current: PaymentMethod; onClose: () => void; onSave: (pm: PaymentMethod) => void }) {
-  const [kind, setKind] = useState(current.kind)
-  const [label, setLabel] = useState(current.label)
-  const valid = kind === 'card' ? /^\d{4}$/.test(label.trim()) : label.trim().length >= 2
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }} onClick={onClose}>
-      <div className="glass" style={{ width: 440, padding: 28, display: 'flex', flexDirection: 'column', gap: 20 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div>
-            <div className="upper" style={{ marginBottom: 8 }}>Оплата</div>
-            <h2 className="disp" style={{ fontSize: 26 }}>Способ оплаты</h2>
-          </div>
-          <button className="iconbtn" style={{ width: 34, height: 34 }} onClick={onClose} aria-label="Закрыть">
-            <Ic n="cross" size={13} />
-          </button>
-        </div>
-        <div className="tabs">
-          <button className={kind === 'card' ? 'on' : ''} onClick={() => { setKind('card'); setLabel('') }}>Карта</button>
-          <button className={kind === 'invoice' ? 'on' : ''} onClick={() => { setKind('invoice'); setLabel('') }}>Счёт для юрлиц</button>
-        </div>
-        <div>
-          <div className="upper" style={{ marginBottom: 10 }}>{kind === 'card' ? 'Последние 4 цифры' : 'Название компании'}</div>
-          <input
-            value={label}
-            onChange={(e) => setLabel(kind === 'card' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value)}
-            placeholder={kind === 'card' ? '4421' : 'ООО «Сисилк»'}
-            autoFocus
-            inputMode={kind === 'card' ? 'numeric' : 'text'}
-            style={{ width: '100%', boxSizing: 'border-box', padding: '13px 16px', borderRadius: 12, border: '1px solid var(--line-3)', background: 'var(--fill-1)', fontSize: 14, color: 'var(--ink)', outline: 'none', fontFamily: kind === 'card' ? 'var(--ff-mono)' : 'inherit' }}
-          />
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn ghost" onClick={onClose}>Отмена</button>
-          <button className="btn primary" disabled={!valid} aria-disabled={!valid} onClick={() => valid && onSave({ kind, label: label.trim() })}>
-            Сохранить
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 // ── 07b · Оплата ────────────────────────────────────────────────────────────
 export function AppBilling() {
-  const navigate = useNavigate()
   const toast = useToast()
   const billing = useStore(() => store.getBilling())
-  const [payOpen, setPayOpen] = useState(false)
   const tier = TIERS.find((t) => t.k === billing.tier) ?? TIERS[2]
   const base = priceNum(tier.pr)
   const total = base + (billing.dataLens ? DATALENS_PRICE : 0)
@@ -566,7 +517,6 @@ export function AppBilling() {
   const quotaColor = quota.pct >= 90 ? 'var(--red, #ff6b6b)' : quota.pct >= 70 ? '#f2c94c' : 'var(--accent-2)'
   return (
     <Shell active="billing">
-      {payOpen && <PaymentModal current={billing.payment} onClose={() => setPayOpen(false)} onSave={(pm) => { store.setPayment(pm); setPayOpen(false); toast.success('Способ оплаты обновлён') }} />}
       <Topstrip search="Поиск…" />
 
       <div>
@@ -578,7 +528,7 @@ export function AppBilling() {
         </h1>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 16 }}>
+      <div className="phase8-billing-grid" style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 16 }}>
         <div className="glass" style={{ padding: 28 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
             <div>
@@ -620,7 +570,7 @@ export function AppBilling() {
                 {quota.used.toLocaleString('ru-RU')} из {quota.pool.toLocaleString('ru-RU')}
               </span>
             </div>
-            <div style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden' }}>
+            <div role="progressbar" aria-label="Использование кредитов" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(quota.pct, 100)} style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden' }}>
               <div style={{ width: `${Math.min(quota.pct, 100)}%`, height: '100%', borderRadius: 999, background: 'var(--accent)' }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, margin: '18px 0 0' }}>
@@ -633,10 +583,10 @@ export function AppBilling() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, marginTop: 22 }}>
-            <button className="btn sm primary" onClick={() => navigate('/app/billing/pay')}>
+            <button className="btn sm primary" disabled aria-disabled="true" title="Онлайн-оплата пока не подключена">
               Сменить тариф
             </button>
-            <button className="btn sm ghost" onClick={() => navigate('/app/billing/pay')}>Управлять подпиской</button>
+            <button className="btn sm ghost" disabled aria-disabled="true" title="Онлайн-оплата пока не подключена">Управлять подпиской</button>
           </div>
         </div>
 
@@ -654,7 +604,7 @@ export function AppBilling() {
                 {billing.payment.kind === 'card' ? 'Банковская карта' : 'Оплата по счёту для юрлиц'}
               </div>
             </div>
-            <button className="btn sm ghost" style={{ marginLeft: 'auto', height: 30 }} onClick={() => setPayOpen(true)}>
+            <button className="btn sm ghost" style={{ marginLeft: 'auto', height: 30 }} disabled aria-disabled="true" title="Изменение способа оплаты пока недоступно">
               Изменить
             </button>
           </div>
@@ -677,10 +627,10 @@ export function AppBilling() {
             {quota.pct}%
           </span>
         </div>
-        <div style={{ height: 8, borderRadius: 999, background: 'var(--line-2)', overflow: 'hidden', marginBottom: 20 }}>
+        <div role="progressbar" aria-label="Квота этого месяца" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(quota.pct, 100)} style={{ height: 8, borderRadius: 999, background: 'var(--line-2)', overflow: 'hidden', marginBottom: 20 }}>
           <div style={{ height: '100%', width: `${Math.min(quota.pct, 100)}%`, borderRadius: 999, background: quotaColor, transition: 'width 0.4s' }} />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+        <div className="phase8-quota-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
           {([
             // Пул, а не месячный лимит: воркспейс без тарифа, но с купленными
             // кредитами показывал «0 из 0» рядом с «500 / 500» в меню.
@@ -711,7 +661,7 @@ export function AppBilling() {
             Free навсегда · платные тарифы по объёму парсинга · DataLens подключается отдельно
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, alignItems: 'stretch' }}>
+        <div className="phase8-tier-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, alignItems: 'stretch' }}>
           {TIERS.map((t) => (
             <TierCard key={t.k} t={{ ...t, current: t.k === billing.tier }} />
           ))}
@@ -811,6 +761,26 @@ function SettingRow({ t, s, children }: { t: string; s?: string; children: React
   )
 }
 
+export function UnavailableNotifications() {
+  return (
+    <div className="glass" style={{ padding: '20px 28px 6px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 500 }}>Уведомления</div>
+        <span className="muted" style={{ fontSize: 11 }}>Серверная доставка пока недоступна</span>
+      </div>
+      <SettingRow t="Всплески просмотров" s="Письмо при росте > 2× от среднего за день">
+        <Toggle label="Всплески просмотров" on={false} disabled title="Серверная доставка уведомлений пока не подключена" />
+      </SettingRow>
+      <SettingRow t="Ошибки парсинга" s="Сразу, в Telegram и на почту">
+        <Toggle label="Ошибки парсинга" on={false} disabled title="Серверная доставка уведомлений пока не подключена" />
+      </SettingRow>
+      <SettingRow t="Еженедельный дайджест" s="Понедельник, 09:00 — сводка по команде">
+        <Toggle label="Еженедельный дайджест" on={false} disabled title="Серверная доставка уведомлений пока не подключена" />
+      </SettingRow>
+    </div>
+  )
+}
+
 // ── Wildberries — ключ поставщика (ADR-014) ─────────────────────────────────
 // Сам ключ с бэкенда не возвращается — только факт «настроен» и статус синка.
 function WildberriesCard() {
@@ -830,7 +800,7 @@ function WildberriesCard() {
         toast.success('Ключ сохранён — запустите синхронизацию, чтобы проверить')
         reload()
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить ключ'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить ключ')))
       .finally(() => setBusy(false))
   }
 
@@ -842,7 +812,7 @@ function WildberriesCard() {
         toast.success('Wildberries отключён')
         reload()
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось отключить'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось отключить')))
       .finally(() => setBusy(false))
   }
 
@@ -857,11 +827,11 @@ function WildberriesCard() {
               : 'Синхронизация прошла, но у продуктов пока нет настоящих (не подменных) артикулов WB',
           )
         } else {
-          toast.error(`Не получилось: ${result.errorMessage ?? 'неизвестная ошибка'}`)
+          toast.error('Синхронизация Wildberries завершилась с ошибкой. Проверьте ключ и повторите позже.')
         }
         reload()
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось запустить синхронизацию'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось запустить синхронизацию')))
       .finally(() => setBusy(false))
   }
 
@@ -891,8 +861,8 @@ function WildberriesCard() {
       {status?.lastSyncAt && (
         <div className="muted" style={{ fontSize: 11.5, marginTop: 10 }}>
           Последняя синхронизация: {new Date(status.lastSyncAt).toLocaleString('ru-RU')}
-          {status.lastSyncStatus === 'error' && status.lastErrorMessage && (
-            <span style={{ color: 'var(--bad)' }}> — {status.lastErrorMessage}</span>
+          {status.lastSyncStatus === 'error' && (
+            <span style={{ color: 'var(--bad)' }}> — синхронизация завершилась с ошибкой</span>
           )}
         </div>
       )}
@@ -965,7 +935,7 @@ function WorkspaceScheduleCard() {
         setDraft(saved)
         toast.success(saved.enabled ? 'Расписание сохранено' : 'Автосбор выключен')
       })
-      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Не удалось сохранить расписание'))
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить расписание')))
       .finally(() => setBusy(false))
   }
 
@@ -1124,7 +1094,7 @@ export function AppSettings() {
         </h1>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
+      <div className="phase8-settings-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="glass" style={{ padding: 28 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, gap: 12 }}>
@@ -1149,21 +1119,7 @@ export function AppSettings() {
           <WorkspaceScheduleCard />
           <WildberriesCard />
 
-          <div className="glass" style={{ padding: '20px 28px 6px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 12 }}>
-              <div style={{ fontSize: 15, fontWeight: 500 }}>Уведомления</div>
-              <span className="muted" style={{ fontSize: 11 }}>Хранится в этом браузере</span>
-            </div>
-            <SettingRow t="Всплески просмотров" s="Письмо при росте > 2× от среднего за день">
-              <Toggle label="Всплески просмотров" on={values.alertSpikes} onClick={() => set('alertSpikes', !values.alertSpikes)} />
-            </SettingRow>
-            <SettingRow t="Ошибки парсинга" s="Сразу, в Telegram и на почту">
-              <Toggle label="Ошибки парсинга" on={values.alertErrors} onClick={() => set('alertErrors', !values.alertErrors)} />
-            </SettingRow>
-            <SettingRow t="Еженедельный дайджест" s="Понедельник, 09:00 — сводка по команде">
-              <Toggle label="Еженедельный дайджест" on={values.weeklyDigest} onClick={() => set('weeklyDigest', !values.weeklyDigest)} />
-            </SettingRow>
-          </div>
+          <UnavailableNotifications />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

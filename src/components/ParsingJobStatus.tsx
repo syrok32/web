@@ -24,6 +24,7 @@ const targetIdentity = (value: string): string | null => {
 }
 
 export function ParsingJobStatus({ job, onRetry }: { job: ParsingJob; onRetry?: (targetUrls: string[]) => Promise<void> }) {
+  const progress = parsingJobProgress(job)
   const retryTargets = job.issues.flatMap((issue) => {
     if (!issue.retryable || issue.scope !== 'target' || !issue.target) return []
     const exact = job.targetUrls.filter((url) => url === issue.target)
@@ -49,10 +50,20 @@ export function ParsingJobStatus({ job, onRetry }: { job: ParsingJob; onRetry?: 
     }
   }
   return (
-    <section aria-label={`Задача парсинга ${job.id}`} style={{ padding: 12, border: '1px solid var(--line)', borderRadius: 10 }}>
+    <section className="phase8-job-status" aria-label={`Задача парсинга ${job.id}`} style={{ padding: 12, border: '1px solid var(--line)', borderRadius: 10 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
         <strong>{LABEL[job.status]}</strong>
-        <span className="muted">{parsingJobProgress(job)}%</span>
+        <span className="muted">{progress}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Прогресс задачи парсинга"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress}
+        style={{ height: 6, marginTop: 8, overflow: 'hidden', borderRadius: 999, background: 'var(--fill-2)' }}
+      >
+        <span style={{ display: 'block', width: `${progress}%`, height: '100%', background: 'var(--accent)', borderRadius: 999 }} />
       </div>
       <div className="muted" style={{ marginTop: 6, fontSize: 12 }}>
         Сохранено: {count(saved)} · Пропущено: {count(job.skipped)} · Ошибок: {count(job.failed)}

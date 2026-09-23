@@ -9,6 +9,7 @@ import { Ic } from '@/components/ui'
 import { inviteCreatorToPortal, ApiError } from '@/api/client'
 import { useToast } from '@/lib/toast'
 import { copy } from '@/lib/clipboard'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
 
 export function AppCreatorAccess() {
   // The creator just added (set by createCreatorFromDraft); fall back to the
@@ -31,7 +32,7 @@ export function AppCreatorAccess() {
       setIssued(res)
       toast.success('Приглашение создано — отправьте ссылку креатору')
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Не удалось создать приглашение')
+      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось создать приглашение'))
     } finally {
       setBusy(false)
     }

@@ -28,7 +28,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="dk">
           <div className="missing">
             <div className="t">Что-то пошло не так</div>
-            <div style={{ color: 'var(--ink-3)', maxWidth: '46ch' }}>{this.state.error.message}</div>
+            <div style={{ color: 'var(--ink-3)', maxWidth: '46ch' }}>Экран не удалось отобразить. Технические подробности не показываются из соображений безопасности.</div>
             <button className="btn primary" onClick={() => window.location.reload()}>
               Перезагрузить
             </button>

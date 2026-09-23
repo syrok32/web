@@ -22,6 +22,7 @@ describe('ParsingJobStatus', () => {
     }} onRetry={onRetry} />)
 
     expect(screen.getByText('Частично завершён')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Прогресс задачи парсинга' })).toHaveAttribute('aria-valuenow', '80')
     expect(screen.getByText(/Сохранено: 3/)).toBeInTheDocument()
     expect(screen.getByText('Площадка временно недоступна')).toBeInTheDocument()
     vi.spyOn(window, 'confirm').mockReturnValue(true)

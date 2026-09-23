@@ -37,7 +37,7 @@ function CuratorCell({ c, curators, onChanged }: { c: Creator; curators: Array<{
     } catch (error) {
       if (error instanceof MutationCommittedError) {
         onChanged()
-        toast.error(`${error.message}. Обновите список.`)
+        toast.error('Куратор изменён, но актуальный список не загрузился. Обновите страницу.')
       } else {
         toast.error(error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось сменить куратора')
       }
@@ -142,7 +142,7 @@ function RowMenu({ c, onNavigate, onEdit, onChanged }: { c: Creator; onNavigate:
                   if (failed) toast.error(`Запущено ${started} из ${results.length}: ${parsingErrorMessage(failed.reason instanceof ApiError ? failed.reason : { message: String(failed.reason) })}`)
                   else toast.success(`Парсинг запущен для ${c.name}`)
                 } catch (error) {
-                  toast.error(error instanceof ApiError ? parsingErrorMessage(error) : error instanceof Error ? error.message : 'Не удалось запустить парсинг')
+                  toast.error(error instanceof ApiError ? parsingErrorMessage(error) : 'Не удалось запустить парсинг')
                 }
               }}
             >
