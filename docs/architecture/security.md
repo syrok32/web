@@ -10,6 +10,11 @@
   email должен совпасть с инвайтом). Дальше вход по email и паролю (`/login`, для креатора `/creator-login`).
 - Сырые токены инвайтов бэкенд в логи не пишет; отзыв — по id инвайта.
 
+Текст выше описывает текущий код. Принятый target по ADR-020: access token,
+пользователь и роль хранятся только в памяти; bootstrap выполняет refresh через
+HttpOnly cookie, затем получает актуальный server profile. `localStorage`
+перестаёт быть источником сессии.
+
 ## Роли
 
 `owner | manager | curator` видят кабинет `/app/*` (меню и доступ к маршрутам — `src/components/app-shell/nav.ts`,
@@ -22,6 +27,26 @@
 - Токен в `localStorage` уязвим к XSS → не вставлять `dangerouslySetInnerHTML` с
   пользовательским содержимым; описания роликов рендерятся как текст.
 - Ссылки на внешние площадки — `rel="noopener noreferrer"`.
+- Target URL парсинга проверяется URL parser + hostname allowlist до редиректа и
+  после него; строковый `includes()` не является проверкой домена (ADR-018).
+- Raw provider messages, query strings, tokens и stack traces не входят в
+  `issues[]` или публичные ошибки.
+- Денежные KPI и workspace-wide WB aggregate исключаются server serializer для
+  curator/creator; manager получает aggregate без creator-level drill-down вне
+  своего scope. Скрытие элемента в UI не считается контролем доступа.
+
+## Целевые security gates ADR-018–020 — реализация впереди
+
+- CI parser работает только в `disabled`/`fixture` network mode. Ручной canary
+  атомарно ограничен десятью HTTP-попытками на provider за московские сутки.
+- Parsing ledger уникален по `(job_id, platform, external_content_id)`, поэтому
+  replay не создаёт второе списание или версию.
+- Attribution KPI начинается с `workspace_id` и `visible_creator_ids`; FIO не
+  является границей доступа. Ambiguous match не распределяется автоматически.
+- Refresh/logout требуют credentialed allowlist Origin; CORS wildcard с cookie
+  запрещён. Межвкладочный refresh сериализуется, logout рассылается без токена.
+- Для V-14 non-owner получает общий `409`, если изменение продукта затронуло бы
+  скрытые assignments; ответ не раскрывает их IDs или количество.
 
 ## Открытые вопросы
 
@@ -65,5 +90,6 @@
 
 Остаток F02: `PATCH`/`DELETE /products` доступны любому staff без скоупа, а удаление
 артикула каскадом стирает назначения всех креаторов на нём, включая невидимых актору.
-Вопрос владельцу — В-14 в [`project-memory.md`](../product/project-memory.md).
+Поведение принято в ADR-019: non-owner получает общий 409, если операция затронула
+бы скрытые назначения; реализация ещё не выполнена.
 F01, F04 и F05 остаются открытыми.

@@ -1,6 +1,8 @@
 # Архитектура: обзор
 
 Проверено по коду 19.09.2026 (все три репозитория, ветка `feat/release-v1`).
+Целевая архитектура, принятая 23.09.2026, отдельно помечена ниже и ещё не
+считается реализованной.
 
 ```
 ┌────────────────┐   /api-v2 (REST, JWT)   ┌──────────────────┐  RabbitMQ  ┌──────────────────┐
@@ -54,7 +56,7 @@ RabbitMQ и получает результаты обратно. Фронт н�
   через `useStore`/`useApi` (`src/lib/useApi.ts`).
 - **Сессия** — JWT в `localStorage`, `http()` сам обновляет токен через
   `/auth/refresh` и разлогинивает при повторном 401 (`src/lib/session.ts`,
-  `src/lib/auth.tsx`).
+  `src/lib/auth.tsx`). Это текущее состояние; целевое — memory-only по ADR-020.
 - **Bootstrap** — `src/lib/bootstrap.tsx` после входа тянет креаторов, квоту,
   расписание.
 - **Флаги** — `src/lib/flags.ts` (`wb`, `ai`): выключенные разделы остаются в коде,
@@ -92,6 +94,24 @@ RabbitMQ и получает результаты обратно. Фронт н�
   `parser/docs/PARSING_CAPABILITIES.md` (что умеет каждая площадка),
   `parser/docs/OPERATIONS.md` (эксплуатация).
 
+## Целевой контур 23.09.2026 — ещё не реализован
+
+Три принятых решения задают следующую границу реализации:
+
+- [ADR-018](decisions/ADR-018-stable-profile-first-parsing-v2.md): один job
+  выполняет потоковый profile pass, затем URL-fallback по отсутствующим IDs;
+  `client` владеет settlement/counters, parser — acquisition и provider issues.
+- [ADR-019](decisions/ADR-019-creator-kpi-bot-parity.md): формулы KPI живут в
+  чистом domain service `client`, commerce data приходит через read-only
+  repository adapter; Telegram-бот остаётся golden reference, не runtime dependency.
+- [ADR-020](decisions/ADR-020-memory-only-web-session.md): access token/user/role
+  хранятся только в памяти SPA, reload восстанавливается через вращаемую
+  HttpOnly refresh-cookie и актуальный server profile.
+
+Порядок rolling deploy: аддитивные Postgres/ClickHouse migrations и tolerant
+consumer → parser producer → client API → web. URL-fallback, новый billing и
+KPI parity включаются отдельными feature flags; rollback не удаляет новые данные.
+
 ## Принципы
 
 1. Один источник HTTP на фронте — `client.ts` (+ `products.ts`/`plan.ts`/`wb.ts`/
@@ -104,6 +124,10 @@ RabbitMQ и получает результаты обратно. Фронт н�
 5. Документация — источник истины по решениям (ADR); расхождение кода с ADR не
    повод переписывать ADR — выносится владельцу продукта
    (`docs/product/project-memory.md`, раздел 7).
+6. Новая версия метрик оплачивается на каждый новый job; replay и дубль внутри
+   job не оплачиваются повторно (ADR-018).
+7. Ошибка источника не представляется нулём, а финансовые поля отсекаются
+   server-side по роли (ADR-019).
 
 ## Что смотреть дальше
 

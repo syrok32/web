@@ -76,7 +76,7 @@ creator` в кабинете + флаг `is_superuser` для платформе
 |---|---|---|---|---|
 | `workspace_id` | `UUID` | нет | — | `NULL` не используется в текущем коде (регистрация всегда создаёт воркспейс), но колонка nullable |
 | `email` | `VARCHAR(100)` | нет | — | уникальный индекс, `NULL` у креатора без принятого инвайта |
-| `password` | `VARCHAR(255)` | нет | — | bcrypt-хэш; `NULL` у не залогиненного креатора |
+| `password` | `VARCHAR(255)` | нет | — | Argon2-хэш; `NULL` у не залогиненного креатора |
 | `role` | `VARCHAR(50)` | да | `'owner'` | CHECK `role IN ('owner','manager','curator','creator')` (расширен миграцией F2 с трёх до четырёх значений) |
 | `reset_password_token_hash` | `VARCHAR(64)` | нет | — | индекс |
 | `reset_password_expires_at` | `TIMESTAMPTZ` | нет | — | |
@@ -676,3 +676,28 @@ ORM разницы нет; риск — только прямой `INSERT` в о
   (открытый вопрос В-2 в project-memory.md).
 - Расписание — глобальное на пространство + переопределение на аккаунт (ADR-008).
 - PIN-входа нет.
+
+## 10. Принятая целевая модель ADR-018/019 — ещё не мигрирована
+
+Этот раздел не описывает текущую БД. До реализации он является checklist для
+аддитивных миграций и их contract/migration tests.
+
+- `parsing_jobs`: counters, safe issues summary и truncation; параметры job
+  хранят нормализованный input snapshot.
+- Новый replay ledger с `UNIQUE(job_id, platform, external_content_id)` хранит
+  outcome и charged units. Он, а не batch counter, является финансовым source
+  of truth.
+- Новый canary budget имеет `UNIQUE(provider, budget_date)` и атомарный
+  conditional increment до внешнего HTTP request.
+- `parsed_content`/история метрик получают `platform`,
+  `external_content_id`, immutable discovery source и per-version collection
+  source. Backfill сначала строит collision report; неразрешимые legacy rows
+  не сливаются догадкой.
+- `plan_categories` получает новые targets, reach range, progress metrics и
+  валидируемый ordered `kpi_tiers` value object.
+- `plan_assignments` получает snapshot `fixed_amount`, `video_plan`,
+  `fix_requires_video_plan`; `user_profiles` — `work_started_on`.
+
+Все изменения имеют совместимые defaults. Существующие views/videos plans и
+legacy content читаются до окончания backfill. Destructive downgrade и удаление
+неразрешимых данных запрещены.

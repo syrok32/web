@@ -89,7 +89,7 @@
 
 | # | Что | Статус |
 |---|---|---|
-| F45 | План/KPI креатора — вариант A: категории целей по просмотрам/роликам, статус по темпу месяца, портал + кабинет | ✅ MVP. Вариант B (WB-воронка, Telegram-пуши) и C (денежная ставка) — не в объёме, см. `docs/superpowers/specs/2026-09-13-creator-plan-kpi-design.md` |
+| F45 | План/KPI креатора | ◐ MVP views/videos и темп готовы; creator-level WB funnel, фикс/бонус, video-plan и история приняты ADR-019, но ещё не реализованы. Leadership KPI и Telegram-пуши вне объёма |
 
 ---
 
@@ -144,12 +144,23 @@
 
 ## Новый сквозной контур: устойчивый parsing + кабинет креатора
 
-Статус на 23.09.2026: **baseline зафиксирован, реализация не начата**. Текущий
+Статус на 23.09.2026: **baseline и ADR приняты, production-реализация не начата**. Текущий
 profile-first путь работает, но пять адаптеров буферизуют всю ленту; URL-adapters
 не подключены к job; API не отдаёт partial/counters/provenance; расширенный
-WB/pay KPI есть только в Telegram-боте. До production-кода необходимо принять
-ADR parsing v2, KPI parity и безопасной web-сессии. Полный перечень фактов и
-ограничений — в датированном baseline выше.
+WB/pay KPI есть только в Telegram-боте.
+
+Приняты [ADR-018](../architecture/decisions/ADR-018-stable-profile-first-parsing-v2.md),
+[ADR-019](../architecture/decisions/ADR-019-creator-kpi-bot-parity.md) и
+[ADR-020](../architecture/decisions/ADR-020-memory-only-web-session.md). Порядок
+реализации:
+
+1. Аддитивные контракты/миграции и tolerant consumer.
+2. Настоящий streaming семи adapters, затем URL fallback и billing ledger.
+3. Memory-only auth, надёжный creator CRUD и content history/provenance.
+4. KPI domain service + read-only commerce adapter + server-side money RBAC.
+5. Mobile/a11y, hermetic integration/contract/E2E/security suite и rollout gates.
+
+Полный перечень фактов и ограничений — в датированном baseline выше.
 
 ## Открытые вопросы к владельцу продукта
 

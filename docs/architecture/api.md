@@ -12,6 +12,10 @@
 - Все пути ниже — без глобального префикса `/api-v2` (его добавляет
   `app.include_router(router, prefix=prefix)` — `client:app/__main__.py:73`).
 
+Раздел «Целевой аддитивный контракт» в конце описывает принятую архитектуру
+ADR-018–020, **которой в текущем backend ещё нет**. До реализации код `client`
+остаётся источником истины для фактических ответов.
+
 ## Роли и видимость (ADR-004)
 
 `owner | manager | curator | creator` + флаг `users.is_superuser` (админ платформы,
@@ -88,3 +92,50 @@ email+паролю через `/auth/login`), `/bloggers/{id}/reparse` (→ `/pa
 - `from`/`to` включительно; счётчики без `NaN`/`null`.
 - Платформы: `TT | YT | IG | VK | TH | LK | DZ` (7 площадок — `src/data/types.ts:13`,
   парсер умеет Likee и Дзен сверх исходных пяти, см. project-memory §5).
+
+## Целевой аддитивный контракт ADR-018–020
+
+### Parsing jobs
+
+`POST /parsing-jobs` принимает прежний `user_blogger_id` и новый
+`target_urls` (0–20). URL нормализуются в canonical IDs, входят в
+idempotency fingerprint и должны соответствовать платформе аккаунта.
+
+`POST`, list и detail responses получают status
+`queued|running|completed|partial|failed|cancelled|insufficient_credits` и поля
+`discovered`, `new`, `updated`, `skipped`, `failed`, `charged`,
+`finish_reason`, `truncated`, `issues[]`. Максимум — 50 принятых версий на job;
+каждая `new`/`updated` оплачивается, replay не оплачивается.
+
+`issues[]` содержит только безопасные machine codes и сообщения. Raw provider
+response хранится только в редактированных server logs. Полный wire/data
+contract — [ADR-018](decisions/ADR-018-stable-profile-first-parsing-v2.md).
+
+### Content provenance
+
+Content responses аддитивно получают `external_content_id`, `content_kind`,
+`discovery_source` и `collection_source`. `discovery_source` неизменен после
+первого обнаружения; `collection_source` относится к выбранной версии метрик.
+Старый `link` остаётся, но больше не является единственным identity key.
+
+### KPI
+
+Существующие plan endpoints сохраняются и получают новые targets/funnel,
+`requested_metric`, `effective_metric`, source/attribution state, video-plan,
+pace и compensation breakdown. Добавляются:
+
+- `GET /creators/{id}/plan/history?months=12` — staff в creator scope;
+- `GET /creator/plan/history?months=12` — только текущий creator.
+
+Money fields сериализуются owner/manager только для доступных creator records.
+Обе роли также получают обезличенный workspace-wide WB aggregate — явное
+исключение ADR-004 без чужих creator rows/drill-down. Curator/creator не получают
+ключи с суммами. Изменять tiers и money config может только owner. Полные формулы и fallback semantics —
+[ADR-019](decisions/ADR-019-creator-kpi-bot-parity.md).
+
+### Auth
+
+Login/register/invite accept/refresh возвращают единый `AuthResponse` с
+коротким access token и актуальным `user`; refresh token остаётся только в
+HttpOnly cookie. `/auth/refresh` и `/auth/logout` проверяют Origin. Web не
+персистит token/user/role и восстанавливает их при bootstrap по ADR-020.

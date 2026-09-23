@@ -2,6 +2,15 @@
 
 Формат: дата · что изменилось · где. Новые записи сверху.
 
+## 2026-09-23 — приняты контракты parsing v2, KPI parity и web-сессии
+
+ADR-018 фиксирует profile-first + URL-fallback в одном job, canonical identity,
+provenance, partial counters, платный refresh и canary 10/provider/day. ADR-019
+переносит creator-level формулы бота `d2136a3` в domain service `client`, с
+исправленными edge cases, FIO+article attribution и server-side RBAC денег.
+ADR-020 убирает access token/user/role из persistent browser storage. Обновлены
+целевые API, security, data-model и roadmap; production-код и схемы не менялись.
+
 ## 2026-09-23 — baseline устойчивого парсинга и кабинета креаторов
 
 Перед новой реализацией зафиксированы SHA четырёх систем, свежий reference
