@@ -4,7 +4,7 @@
 import type React from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ThemeProvider, ThemeToggle } from './lib/theme'
-import { AuthProvider, RequireAuth, RequireRole, RequireSuperuser } from './lib/auth'
+import { AuthProvider, RequireAuth, RequirePortal, RequireRole, RequireSuperuser } from './lib/auth'
 import { TooltipProvider } from './components/ui-kit/tooltip'
 import { rolesForPath } from './components/app-shell/nav'
 import { SessionBootstrap } from './lib/bootstrap'
@@ -45,7 +45,7 @@ function guard(path: string, element: React.ReactNode) {
       </RequireAuth>
     )
   }
-  return <RequireAuth>{element}</RequireAuth>
+  return <RequirePortal>{element}</RequirePortal>
 }
 
 export default function App() {

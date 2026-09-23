@@ -117,7 +117,7 @@ web ──HTTP /api-v2──► client ──RabbitMQ──► parser ──► 
 | 017 | Аудит модели данных: каскады FK непоследовательны, план миграций | **предложено**, не принято — см. В-8 |
 | 018 | Profile-first job с URL-fallback, provenance, платным refresh и gated canary | принят 23.09.2026; реализация впереди |
 | 019 | KPI бота переносится в domain service `client`, с исправленными edge cases и server-side RBAC | принят 23.09.2026; реализация впереди |
-| 020 | Access token/user/role только в памяти, восстановление по HttpOnly refresh-cookie | принят 23.09.2026; реализация впереди |
+| 020 | Access token/user/role только в памяти, восстановление по HttpOnly refresh-cookie | принят 23.09.2026; web-часть реализована 24.09.2026 |
 
 Статусы ADR-008–ADR-011 в самих файлах 23.09.2026 приведены к факту:
 решения уже реализованы и используются. ADR-016 и ADR-017 остаются

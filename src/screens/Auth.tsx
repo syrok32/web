@@ -27,7 +27,6 @@ export function AppLogin() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
-  const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -85,13 +84,7 @@ export function AppLogin() {
                 {error}
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, marginBottom: 24 }}>
-              <button type="button" className={'checkbox' + (remember ? ' on' : '')} onClick={() => setRemember((v) => !v)}>
-                <span className="box">
-                  <Ic n="check" size={11} sw={2} />
-                </span>
-                Запомнить меня
-              </button>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: 4, marginBottom: 24 }}>
               <button
                 type="button"
                 onClick={() => navigate('/forgot-password', { state: { email } })}

@@ -2,18 +2,24 @@
 
 ## Аутентификация
 
-- JWT access-токен (Bearer) хранится в `localStorage['smip-token-v1']`
-  (`src/lib/session.ts`). Refresh — httpOnly cookie, ротация на бэкенде.
+- JWT access-токен (Bearer), пользователь и роль хранятся только в памяти
+  вкладки (`src/lib/session.ts`, ADR-020). Refresh — HttpOnly cookie с ротацией
+  на бэкенде; после reload web выполняет refresh и получает актуальную роль из
+  `/me`.
 - `http()` в `src/api/client.ts`: на 401 один раз пробует `POST /auth/refresh`, при
-  повторном 401 чистит сессию и уводит на `/login`.
+  повторном 401 чистит сессию. Одновременные запросы вкладки используют один
+  refresh promise, а поддерживающие Web Locks браузеры сериализуют ротацию между
+  вкладками; fallback использует краткоживущий `localStorage` lease с heartbeat
+  и peer-события `BroadcastChannel` (lease не содержит token/user/role).
+  Login/register/invite используют тот же lock и не отправляют старый bearer.
+  Logout синхронно очищает token, профиль и workspace cache, затем выполняет
+  best-effort отзыв cookie-сессии; межвкладочное событие не содержит токен.
 - Сотрудник или креатор приходит по инвайту: `/join?t=` → `POST /team/invites/accept` (задаёт пароль;
   email должен совпасть с инвайтом). Дальше вход по email и паролю (`/login`, для креатора `/creator-login`).
 - Сырые токены инвайтов бэкенд в логи не пишет; отзыв — по id инвайта.
 
-Текст выше описывает текущий код. Принятый target по ADR-020: access token,
-пользователь и роль хранятся только в памяти; bootstrap выполняет refresh через
-HttpOnly cookie, затем получает актуальный server profile. `localStorage`
-перестаёт быть источником сессии.
+Web-часть ADR-020 реализована 24.09.2026. Cookie flags, Origin/CORS и refresh
+reuse остаются обязанностью и security boundary бэкенда.
 
 ## Роли
 
@@ -24,8 +30,9 @@ HttpOnly cookie, затем получает актуальный server profile
 ## Что важно не сломать
 
 - Секреты и адреса — только через env (`VITE_API_BASE`), в коде их нет.
-- Токен в `localStorage` уязвим к XSS → не вставлять `dangerouslySetInnerHTML` с
-  пользовательским содержимым; описания роликов рендерятся как текст.
+- XSS активной вкладки всё ещё может прочитать access-token из памяти → не
+  вставлять `dangerouslySetInnerHTML` с пользовательским содержимым; описания
+  роликов рендерятся как текст.
 - Ссылки на внешние площадки — `rel="noopener noreferrer"`.
 - Target URL парсинга проверяется URL parser + hostname allowlist до редиректа и
   после него; строковый `includes()` не является проверкой домена (ADR-018).

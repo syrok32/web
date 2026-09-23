@@ -4,18 +4,12 @@ import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fmt } from '@/lib/format'
-import { useAuth } from '@/lib/auth'
 import { CREATORS, TIERS, VIDEOS } from '@/data'
 import { Av, ChromeSmip, Ic, ParseStatus, Plat, PLAT_GLYPH, PLAT_MAP, SmipLogo, SmipWord, Spark, VideoMini } from '@/components/ui'
 import type { ParseState } from '@/lib/format'
 
 export function Landing() {
   const navigate = useNavigate()
-  const { loginDemo } = useAuth()
-  const demo = () => {
-    loginDemo()
-    navigate('/app/dashboard')
-  }
   return (
     <div className="dk dk-scroll" style={{ background: 'var(--bg)' }}>
       <div style={{ position: 'sticky', top: 24, zIndex: 50, display: 'flex', justifyContent: 'center', paddingTop: 24, pointerEvents: 'none' }}>
@@ -26,8 +20,8 @@ export function Landing() {
           <span className="item active">Продукт</span>
           <span className="item">Возможности</span>
           <span className="item">Тарифы</span>
-          <span className="item" onClick={demo}>
-            Демо
+          <span className="item" onClick={() => navigate('/login')}>
+            Войти
           </span>
           <span className="cta" onClick={() => navigate('/signup')}>
             Попробовать <Ic n="arrow" size={12} />
@@ -58,11 +52,6 @@ export function Landing() {
 // ── Hero ─────────────────────────────────────────────────────────────────────
 function Hero() {
   const navigate = useNavigate()
-  const { loginDemo } = useAuth()
-  const demo = () => {
-    loginDemo()
-    navigate('/app/dashboard')
-  }
   return (
     <section style={{ position: 'relative', padding: '140px 80px 50px', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', left: '58%', top: -280, width: 1150, height: 1150, borderRadius: '50%', background: 'radial-gradient(closest-side, rgba(143,224,206,0.22), transparent 70%)', pointerEvents: 'none' }} />
@@ -88,8 +77,8 @@ function Hero() {
             <button className="btn primary lg" onClick={() => navigate('/signup')}>
               Попробовать <Ic n="arrow" size={14} />
             </button>
-            <button className="btn lg ghost" onClick={demo}>
-              <Ic n="play" size={12} /> Посмотреть демо
+            <button className="btn lg ghost" onClick={() => navigate('/login')}>
+              Войти
             </button>
           </div>
           <div style={{ marginTop: 22, fontSize: 12, color: 'var(--ink-4)' }}>7 дней бесплатно · без карты · добавление по ссылке</div>
@@ -1010,11 +999,6 @@ function Faq() {
 
 function FinalCTA() {
   const navigate = useNavigate()
-  const { loginDemo } = useAuth()
-  const demo = () => {
-    loginDemo()
-    navigate('/app/dashboard')
-  }
   return (
     <section className="section" style={{ paddingTop: 100, paddingBottom: 110, textAlign: 'center' }}>
       <div className="upper" style={{ marginBottom: 26 }}>
@@ -1031,8 +1015,8 @@ function FinalCTA() {
         <button className="btn primary lg" onClick={() => navigate('/signup')}>
           Попробовать <Ic n="arrow" size={14} />
         </button>
-        <button className="btn lg ghost" onClick={demo}>
-          Посмотреть демо
+        <button className="btn lg ghost" onClick={() => navigate('/login')}>
+          Войти
         </button>
       </div>
     </section>

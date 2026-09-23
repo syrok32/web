@@ -1,34 +1,72 @@
-// session.ts — access-token storage for the real backend.
-// Kept separate from auth.tsx (React state) so the non-React http() client and
-// the AuthProvider can both read/clear the token without a circular import.
+// Access credentials are deliberately process-memory only (ADR-020). A reload
+// restores the session from the HttpOnly refresh cookie; browser storage never
+// receives a bearer token or a user/role snapshot.
 
-const TOKEN_KEY = 'smip-token-v1'
-/** Must stay in sync with auth.tsx STORAGE_KEY. */
-const SESSION_KEY = 'smip-session-v1'
+import type { SessionUser } from '@/lib/auth'
+import { store } from '@/data/store'
+
+type SessionListener = (token: string | null) => void
+type SessionUserListener = (user: SessionUser) => void
+
+let accessToken: string | null = null
+let sessionEpoch = 0
+const listeners = new Set<SessionListener>()
+const userListeners = new Set<SessionUserListener>()
+const LEGACY_STORAGE_KEYS = ['smip-token-v1', 'smip-session-v1'] as const
+
+function clearLegacyStorage(): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    for (const key of LEGACY_STORAGE_KEYS) localStorage.removeItem(key)
+  } catch {
+    // Storage can be unavailable in privacy modes; auth never depends on it.
+  }
+}
+
+clearLegacyStorage()
 
 export function getToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY)
-  } catch {
-    return null
-  }
+  return accessToken
 }
 
 export function setToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token)
-    else localStorage.removeItem(TOKEN_KEY)
-  } catch {
-    /* storage unavailable (private mode / SSR) — ignore */
-  }
+  accessToken = token
+  for (const listener of listeners) listener(token)
 }
 
-/** Clear both the access token and the persisted session user. */
+export function getSessionEpoch(): number {
+  return sessionEpoch
+}
+
+export function startSession(token: string): void {
+  sessionEpoch += 1
+  store.clearSessionData()
+  setToken(token)
+}
+
+export function setTokenIfSessionCurrent(token: string, expectedEpoch: number): boolean {
+  if (sessionEpoch !== expectedEpoch) return false
+  setToken(token)
+  return true
+}
+
 export function clearSession(): void {
+  sessionEpoch += 1
+  clearLegacyStorage()
+  store.clearSessionData()
   setToken(null)
-  try {
-    localStorage.removeItem(SESSION_KEY)
-  } catch {
-    /* ignore */
-  }
+}
+
+export function subscribeSession(listener: SessionListener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function publishSessionUser(user: SessionUser): void {
+  for (const listener of userListeners) listener(user)
+}
+
+export function subscribeSessionUser(listener: SessionUserListener): () => void {
+  userListeners.add(listener)
+  return () => userListeners.delete(listener)
 }

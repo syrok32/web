@@ -28,7 +28,14 @@ import type { CreatorDraft, NewCreatorInput } from '@/data/store'
 import type { AccountStatus, AllVideoRow, Article, Creator, HistoryPoint, Invite, InviteRole, ParsingStatus, Platform, QuotaState, Schedule, SocialAccount, TeamMember, Video } from '@/data/types'
 import type { SessionUser } from '@/lib/auth'
 import type { ParseState } from '@/lib/format'
-import { clearSession, getToken, setToken } from '@/lib/session'
+import {
+  clearSession,
+  getSessionEpoch,
+  getToken,
+  publishSessionUser,
+  setTokenIfSessionCurrent,
+  startSession,
+} from '@/lib/session'
 
 /** Base URL of the SMIP BFF. Configure via Vite env (VITE_API_BASE). */
 export const API_BASE = import.meta.env.VITE_API_BASE ?? '/api-v2'
@@ -112,35 +119,186 @@ async function authedFetch(path: string, init?: RequestInit, allowRefresh = true
   const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...init, headers })
   // Expired/invalid token: one silent refresh, then force re-auth. Only when we
   // actually sent a token — a token-less 401 (e.g. bad login) surfaces normally.
-  if (res.status === 401 && token && allowRefresh) {
-    if (await tryRefresh()) return authedFetch(path, init, false)
+  if (res.status === 401 && token) {
+    if (allowRefresh && await refreshAccessToken()) return authedFetch(path, init, false)
     forceLogout()
   }
   return res
 }
 
-/** Attempt a cookie-based token refresh. Returns true if a new token was stored. */
-async function tryRefresh(): Promise<boolean> {
+let refreshPromise: Promise<AuthResponse | null> | null = null
+
+function broadcastAuth(type: 'session-refreshed' | 'logout'): void {
+  if (typeof window === 'undefined' || typeof window.BroadcastChannel === 'undefined') return
+  const channel = new window.BroadcastChannel('smip-auth')
+  channel.postMessage({ type })
+  channel.close()
+}
+
+async function requestRefresh(): Promise<AuthResponse | null> {
+  const requestEpoch = getSessionEpoch()
   try {
     const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
-    if (!res.ok) return false
-    const body = (await res.json()) as { access_token?: string }
-    if (body.access_token) {
-      setToken(body.access_token)
-      return true
-    }
+    if (!res.ok) return null
+    const body = (await res.json()) as AuthResponse
+    if (!body.access_token) return null
+    if (!setTokenIfSessionCurrent(body.access_token, requestEpoch)) return null
+    publishSessionUser(mapUser(body.user))
+    broadcastAuth('session-refreshed')
+    return body
   } catch {
-    /* network/parse error — treat as a failed refresh */
+    return null
   }
-  return false
+}
+
+async function waitForPeerRefresh(timeoutMs = 75): Promise<'session-refreshed' | 'logout' | null> {
+  if (typeof window === 'undefined' || typeof window.BroadcastChannel === 'undefined') return null
+  return new Promise((resolve) => {
+    const channel = new window.BroadcastChannel('smip-auth')
+    const finish = (result: 'session-refreshed' | 'logout' | null) => {
+      window.clearTimeout(timeout)
+      channel.close()
+      resolve(result)
+    }
+    const timeout = window.setTimeout(() => finish(null), timeoutMs)
+    channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+      if (event.data?.type === 'session-refreshed' || event.data?.type === 'logout') {
+        finish(event.data.type)
+      }
+    }
+  })
+}
+
+const REFRESH_LEASE_KEY = 'smip-auth-refresh-lease'
+const REFRESH_LEASE_MS = 30_000
+const REFRESH_LEASE_HEARTBEAT_MS = 5_000
+const REFRESH_LEASE_STABILITY_MS = 20
+const refreshOwnerId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+  ? crypto.randomUUID()
+  : `tab-${Date.now()}-${Math.random()}`
+
+type RefreshLease = { owner: string; expiresAt: number }
+
+function readRefreshLease(): RefreshLease | null {
+  try {
+    const raw = window.localStorage.getItem(REFRESH_LEASE_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw) as Partial<RefreshLease>
+    return typeof value.owner === 'string' && typeof value.expiresAt === 'number'
+      ? { owner: value.owner, expiresAt: value.expiresAt }
+      : null
+  } catch {
+    return null
+  }
+}
+
+async function acquireFallbackRefreshLease(): Promise<(() => void) | null> {
+  if (typeof window === 'undefined') return null
+  try {
+    if (!window.localStorage) return null
+  } catch {
+    return null
+  }
+  for (;;) {
+    const now = Date.now()
+    const existing = readRefreshLease()
+    if (!existing || existing.expiresAt <= now) {
+      const candidate: RefreshLease = { owner: refreshOwnerId, expiresAt: now + REFRESH_LEASE_MS }
+      try {
+        window.localStorage.setItem(REFRESH_LEASE_KEY, JSON.stringify(candidate))
+      } catch {
+        return null
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, REFRESH_LEASE_STABILITY_MS))
+      if (readRefreshLease()?.owner === refreshOwnerId) {
+        const heartbeat = window.setInterval(() => {
+          if (readRefreshLease()?.owner !== refreshOwnerId) {
+            window.clearInterval(heartbeat)
+            return
+          }
+          try {
+            window.localStorage.setItem(REFRESH_LEASE_KEY, JSON.stringify({
+              owner: refreshOwnerId,
+              expiresAt: Date.now() + REFRESH_LEASE_MS,
+            } satisfies RefreshLease))
+          } catch {
+            window.clearInterval(heartbeat)
+          }
+        }, REFRESH_LEASE_HEARTBEAT_MS)
+        return () => {
+          window.clearInterval(heartbeat)
+          if (readRefreshLease()?.owner === refreshOwnerId) {
+            window.localStorage.removeItem(REFRESH_LEASE_KEY)
+          }
+        }
+      }
+    }
+    await waitForPeerRefresh(100)
+  }
+}
+
+function browserLocks(): { request<T>(name: string, callback: () => Promise<T>): Promise<T> } | undefined {
+  return typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { locks?: { request<T>(name: string, callback: () => Promise<T>): Promise<T> } }).locks
+    : undefined
+}
+
+async function coordinatedRefresh(): Promise<AuthResponse | null> {
+  const locks = browserLocks()
+  if (locks) return locks.request('smip-auth-refresh', requestRefresh)
+  const release = await acquireFallbackRefreshLease()
+  if (!release) return null
+  try {
+    return await requestRefresh()
+  } finally {
+    release()
+  }
+}
+
+async function coordinatedAuthMutation<T>(operation: () => Promise<T>): Promise<T> {
+  const locks = browserLocks()
+  if (locks) {
+    return locks.request('smip-auth-refresh', operation)
+  }
+  if (refreshPromise) await refreshPromise
+  const release = await acquireFallbackRefreshLease()
+  if (!release) throw new Error('Secure cross-tab auth coordination is unavailable')
+  try {
+    return await operation()
+  } finally {
+    release()
+  }
+}
+
+async function authHttp<T>(path: string, init: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...((init.headers as Record<string, string> | undefined) ?? {}),
+    },
+  })
+  if (!res.ok) throw await parseError(res, path)
+  return (await res.json()) as T
+}
+
+/** One rotating-cookie refresh per tab at a time; Web Locks serialises tabs. */
+async function getRefreshResult(): Promise<AuthResponse | null> {
+  if (!refreshPromise) {
+    refreshPromise = coordinatedRefresh().finally(() => { refreshPromise = null })
+  }
+  return refreshPromise
+}
+
+async function refreshAccessToken(): Promise<boolean> {
+  return (await getRefreshResult()) !== null
 }
 
 /** Clear the session and bounce to /login (once) when a token goes stale. */
 function forceLogout(): void {
   clearSession()
-  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-    window.location.assign('/login')
-  }
+  broadcastAuth('logout')
 }
 
 // ── DTO shapes (spine) + view-model mappers ──────────────────────────────────
@@ -446,6 +604,7 @@ export const getCreators = async (): Promise<Creator[]> => fetchCreators(true)
 export const getArchivedCreators = async (): Promise<Creator[]> => fetchCreators(false)
 
 async function fetchCreators(isActive: boolean): Promise<Creator[]> {
+  const requestEpoch = getSessionEpoch()
   const PAGE = 100
   const all: CreatorDTO[] = []
   for (let offset = 0; ; offset += PAGE) {
@@ -457,7 +616,7 @@ async function fetchCreators(isActive: boolean): Promise<Creator[]> {
     if (items.length < PAGE || all.length >= res.total) break
   }
   const list = all.map((d) => mapCreator(d))
-  if (isActive) store.setCreators(list)
+  if (isActive && getSessionEpoch() === requestEpoch) store.setCreators(list)
   return list
 }
 
@@ -471,6 +630,7 @@ const looksLikeId = (v: string): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
 export const getCreator = async (idOrHandle: string): Promise<Creator | undefined> => {
+  const requestEpoch = getSessionEpoch()
   let id = idOrHandle
   // Экран профиля открывается по хэндлу, причём без «@» (/app/profile/dima.losev).
   // Раньше резолвился только вариант с «@», и запрос уходил на несуществующий
@@ -487,17 +647,18 @@ export const getCreator = async (idOrHandle: string): Promise<Creator | undefine
   }
   const dto = await http<CreatorDetailDTO>(`/creators/${id}`)
   const c = mapCreator(dto, dto.accounts)
-  store.upsertCreator(c)
+  if (getSessionEpoch() === requestEpoch) store.upsertCreator(c)
   return c
 }
 
 export const createCreator = async (input: NewCreatorInput): Promise<Creator> => {
+  const requestEpoch = getSessionEpoch()
   const dto = await http<CreatorDTO>('/creators', {
     method: 'POST',
     body: JSON.stringify({ display_name: input.name, tags: input.tags ?? [] }),
   })
   const c = mapCreator(dto)
-  store.upsertCreator(c)
+  if (getSessionEpoch() === requestEpoch) store.upsertCreator(c)
   return c
 }
 
@@ -518,6 +679,7 @@ export async function createCreatorFromDraft(
   draft: CreatorDraft,
   opts?: { isSearchArticles?: boolean; articleSearchMode?: ArticleSearchMode; firstParsingDate?: string },
 ): Promise<CreateCreatorResult> {
+  const requestEpoch = getSessionEpoch()
   const links = parseLinks(draft.url).filter((l) => l.url)
   // Пустое имя — берём @handle первой распознанной ссылки (UI обещает «имя
   // подтянем из профиля»); «Новый креатор» — только если и хэндла нет.
@@ -583,8 +745,10 @@ export async function createCreatorFromDraft(
     }
   }
 
-  store.upsertCreator(full)
-  store.setLastCreated(full)
+  if (getSessionEpoch() === requestEpoch) {
+    store.upsertCreator(full)
+    store.setLastCreated(full)
+  }
   return { creator: full, attached, errors }
 }
 
@@ -643,8 +807,9 @@ export const updateCreatorApi = async (
 }
 
 export const deleteCreatorApi = async (id: string): Promise<void> => {
+  const requestEpoch = getSessionEpoch()
   await http(`/creators/${id}`, { method: 'DELETE' })
-  store.removeCreatorById(id)
+  if (getSessionEpoch() === requestEpoch) store.removeCreatorById(id)
 }
 
 // ── Creator accounts + content ───────────────────────────────────────────────
@@ -743,9 +908,10 @@ async function fetchAllContent(): Promise<ContentDTO[]> {
 }
 
 export const getVideos = async (): Promise<Video[]> => {
+  const requestEpoch = getSessionEpoch()
   const [rows, idx] = await Promise.all([fetchAllContent(), ensureBloggerIndex()])
   const list = rows.map((v) => mapContent(v, idx))
-  store.setVideos(list)
+  if (getSessionEpoch() === requestEpoch) store.setVideos(list)
   return list
 }
 export const getAllVideos = async (): Promise<AllVideoRow[]> => {
@@ -805,6 +971,7 @@ interface QuotaDTO {
   refilled_at: string | null
 }
 export const getQuota = async (): Promise<QuotaState> => {
+  const requestEpoch = getSessionEpoch()
   const d = await http<QuotaDTO>('/me/quota')
   const limit = d.monthly_allowance ?? 0
   const purchased = d.purchased_remaining ?? 0
@@ -817,7 +984,7 @@ export const getQuota = async (): Promise<QuotaState> => {
   const pool = Math.max(limit + purchased, remaining)
   const used = Math.max(0, pool - remaining)
   const q: QuotaState = { used, limit, purchased, remaining, pool, pct: pool > 0 ? Math.round((used / pool) * 100) : 0 }
-  store.setQuota(q)
+  if (getSessionEpoch() === requestEpoch) store.setQuota(q)
   return q
 }
 
@@ -861,16 +1028,18 @@ const scheduleBody = (s: Schedule) => ({
 })
 
 export const getSchedule = async (): Promise<Schedule> => {
+  const requestEpoch = getSessionEpoch()
   const s = mapSchedule(await http<ScheduleDTO>('/workspace/schedule'))
-  store.setSchedule(s)
+  if (getSessionEpoch() === requestEpoch) store.setSchedule(s)
   return s
 }
 
 export const saveSchedule = async (s: Schedule): Promise<Schedule> => {
+  const requestEpoch = getSessionEpoch()
   const saved = mapSchedule(
     await http<ScheduleDTO>('/workspace/schedule', { method: 'PUT', body: JSON.stringify(scheduleBody(s)) }),
   )
-  store.setSchedule(saved)
+  if (getSessionEpoch() === requestEpoch) store.setSchedule(saved)
   return saved
 }
 
@@ -1126,6 +1295,23 @@ function mapUser(u: AuthUserDTO): SessionUser {
   }
 }
 
+/** Restore a reload from the HttpOnly cookie, then trust the current `/me` role. */
+export async function apiRestoreSession(): Promise<SessionUser | null> {
+  const bootstrapEpoch = getSessionEpoch()
+  const refreshed = await getRefreshResult()
+  if (!refreshed) {
+    if (getSessionEpoch() === bootstrapEpoch) clearSession()
+    return null
+  }
+  try {
+    const current = await http<AuthUserDTO>('/me')
+    return getSessionEpoch() === bootstrapEpoch ? mapUser(current) : null
+  } catch {
+    if (getSessionEpoch() === bootstrapEpoch) clearSession()
+    return null
+  }
+}
+
 /** GET /me: дата последних данных в скоупе и признак админа платформы. */
 export async function getMe(): Promise<{ lastParsedAt: string | null; isSuperuser: boolean }> {
   const d = await http<AuthUserDTO & { last_parsed_at?: string | null }>('/me')
@@ -1157,25 +1343,29 @@ export const confirmPasswordReset = async (token: string, newPassword: string): 
 }
 
 export async function apiLogin(email: string, password: string): Promise<SessionUser> {
-  const res = await http<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
-  setToken(res.access_token)
-  return mapUser(res.user)
+  clearSession()
+  return coordinatedAuthMutation(async () => {
+    const res = await authHttp<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+    startSession(res.access_token)
+    return mapUser(res.user)
+  })
 }
 
 export async function apiSignup(workspace: string, email: string, password: string): Promise<SessionUser> {
-  const res = await http<AuthResponse>('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({ workspace_name: workspace, email, password }),
+  clearSession()
+  return coordinatedAuthMutation(async () => {
+    const res = await authHttp<AuthResponse>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ workspace_name: workspace, email, password }),
+    })
+    startSession(res.access_token)
+    return mapUser(res.user)
   })
-  setToken(res.access_token)
-  return mapUser(res.user)
 }
 
 /** Creator with email+password credentials — same JWT endpoint, role=creator. */
 export async function apiCreatorLogin(login: string, password: string): Promise<SessionUser> {
-  const res = await http<AuthResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ email: login, password }) })
-  setToken(res.access_token)
-  return mapUser(res.user)
+  return apiLogin(login, password)
 }
 
 /** Creator portal: one-time onboarding token → session (OpenAPI: /portal/token-login). */
@@ -1184,22 +1374,31 @@ export async function apiCreatorLogin(login: string, password: string): Promise<
 
 /** POST /auth/logout (best-effort) then clear the local session/token. */
 export async function apiLogout(): Promise<void> {
-  try {
-    await http('/auth/logout', { method: 'POST' })
-  } catch {
-    /* clear locally regardless of the network result */
-  }
+  const token = getToken()
   clearSession()
+  broadcastAuth('logout')
+  try {
+    await coordinatedAuthMutation(() => fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      }).then(() => undefined))
+  } catch {
+    /* the local session was already invalidated synchronously */
+  }
 }
 
 export async function apiManagerJoin(token: string, name: string, email: string, password: string): Promise<SessionUser> {
   // Принятие инвайта: POST /team/invites/accept (email должен совпасть с инвайтом).
-  const res = await http<AuthResponse>('/team/invites/accept', {
-    method: 'POST',
-    body: JSON.stringify({ token, name, email, password }),
+  clearSession()
+  return coordinatedAuthMutation(async () => {
+    const res = await authHttp<AuthResponse>('/team/invites/accept', {
+      method: 'POST',
+      body: JSON.stringify({ token, name, email, password }),
+    })
+    startSession(res.access_token)
+    return mapUser(res.user)
   })
-  setToken(res.access_token)
-  return mapUser(res.user)
 }
 
 

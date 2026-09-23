@@ -204,6 +204,21 @@ export const store = {
   },
   getVersion: (): number => version,
 
+  /** Drop every workspace-bound snapshot before logout or account switch. */
+  clearSessionData(): void {
+    creators = []
+    videos = []
+    invites = []
+    articles = {}
+    globalSchedule = clone(DEFAULT_SCHEDULE)
+    realQuota = null
+    draft = { name: '', surname: '', url: '' }
+    lastCreated = null
+    lastParsedAt = null
+    payDraft = { tier: 'pro', dataLens: true }
+    emit()
+  },
+
   // ── hydration setters (populated from the real API via api/client) ──────────
   setCreators(list: Creator[]): void {
     creators = list

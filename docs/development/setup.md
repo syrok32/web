@@ -374,9 +374,10 @@ clients-layer занят на `:8000`. Локально поднимать их 
 
 Других `import.meta.env.*` в коде нет. Файла `.env` во фронтенде нет и он не нужен.
 
-Хранилище сессии (не env, но важно знать): `localStorage`
-`smip-token-v1` — access-token, `smip-session-v1` — пользователь
-(`src/lib/session.ts`).
+Access-token, пользователь и роль хранятся только в памяти вкладки
+(`src/lib/session.ts`, ADR-020). После reload `AuthProvider` восстанавливает
+сессию через HttpOnly refresh-cookie и заново получает профиль через `/me`;
+`localStorage` и `sessionStorage` не являются источником auth-состояния.
 
 ### 4.2 clients-layer
 
@@ -769,8 +770,8 @@ src/
   data/store.ts          реактивный in-memory store + parseLinks/detectPlatform
   data/mock.ts           оставшиеся фикстуры (WB_SALES, TIERS, INVOICES, TEAM, WORKERS)
   lib/useApi.ts          useApi(fn, deps) → { data, loading, error, reload }
-  lib/session.ts         localStorage: smip-token-v1 / smip-session-v1
-  lib/auth.tsx           AuthProvider + RequireAuth
+  lib/session.ts         in-memory access token + подписка на очистку сессии
+  lib/auth.tsx           refresh bootstrap, AuthProvider и route guards
   lib/bootstrap.tsx      после логина тянет quota/creators/schedule в store
   lib/format.ts          fmt / fmtFull / fmtR / plural
   lib/flags.ts           FEATURES.wb, FEATURES.ai
