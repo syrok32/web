@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "20.19"
           cache: npm
 
       # ci, а не install: ставит ровно то, что записано в package-lock.json
