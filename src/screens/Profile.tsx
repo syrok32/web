@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { accountParseState, fmt, fmtFull, fmtR, plural } from '@/lib/format'
-import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContent, getCreatorHistory, getCreatorKeywords, getParsingJob, getParsingJobs, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
-import type { ArticleSearchMode } from '@/api/client'
+import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContentPage, getCreatorHistory, getCreatorKeywords, getParsingJob, getParsingJobs, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
+import type { ArticleSearchMode, CreatorContentItem, CreatorContentPage } from '@/api/client'
 import { assignCreatorPlan, createPlanCategory, getCreatorPlan, getPlanCategories } from '@/api/plan'
 import type { PlanProgressMetric } from '@/api/plan'
 import { store } from '@/data/store'
@@ -20,11 +20,13 @@ import { PlanStatusCard } from '@/components/PlanCard'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { ParsingJobStatus } from '@/components/ParsingJobStatus'
+import { CreatorContentPanel } from '@/components/CreatorContentPanel'
 import { StartParsingModal } from '@/components/StartParsingModal'
 import { isTerminalParsingJob, parsingErrorMessage, type ParsingJob } from '@/lib/parsing-workflow'
 import { DAY_LABELS, fmtNextRun, scheduleSummary } from '@/lib/schedule'
-import { DataTable, type DataColumn } from '@/components/data-table/DataTable'
-import type { Creator, HistoryPoint, Platform, Schedule, SocialAccount, Video, WbMode } from '@/data/types'
+import type { Creator, HistoryPoint, Platform, Schedule, SocialAccount, WbMode } from '@/data/types'
+
+const CREATOR_CONTENT_PAGE_SIZE = 12
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
 // ── План/KPI креатора (F45) ───────────────────────────────────────────────────
@@ -272,193 +274,6 @@ function WbSection({ c }: { c: Creator }) {
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
         <button className="btn sm primary" onClick={saveSettings}>Сохранить настройки</button>
       </div>
-    </div>
-  )
-}
-
-// ── Ролики креатора ─────────────────────────────────────────────────────────
-// F6.3: та же таблица кабинета, что на «Роликах» и «Креаторах» (ADR-005):
-// сортировка кликом по заголовку, выбор колонок, пагинация.
-type CreatorVideoRow = Video & { rid: string }
-
-function CreatorVideos({ videos, total, onAll }: { videos: Video[]; total: number; onAll: () => void }) {
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const toggle = (k: string) =>
-    setExpanded((s) => {
-      const n = new Set(s)
-      if (n.has(k)) n.delete(k)
-      else n.add(k)
-      return n
-    })
-  const rows: CreatorVideoRow[] = videos.map((v, i) => ({ ...v, rid: `${v.link || v.ti}::${i}` }))
-
-  const num = (id: 'views' | 'likes' | 'comments' | 'shares', label: string): DataColumn<CreatorVideoRow> => ({
-    id,
-    header: label,
-    accessorFn: (v: CreatorVideoRow) => v[id],
-    cell: ({ row }) => <span style={{ fontWeight: id === 'views' ? 600 : 400 }}>{id === 'views' ? fmtR(row.original.views) : fmt(row.original[id])}</span>,
-    sortDescFirst: true,
-    meta: { label, numeric: true },
-  })
-
-  const columns: DataColumn<CreatorVideoRow>[] = [
-    {
-      id: 'platform',
-      header: 'Площадка',
-      accessorFn: (v: CreatorVideoRow) => v.pl ?? '',
-      cell: ({ row }) =>
-        row.original.pl ? (
-          <span className="chip" style={{ height: 22, fontSize: 11 }}>
-            <Plat p={row.original.pl} />
-            {PLAT_MAP[row.original.pl].name}
-          </span>
-        ) : (
-          // pl === null — площадку определить не удалось; подставлять «по умолчанию» нельзя.
-          <span className="muted" style={{ fontSize: 12 }} title="Площадку определить не удалось">
-            —
-          </span>
-        ),
-      meta: { label: 'Площадка' },
-    },
-    {
-      id: 'title',
-      header: 'Ролик',
-      accessorFn: (v: CreatorVideoRow) => v.ti,
-      cell: ({ row }) => {
-        const v = row.original
-        const isOpen = expanded.has(v.rid)
-        return (
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-medium text-foreground">{v.ti}</span>
-              {/* F4.1: ремикс/дуэт чужого ролика — метрики у него чужие, это важно видеть в ленте */}
-              {v.isRemix && (
-                <span className="chip" style={{ height: 18, fontSize: 10, flex: '0 0 auto' }} title="Ремикс или дуэт чужого ролика">
-                  ремикс
-                </span>
-              )}
-            </div>
-            {v.description && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  toggle(v.rid)
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  padding: 0,
-                  marginTop: 3,
-                  cursor: 'pointer',
-                  color: 'var(--ink-4)',
-                  fontSize: 11,
-                  lineHeight: 1.5,
-                  textAlign: 'left',
-                  display: 'block',
-                  width: '100%',
-                  whiteSpace: isOpen ? 'normal' : 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: isOpen ? 'unset' : 'ellipsis',
-                }}
-                title={isOpen ? 'Свернуть описание' : 'Показать описание целиком'}
-              >
-                {isOpen ? v.description : v.description.length > 48 ? v.description.slice(0, 48) + '…' : v.description}
-              </button>
-            )}
-          </div>
-        )
-      },
-      meta: { label: 'Ролик', hideable: false, className: 'min-w-64' },
-    },
-    {
-      id: 'date',
-      header: 'Дата',
-      accessorFn: (v: CreatorVideoRow) => {
-        const t = new Date(v.d).getTime()
-        return Number.isNaN(t) ? 0 : t
-      },
-      cell: ({ row }) => (
-        <span className="num" style={{ fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
-          {row.original.d.replace(' назад', '')}
-        </span>
-      ),
-      sortDescFirst: true,
-      meta: { label: 'Дата' },
-    },
-    num('views', 'Просмотры'),
-    num('likes', 'Лайки'),
-    num('comments', 'Комм.'),
-    num('shares', 'Репосты'),
-    {
-      id: 'er',
-      header: 'ER',
-      accessorFn: (v: CreatorVideoRow) => parseFloat(v.er.replace(',', '.')) || 0,
-      cell: ({ row }) => (
-        <span className="chip accent" style={{ height: 18, fontSize: 11 }}>
-          {row.original.er}
-        </span>
-      ),
-      sortDescFirst: true,
-      meta: { label: 'ER', numeric: true },
-    },
-    {
-      id: 'open',
-      header: '',
-      enableSorting: false,
-      cell: ({ row }) =>
-        row.original.link ? (
-          <a
-            className="iconbtn"
-            style={{ width: 26, height: 26 }}
-            href={row.original.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Перейти к ролику"
-            aria-label="Перейти к ролику"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Ic n="link" size={11} />
-          </a>
-        ) : (
-          <span className="iconbtn" style={{ width: 26, height: 26, opacity: 0.4, cursor: 'default', color: 'var(--ink-4)' }} title="Ссылка не пришла с бэкенда" aria-disabled="true">
-            <Ic n="link" size={11} />
-          </span>
-        ),
-      meta: { label: 'Ссылка', numeric: true, hideable: false },
-    },
-  ]
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 500 }}>Ролики</div>
-          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            {total} всего{videos.length < total ? ` · показаны последние ${videos.length}` : ''}
-          </div>
-        </div>
-        <button type="button" className="btn sm ghost" onClick={onAll}>
-          Все ролики <Ic n="arrow" size={12} />
-        </button>
-      </div>
-      <DataTable
-        tableId="creator-videos"
-        columns={columns}
-        data={rows}
-        getRowId={(v) => v.rid}
-        defaultSort={{ id: 'date', desc: true }}
-        // Это превью среза, а не вся лента: подвал со страницами считал бы
-        // только выданные строки и спорил с «{total} всего» в заголовке.
-        hideFooter
-        empty={
-          <div className="glass" style={{ padding: '22px 24px' }}>
-            <span className="muted" style={{ fontSize: 12.5 }}>
-              Роликов пока нет — они появятся после первого успешного парсинга площадок креатора.
-            </span>
-          </div>
-        }
-      />
     </div>
   )
 }
@@ -722,7 +537,14 @@ export function AppProfile() {
   const [jobs, setJobs] = useState<Record<string, ParsingJob>>({})
   const [targetFor, setTargetFor] = useState<{ id: string; platform: Platform; title: string } | null>(null)
   const [jobPollError, setJobPollError] = useState('')
+  const [contentCursor, setContentCursor] = useState({ creatorId: '', offset: 0 })
+  const [contentResult, setContentResult] = useState<{ creatorId: string; page: CreatorContentPage } | null>(null)
+  const [contentLoading, setContentLoading] = useState(true)
+  const [contentError, setContentError] = useState('')
+  const [contentReload, setContentReload] = useState(0)
   const accountIdsKey = (c?.accounts ?? []).map((account) => account.id).sort().join(',')
+  const contentOffset = contentCursor.creatorId === c?.id ? contentCursor.offset : 0
+  const contentPage = contentResult && contentResult.creatorId === c?.id ? contentResult.page : null
 
   useEffect(() => {
     const accountIds = accountIdsKey ? accountIdsKey.split(',') : []
@@ -773,13 +595,32 @@ export function AppProfile() {
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [jobs])
 
+  useEffect(() => {
+    if (!c?.id) return
+    let cancelled = false
+    const loadContent = async () => {
+      setContentLoading(true)
+      setContentError('')
+      try {
+        const page = await getCreatorContentPage(c.id, { limit: CREATOR_CONTENT_PAGE_SIZE, offset: contentOffset })
+        if (!cancelled) setContentResult({ creatorId: c.id, page })
+      } catch (error) {
+        if (!cancelled) {
+          setContentError(error instanceof ApiError ? error.message : 'Не удалось загрузить публикации')
+        }
+      } finally {
+        if (!cancelled) setContentLoading(false)
+      }
+    }
+    void loadContent()
+    return () => { cancelled = true }
+  }, [c?.id, contentOffset, contentReload])
+
   const globalSched = useStore(() => store.getSchedule())
   // Подпись из реального правила: лимит — это аккаунты за запуск, а не «видео»,
   // и частота бывает недельной, поэтому жёсткое «ежедневно» врало (ADR-002).
   const schedSummary = scheduleSummary(globalSched)
 
-  // Videos — real content for this creator (empty on a fresh workspace)
-  const { data: content } = useApi(() => (c ? getCreatorContent(c.id) : Promise.resolve<Video[]>([])), [c?.id])
   // Архив площадок: удаление мягкое, поэтому список тот же, но с is_active=false.
   const { data: archivedAccounts, reload: reloadArchived } = useApi(
     () => (c ? getCreatorAccounts(c.id, false) : Promise.resolve<SocialAccount[]>([])),
@@ -876,8 +717,6 @@ export function AppProfile() {
   // Адаптивный формат вместо жёстких миллионов: две тысячи просмотров
   // показывались как «0,0M» — то же, что чинили на дашборде.
   const fmtM = (v: number) => (v > 0 ? fmt(v) : '0')
-  const rawRows = (content ?? []).slice(0, 12)
-
   // Единственные реальные «события» по креатору — состояние парсинга его аккаунтов
   // (SocialAccount.parsingStatus / lastParsingDate / status). Аудит-лога у API нет.
   const PARSE_LOOK: Record<string, { ic: string; bg: string; fg: string; label: string }> = {
@@ -1388,7 +1227,19 @@ export function AppProfile() {
 
       {FEATURES.wb && <WbSection c={c} />}
 
-      <CreatorVideos videos={rawRows} total={c.videos} onAll={() => navigate('/app/videos')} />
+      <CreatorContentPanel
+        page={contentPage}
+        loading={contentLoading}
+        error={contentError}
+        partial={Object.values(jobs).some((job) => job.status === 'partial')}
+        truncated={Object.values(jobs).some((job) => job.truncated)}
+        onRetry={() => setContentReload((value) => value + 1)}
+        onPageChange={(offset) => setContentCursor({ creatorId: c.id, offset })}
+        onRefresh={async (item: CreatorContentItem) => {
+          if (!item.userBloggerId || !item.platform || !item.link) return
+          await launchAccount(item.userBloggerId, item.platform, [item.link])
+        }}
+      />
 
       {/* ── История обновлений ──────────────────────────────────────────────── */}
       {/* Семь «событий» здесь были захардкожены и совпадали у каждого креатора.

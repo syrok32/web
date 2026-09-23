@@ -35,6 +35,7 @@ export default defineConfig({
         'src/lib/auth.tsx',
         'src/lib/parsing-workflow.ts',
         'src/components/ParsingJobStatus.tsx',
+        'src/components/CreatorContentPanel.tsx',
       ],
       thresholds: {
         statements: 80,

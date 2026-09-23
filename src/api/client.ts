@@ -355,10 +355,14 @@ interface CreatorDetailDTO extends CreatorDTO {
 }
 interface ContentDTO {
   user_blogger_id: string
+  platform?: string | null
+  external_content_id?: string | null
+  /** Target contract field; older/current deployments may omit it. */
+  content_kind?: string | null
   content_date: string
   article: string | null
   description: string
-  views: number
+  views: number | null
   likes: number
   comments: number
   shares: number
@@ -366,6 +370,40 @@ interface ContentDTO {
   parsed_at: string | null
   /** F4.1: ролик — ремикс/дуэт чужого контента, а не оригинал. */
   is_remix?: boolean | null
+  discovery_source?: string | null
+  collection_source?: string | null
+}
+
+export type ContentProvenanceSource = 'profile' | 'url_fallback'
+
+/** One authoritative content snapshot returned by `GET /creators/{id}/content`. */
+export interface CreatorContentItem {
+  userBloggerId: string
+  platform: Platform | null
+  /** Raw server code remains visible when this web client cannot operate it. */
+  rawPlatform: string | null
+  externalContentId: string | null
+  contentKind: string | null
+  contentDate: string
+  article: string | null
+  description: string
+  views: number | null
+  likes: number
+  comments: number
+  shares: number
+  link: string
+  parsedAt: string | null
+  isRemix: boolean
+  discoverySource: ContentProvenanceSource | null
+  collectionSource: ContentProvenanceSource | null
+}
+
+export interface CreatorContentPage {
+  total: number
+  items: CreatorContentItem[]
+  limit: number
+  offset: number
+  hasMore: boolean
 }
 
 /** Проценты в интерфейсе — с русской запятой: «1,1%», а не «1.1%». */
@@ -587,7 +625,7 @@ function mapContent(v: ContentDTO, idx?: BloggerIndex): Video {
     likes: v.likes ?? 0,
     comments: v.comments ?? 0,
     shares: v.shares ?? 0,
-    er: erPct(v.views, v.likes, v.comments, v.shares),
+    er: erPct(v.views ?? 0, v.likes, v.comments, v.shares),
     dur: '',
     d: v.content_date,
     status: 'ok',
@@ -889,17 +927,57 @@ export const addCreatorAccount = async (
   })
 }
 
-export const getCreatorContent = async (creatorId: string): Promise<Video[]> => {
-  // Индекс нужен и здесь: ролики креатора приходят тем же DTO, а площадку знает
-  // аккаунт. Без явной стрелки `.map(mapContent)` подставил бы индекс массива
-  // вторым аргументом — тип бы не сошёлся, а площадка молча стала бы неверной.
-  // Лимит по умолчанию у эндпоинта — 50, у активного креатора роликов больше.
-  const [res, idx] = await Promise.all([
-    http<ContentDTO[] | { items?: ContentDTO[] }>(`/creators/${creatorId}/content?limit=500`),
-    ensureBloggerIndex(),
-  ])
-  const arr = Array.isArray(res) ? res : res.items ?? []
-  return arr.map((v) => mapContent(v, idx))
+const CONTENT_PLATFORMS = new Set<Platform>(['TT', 'YT', 'IG', 'VK', 'TH', 'LK', 'DZ'])
+
+const optionalText = (value: string | null | undefined): string | null => {
+  const normalized = value?.trim()
+  return normalized ? normalized : null
+}
+
+const canonicalText = (value: string | null | undefined): string | null =>
+  value && value.trim() ? value : null
+
+const provenanceSource = (value: string | null | undefined): ContentProvenanceSource | null =>
+  value === 'profile' || value === 'url_fallback' ? value : null
+
+const mapCreatorContentItem = (dto: ContentDTO): CreatorContentItem => ({
+  userBloggerId: optionalText(dto.user_blogger_id) ?? '',
+  platform: CONTENT_PLATFORMS.has(dto.platform as Platform) ? dto.platform as Platform : null,
+  rawPlatform: optionalText(dto.platform),
+  externalContentId: canonicalText(dto.external_content_id),
+  contentKind: optionalText(dto.content_kind),
+  contentDate: dto.content_date,
+  article: dto.article ?? null,
+  description: dto.description ?? '',
+  views: dto.views ?? null,
+  likes: dto.likes ?? 0,
+  comments: dto.comments ?? 0,
+  shares: dto.shares ?? 0,
+  link: dto.link ?? '',
+  parsedAt: dto.parsed_at ?? null,
+  isRemix: dto.is_remix ?? false,
+  discoverySource: provenanceSource(dto.discovery_source),
+  collectionSource: provenanceSource(dto.collection_source),
+})
+
+/** Paginated creator publications. No client-side cap or inferred provenance. */
+export const getCreatorContentPage = async (
+  creatorId: string,
+  { limit = 12, offset = 0 }: { limit?: number; offset?: number } = {},
+): Promise<CreatorContentPage> => {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500 || !Number.isInteger(offset) || offset < 0) {
+    throw new Error('Параметры страницы публикаций некорректны')
+  }
+  const response = await http<{ total: number; items?: ContentDTO[] }>(
+    `/creators/${encodeURIComponent(creatorId)}/content?limit=${limit}&offset=${offset}`,
+  )
+  const items = (response.items ?? []).map(mapCreatorContentItem)
+  const total = Number.isFinite(response.total) && response.total >= 0 ? response.total : items.length
+  if (items.length === 0 && total > 0 && offset >= total) {
+    const lastOffset = Math.floor((total - 1) / limit) * limit
+    if (lastOffset !== offset) return getCreatorContentPage(creatorId, { limit, offset: lastOffset })
+  }
+  return { total, items, limit, offset, hasMore: offset + items.length < total }
 }
 
 function mapAllVideoRow(v: ContentDTO, idx?: BloggerIndex): AllVideoRow {
@@ -918,7 +996,7 @@ function mapAllVideoRow(v: ContentDTO, idx?: BloggerIndex): AllVideoRow {
     likes: v.likes ?? 0,
     com: v.comments ?? 0,
     shares: v.shares ?? 0,
-    er: erPct(v.views, v.likes, v.comments, v.shares),
+    er: erPct(v.views ?? 0, v.likes, v.comments, v.shares),
     status: 'ok',
   }
 }
