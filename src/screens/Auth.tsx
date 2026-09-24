@@ -14,6 +14,7 @@ import { SheetsImport } from '@/components/Mvp'
 import { MultiLinkInput } from '@/components/MultiLinkInput'
 import { parseLinks, store } from '@/data/store'
 import { useToast } from '@/lib/toast'
+import { safeApiErrorMessage } from '@/lib/safe-errors'
 import { safeInternalReturnPath } from '@/lib/safe-url'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
@@ -181,12 +182,11 @@ export function AppSignup() {
       login(await apiSignup(workspace.trim(), email, password))
       navigate('/verify-email', { state: { email, workspace } })
     } catch (e) {
-      // Бэкенд объясняет причину (занятый email, невалидный домен) — показываем её, а не общую фразу.
       setError(
         e instanceof ApiError
           ? e.status === 409
             ? 'Такой email уже зарегистрирован — войдите'
-            : e.message
+            : safeApiErrorMessage(e, 'Не удалось создать пространство. Попробуйте ещё раз.')
           : 'Не удалось создать пространство. Попробуйте ещё раз.',
       )
     } finally {

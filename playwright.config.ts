@@ -20,12 +20,14 @@ export default defineConfig({
     storageState: offlineMode ? undefined : 'e2e/.auth/owner.json',
     viewport: { width: 1440, height: 900 },
     trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'npm run dev',
     url: 'http://localhost:5173',
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
 })

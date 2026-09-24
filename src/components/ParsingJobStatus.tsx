@@ -39,8 +39,11 @@ export function ParsingJobStatus({ job, onRetry }: { job: ParsingJob; onRetry?: 
   const saved = job.new == null || job.updated == null ? null : job.new + job.updated
   const retry = async () => {
     if (retryInFlight.current || !onRetry || retryTargets.length === 0) return
-    if (!window.confirm('Повторный сбор может списать кредиты. Запустить только ошибочные ссылки?')) return
     retryInFlight.current = true
+    if (!window.confirm('Повторный сбор может списать кредиты. Запустить только ошибочные ссылки?')) {
+      retryInFlight.current = false
+      return
+    }
     setRetrying(true)
     try {
       await onRetry([...retryTargets])

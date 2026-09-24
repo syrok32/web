@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ParsingJobStatus } from './ParsingJobStatus'
 
 describe('ParsingJobStatus', () => {
+  afterEach(() => vi.restoreAllMocks())
+
   it('shows partial results, safe issues and offers retry only for retryable failures', () => {
     const onRetry = vi.fn(async () => undefined)
     render(<ParsingJobStatus job={{
@@ -43,7 +45,7 @@ describe('ParsingJobStatus', () => {
   it('single-flights a paid retry and sends only the failed target', async () => {
     let finish!: () => void
     const onRetry = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<ParsingJobStatus job={{
       id: 'job-3', accountId: 'account-1', status: 'partial',
       discovered: 2, new: 1, updated: 0, skipped: 0, failed: 1, charged: 1,
@@ -58,6 +60,7 @@ describe('ParsingJobStatus', () => {
     const button = screen.getByRole('button', { name: 'Повторить' })
     fireEvent.click(button)
     fireEvent.click(button)
+    expect(confirm).toHaveBeenCalledTimes(1)
     expect(onRetry).toHaveBeenCalledTimes(1)
     expect(onRetry).toHaveBeenCalledWith(['https://youtube.com/shorts/failed'])
     finish()

@@ -1,10 +1,8 @@
 # Проверки веба на каждый push и pull request.
 #
-# e2e сюда НЕ вынесены осознанно: `npm run test:e2e` ходит в живой стек
-# (FastAPI + Postgres + ClickHouse + RabbitMQ) и регистрирует владельца через API.
-# Поднимать всю тройку в сборке — отдельная задача (F8); пока e2e гоняются локально
-# по инструкции в docs/development/setup.md. Лучше честно не запускать, чем
-# запускать «зелёный» прогон, который на самом деле ничего не проверяет.
+# Обычный `npm run test:e2e` по-прежнему предназначен для живого тестового стека.
+# CI запускает только hermetic/offline-набор: каждый `/api-v2/**` перехватывается
+# внутри Playwright, поэтому секреты и доступ к реальному бэкенду не нужны.
 name: CI
 
 on:
@@ -26,6 +24,9 @@ jobs:
       # ci, а не install: ставит ровно то, что записано в package-lock.json
       - run: npm ci
 
+      - name: Unit-тесты и покрытие
+        run: npm run test:coverage
+
       - name: Линтер
         run: npm run lint
 
@@ -34,3 +35,33 @@ jobs:
 
       - name: Сборка
         run: npm run build
+
+  e2e-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Установить Chromium и системные зависимости
+        run: npx playwright install --with-deps chromium
+
+      - name: Hermetic E2E
+        run: npm run test:e2e:offline
+
+      - name: Сохранить артефакты упавшего E2E
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-offline-failure
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
