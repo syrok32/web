@@ -3,7 +3,7 @@
 // что и времени прошло 10%. См. docs/superpowers/specs/2026-09-13-creator-plan-kpi-design.md.
 
 import type { ReactNode } from 'react'
-import type { PlanStatus, PlanZone } from '@/api/plan'
+import type { PlanProgressMetric, PlanStatus, PlanZone } from '@/api/plan'
 import { fmtFull } from '@/lib/format'
 
 const ZONE_LOOK: Record<PlanZone, { bg: string; fg: string; label: string }> = {
@@ -13,7 +13,10 @@ const ZONE_LOOK: Record<PlanZone, { bg: string; fg: string; label: string }> = {
   no_data: { bg: 'var(--fill-2)', fg: 'var(--ink-3)', label: 'нет данных' },
 }
 
-const METRIC_LABEL: Record<'views' | 'videos', string> = { views: 'Просмотры', videos: 'Ролики' }
+const METRIC_LABEL: Record<PlanProgressMetric, string> = {
+  views: 'Просмотры', videos: 'Ролики', clicks: 'Клики', cart: 'Корзины',
+  orders: 'Заказы', buyouts: 'Выкупы', sales: 'Продажи', reach: 'Охват',
+}
 
 /** «сентябрь 2026» из «2026-09-01». */
 function monthLabel(iso: string): string {
@@ -69,7 +72,7 @@ export function PlanStatusCard({
                 {status.progressMetric ? METRIC_LABEL[status.progressMetric] : ''}
               </span>
               <span className="num" style={{ fontSize: 13, fontWeight: 600 }}>
-                {fmtFull(status.actualValue)}
+                {status.actualValue === null ? '—' : fmtFull(status.actualValue)}
                 {status.planValue !== null && <span className="muted" style={{ fontWeight: 400 }}> / {fmtFull(status.planValue)}</span>}
               </span>
             </div>
@@ -78,18 +81,18 @@ export function PlanStatusCard({
               aria-label={`Выполнение плана: ${status.progressMetric ? METRIC_LABEL[status.progressMetric] : 'метрика'}`}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={Math.min(pct ?? 0, 100)}
+              {...(pct === null ? {} : { 'aria-valuenow': Math.min(pct, 100) })}
               style={{ height: 8, borderRadius: 999, background: 'var(--fill-2)', overflow: 'hidden', position: 'relative' }}
             >
-              <div
+              {pct !== null && <div
                 style={{
                   height: '100%',
-                  width: `${Math.min(pct ?? 0, 100)}%`,
+                  width: `${Math.min(pct, 100)}%`,
                   borderRadius: 999,
                   background: zone.fg,
                   transition: 'width .4s',
                 }}
-              />
+              />}
               {/* Ожидаемый темп — тонкая метка на шкале: показывает, где «норма» сегодня. */}
               <div
                 title={`Ожидаемый темп на сегодня: ${status.expectedPacePct.toFixed(0)}%`}

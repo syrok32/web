@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { accountParseState, fmt, fmtFull, fmtR, plural } from '@/lib/format'
-import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContentPage, getCreatorHistory, getCreatorKeywords, getParsingJob, getParsingJobs, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing } from '@/api/client'
+import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContentPage, getCreatorHistory, getCreatorKeywords, getParsingJob, getParsingJobs, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing, updateCreatorApi } from '@/api/client'
 import type { ArticleSearchMode, CreatorContentItem, CreatorContentPage } from '@/api/client'
-import { assignCreatorPlan, createPlanCategory, getCreatorPlan, getPlanCategories } from '@/api/plan'
-import type { PlanProgressMetric } from '@/api/plan'
+import { assignCreatorPlan, getCreatorKpiHistory, getPlanCategories, rollingKpiMonths } from '@/api/plan'
+import type { PlanAssignmentInput } from '@/api/plan'
 import { store } from '@/data/store'
 import { useAuth } from '@/lib/auth'
 import { useStore } from '@/lib/useStore'
@@ -16,7 +16,7 @@ import { Shell, Topstrip } from '@/components/Shell'
 import { AreaChart, Av, DonutGauge, Ic, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, ParseStatus, Plat } from '@/components/ui'
 import { EmptyState } from '@/components/States'
 import { MvpTgChannel } from '@/components/Mvp'
-import { PlanStatusCard } from '@/components/PlanCard'
+import { CreatorKpiControls, CreatorKpiPanel } from '@/components/CreatorKpiPanel'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { ParsingJobStatus } from '@/components/ParsingJobStatus'
@@ -31,108 +31,65 @@ import type { Creator, HistoryPoint, Platform, Schedule, SocialAccount, WbMode }
 const CREATOR_CONTENT_PAGE_SIZE = 12
 
 // ── WB substitute articles + keywords + mode ─────────────────────────────────
-// ── План/KPI креатора (F45) ───────────────────────────────────────────────────
-// Категория — набор целей на месяц (просмотры/ролики), статус — по темпу месяца,
-// не «план минус факт». Денежной «ставки» нет — см. спеку 2026-09-13.
 function PlanSection({ c }: { c: Creator }) {
   const toast = useToast()
   const { user } = useAuth()
-  const canManageCategories = user?.teamRole === 'owner' || user?.teamRole === 'manager'
-  const { data: status, reload: reloadStatus } = useApi(() => getCreatorPlan(c.id), [c.id])
-  const { data: categories, reload: reloadCategories } = useApi(getPlanCategories, [])
+  const canEdit = user?.teamRole === 'owner' || user?.teamRole === 'manager'
+  const { data: history, loading, error, reload } = useApi(() => getCreatorKpiHistory(c.id), [c.id])
+  // Category administration is workspace-scoped and intentionally not queried
+  // for curators; the server exposes their scoped KPI without edit metadata.
+  const { data: categories } = useApi(
+    () => canEdit ? getPlanCategories() : Promise.resolve([]),
+    [canEdit],
+  )
   const [busy, setBusy] = useState(false)
-  const [newOpen, setNewOpen] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newMetric, setNewMetric] = useState<PlanProgressMetric>('views')
-  const [newTarget, setNewTarget] = useState('')
 
-  if (!status) return null // ручки плана ещё нет на бэкенде (или ещё грузится) — секция не показывается, не ломается
-
-  const assign = (categoryId: string) => {
+  const currentMonth = rollingKpiMonths(1)[0]
+  const status = history?.find((row) => row.planMonth === currentMonth)
+  const assign = (input: PlanAssignmentInput) => {
     setBusy(true)
-    assignCreatorPlan(c.id, categoryId || null)
+    assignCreatorPlan(c.id, input)
       .then(() => {
-        toast.success(categoryId ? 'План назначен' : 'План снят')
-        reloadStatus()
+        toast.success(input.categoryId ? 'План назначен' : 'План снят')
+        reload()
       })
       .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось изменить план')))
       .finally(() => setBusy(false))
   }
 
-  const createCategory = async () => {
-    if (!newName.trim() || !newTarget.trim()) return
-    try {
-      const created = await createPlanCategory({
-        name: newName.trim(),
-        progressMetric: newMetric,
-        planViews: newMetric === 'views' ? Number(newTarget) : undefined,
-        planVideos: newMetric === 'videos' ? Number(newTarget) : undefined,
+  const saveWorkStartedOn = (value: string | null) => {
+    setBusy(true)
+    updateCreatorApi(c.id, { work_started_on: value })
+      .then(() => {
+        toast.success('Дата начала работы сохранена')
+        reload()
       })
-      setNewName('')
-      setNewTarget('')
-      setNewOpen(false)
-      await reloadCategories()
-      assign(created.id)
-    } catch (e) {
-      toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось создать категорию'))
-    }
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить дату начала работы')))
+      .finally(() => setBusy(false))
   }
 
   return (
-    <PlanStatusCard
-      status={status}
-      title="План"
-      actions={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <select
-            value={status.category?.id ?? ''}
-            disabled={busy}
-            onChange={(e) => assign(e.target.value)}
-            style={{ height: 30, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 8px' }}
-          >
-            <option value="">— без плана —</option>
-            {(categories ?? []).filter((cat) => cat.isActive || cat.id === status.category?.id).map((cat) => (
-              <option key={cat.id} value={cat.id}>{cat.name}</option>
-            ))}
-          </select>
-          {canManageCategories && (
-            <button type="button" className="btn sm ghost" style={{ height: 30 }} onClick={() => setNewOpen((v) => !v)}>
-              <Ic n="plus" size={12} />
-              Категория
-            </button>
-          )}
-        </div>
-      }
-    >
-      {newOpen && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap', alignItems: 'center' }}>
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Название категории"
-            style={{ flex: 1, minWidth: 140, height: 32, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 10px' }}
-          />
-          <select
-            value={newMetric}
-            onChange={(e) => setNewMetric(e.target.value as PlanProgressMetric)}
-            style={{ height: 32, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 8px' }}
-          >
-            <option value="views">Просмотры</option>
-            <option value="videos">Ролики</option>
-          </select>
-          <input
-            value={newTarget}
-            onChange={(e) => setNewTarget(e.target.value.replace(/\D/g, ''))}
-            inputMode="numeric"
-            placeholder="Цель за месяц"
-            style={{ width: 120, height: 32, borderRadius: 8, border: '1px solid var(--line-3)', background: 'var(--fill-1)', color: 'var(--ink)', fontSize: 12.5, padding: '0 10px' }}
-          />
-          <button type="button" className="btn sm primary" style={{ height: 32 }} disabled={!newName.trim() || !newTarget.trim()} onClick={createCategory}>
-            Создать и назначить
-          </button>
-        </div>
-      )}
-    </PlanStatusCard>
+    <div id="creator-kpi" style={{ scrollMarginTop: 16 }}>
+      <CreatorKpiPanel
+        current={status ?? (history === undefined ? undefined : null)}
+        history={history ?? []}
+        loading={loading}
+        error={error ? safeApiErrorMessage(error instanceof ApiError ? error : undefined, 'Не удалось загрузить KPI') : undefined}
+        onRetry={reload}
+        showMoney={canEdit}
+      >
+        {status && <CreatorKpiControls
+          key={`${status.planMonth}:${status.category?.id ?? 'none'}:${c.workStartedOn ?? ''}`}
+          teamRole={user?.teamRole}
+          status={status}
+          categories={categories ?? []}
+          workStartedOn={c.workStartedOn ?? null}
+          busy={busy}
+          onAssign={assign}
+          onWorkStartedOn={saveWorkStartedOn}
+        />}
+      </CreatorKpiPanel>
+    </div>
   )
 }
 
@@ -523,7 +480,11 @@ export function AppProfile() {
   // В списке креаторов привязок нет — только счётчик и коды площадок, поэтому
   // запись из кэша неполная: экран писал «нет привязанных аккаунтов» рядом с
   // двумя тысячами просмотров в шапке. Привязки берём из детального ответа.
-  const c = cached ? { ...cached, accounts: fetched?.accounts?.length ? fetched.accounts : cached.accounts } : fetched
+  const c = cached ? {
+    ...cached,
+    workStartedOn: fetched?.workStartedOn ?? cached.workStartedOn,
+    accounts: fetched?.accounts?.length ? fetched.accounts : cached.accounts,
+  } : fetched
   const navigate = useNavigate()
   const toast = useToast()
   const [menuOpen, setMenuOpen] = useState(false)

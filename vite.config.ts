@@ -38,6 +38,8 @@ export default defineConfig({
         'src/lib/safe-url.ts',
         'src/components/AccessibleDialog.tsx',
         'src/components/PlanCard.tsx',
+        'src/api/plan.ts',
+        'src/components/CreatorKpiPanel.tsx',
         'src/components/ParsingJobStatus.tsx',
         'src/components/CreatorContentPanel.tsx',
       ],

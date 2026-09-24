@@ -11,8 +11,8 @@ import { parseLinks } from '@/data/store'
 import { useAuth } from '@/lib/auth'
 import { useApi } from '@/lib/useApi'
 import { addMyAccount, getMyAccounts, getMyCreatorProfile, getMyHistory, getMyResults, ApiError } from '@/api/client'
-import { getMyPlan } from '@/api/plan'
-import { PlanStatusCard } from '@/components/PlanCard'
+import { getMyKpiHistory, rollingKpiMonths } from '@/api/plan'
+import { CreatorKpiPanel } from '@/components/CreatorKpiPanel'
 import { PortalShell } from '@/components/Shell'
 import { AreaChart, DonutGauge, Ic, ParseStatus, Plat, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_DOT, VideoMini } from '@/components/ui'
 import { EmptyState } from '@/components/States'
@@ -78,7 +78,7 @@ export function CreatorPortal() {
   const { data: accounts, reload: reloadAccounts } = useApi(getMyAccounts, [])
   const { data: videos } = useApi(getMyResults, [])
   const { data: history } = useApi(getMyHistory, [])
-  const { data: planStatus } = useApi(getMyPlan, [])
+  const { data: kpiHistory, loading: kpiLoading, error: kpiError, reload: reloadKpi } = useApi(getMyKpiHistory, [])
 
   const accs = accounts ?? []
   // Строка на аккаунт, а не на площадку: у креатора бывает две площадки одной
@@ -90,6 +90,7 @@ export function CreatorPortal() {
   // Бэкенд отдаёт 30 точек всегда, в том числе все нулевые. Плоская линия по нулям
   // выглядит как «данные есть», хотя их нет — рисуем график только когда есть что показать.
   const hasChart = points.length >= 2 && points.some((p) => p.views > 0 || p.followers > 0)
+  const currentKpi = kpiHistory?.find((row) => row.planMonth === rollingKpiMonths(1)[0])
 
   const submit = (url: string) => {
     setBusy(true)
@@ -143,12 +144,16 @@ export function CreatorPortal() {
         ))}
       </div>
 
-      {/* ── Мой план (F45): статус по темпу месяца, не «план минус факт» ────── */}
-      {planStatus && (
-        <div id="portal-plan" style={{ scrollMarginTop: 16 }}>
-          <PlanStatusCard status={planStatus} title="Мой план" />
-        </div>
-      )}
+      <div id="portal-plan" style={{ scrollMarginTop: 16 }}>
+        <CreatorKpiPanel
+          current={currentKpi ?? (kpiHistory === undefined ? undefined : null)}
+          history={kpiHistory ?? []}
+          loading={kpiLoading}
+          error={kpiError ? safeApiErrorMessage(kpiError instanceof ApiError ? kpiError : undefined, 'Не удалось загрузить KPI') : undefined}
+          onRetry={reloadKpi}
+          showMoney={false}
+        />
+      </div>
 
       {/* ── Динамика по дням (F4.2: GET /creator/results/history) ───────────── */}
       <div id="portal-dynamics" className="glass" style={{ padding: 0, overflow: 'hidden', scrollMarginTop: 16 }}>

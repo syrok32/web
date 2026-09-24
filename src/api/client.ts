@@ -325,6 +325,7 @@ interface CreatorDTO {
   accounts_status?: { active: number; error: number; banned: number }
   parsing?: { pending: number; parsing: number; done: number; error: number }
   last_parsing_date?: string | null
+  work_started_on?: string | null
 }
 interface AccountStatsDTO {
   views?: number
@@ -503,6 +504,7 @@ function mapCreator(dto: CreatorDTO, accountDtos?: AccountDTO[]): Creator {
     accounts,
     wbKeywords: [],
     wbMode: 'relevant',
+    workStartedOn: dto.work_started_on ?? null,
     followers: roll ? roll.followers : agg.followers,
     // Роста и тренда по креатору API не отдаёт: /creators присылает только текущие
     // агрегаты. Пустая строка — «данных нет». Раньше здесь стояло '+0%', и экраны
@@ -871,7 +873,7 @@ export const setBloggerParsing = async (
 
 export const updateCreatorApi = async (
   id: string,
-  patch: { display_name?: string; curator_id?: string | null; tags?: string[]; is_active?: boolean },
+  patch: { display_name?: string; curator_id?: string | null; tags?: string[]; is_active?: boolean; work_started_on?: string | null },
 ): Promise<Creator> => {
   await http(`/creators/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
   const creator = await getCreator(id).catch((error) => {

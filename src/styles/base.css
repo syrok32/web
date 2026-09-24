@@ -414,4 +414,17 @@ button {
   .phase8-channel-row {
     align-items: flex-start !important;
   }
+
+  .phase7-kpi-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .phase7-kpi-panel,
+  .phase7-kpi-controls,
+  .phase7-kpi-controls input,
+  .phase7-kpi-controls select,
+  .phase7-kpi-controls button {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
 }

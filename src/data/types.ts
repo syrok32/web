@@ -132,6 +132,8 @@ export interface Creator {
   accounts: SocialAccount[]
   wbKeywords?: string[]
   wbMode?: WbMode
+  /** First day counted by the server for working-day compensation. */
+  workStartedOn?: string | null
   // ── denormalized aggregate display fields (derived from accounts on the API) ──
   followers: number
   growth: string
