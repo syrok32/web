@@ -34,14 +34,16 @@ export function plural(n: number, one: string, few: string, many: string): strin
 }
 
 /** Compact number: 1 234 → "1234", 8.4M → "8,4M" (RU decimal comma). */
-export function fmt(n: number): string {
+export function fmt(n: number | null | undefined): string {
+  if (n == null) return '—'
   if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + 'M'
   if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace('.', ',') + 'K'
   return String(n)
 }
 
 /** Full number, no rounding, RU thousands separators: 38400000 → "38 400 000". */
-export function fmtFull(n: number): string {
+export function fmtFull(n: number | null | undefined): string {
+  if (n == null) return '—'
   return Math.round(n).toLocaleString('ru-RU').replace(/ /g, ' ')
 }
 

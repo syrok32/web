@@ -43,7 +43,14 @@ const dto = {
   no_plan: false,
   source_status: 'unavailable',
   source_watermark: null,
+  data_through: null,
+  closed_period_end: '2026-09-23',
   source_reason: 'attribution_ambiguous',
+  assignment_settings: {
+    fixed_amount: 40000,
+    video_plan: 12,
+    fix_requires_video_plan: true,
+  },
   clicks: null,
   carts: null,
   orders: null,
@@ -65,13 +72,24 @@ describe('Phase 7 creator KPI API', () => {
       sourceStatus: 'unavailable',
       sourceReason: 'attribution_ambiguous',
       dataThrough: null,
+      closedPeriodEnd: '2026-09-23',
+      assignmentSettings: { fixedAmount: 40000, videoPlan: 12, fixRequiresVideoPlan: true },
     })
     expect(result && 'fixedAmount' in result).toBe(false)
   })
 
+  it('does not invent owner-only assignment settings when the server omits them', async () => {
+    const { assignment_settings: _omitted, ...withoutSettings } = dto
+    vi.stubGlobal('fetch', vi.fn(async () => json(withoutSettings)))
+
+    const result = await getCreatorKpi('creator-1')
+
+    expect(result && 'assignmentSettings' in result).toBe(false)
+  })
+
   it('preserves server-provided zero compensation and uses the creator-self endpoint', async () => {
     const fetchMock = vi.fn(async () => json({
-      ...dto, source_status: 'available', source_reason: null, actual_value: 89.9,
+      ...dto, source_status: 'available', source_reason: null, source_watermark: '2026-09-23T04:00:00Z', data_through: '2026-09-23', actual_value: 89.9,
       fixed_amount: 0, bonus_amount: 1600, total_amount: 1600, fix_withheld_by_video_plan: true,
     }))
     vi.stubGlobal('fetch', fetchMock)
@@ -79,7 +97,7 @@ describe('Phase 7 creator KPI API', () => {
     const calls = fetchMock.mock.calls as unknown as Array<[RequestInfo | URL, RequestInit?]>
 
     expect(String(calls[0][0])).toContain('/creator/kpi?month=2026-09-01')
-    expect(result).toMatchObject({ fixedAmount: 0, bonusAmount: 1600, totalAmount: 1600 })
+    expect(result).toMatchObject({ fixedAmount: 0, bonusAmount: 1600, totalAmount: 1600, dataThrough: '2026-09-23', closedPeriodEnd: '2026-09-23' })
   })
 
   it('loads exactly 12 real monthly KPI responses without a fabricated history endpoint', async () => {
@@ -133,7 +151,20 @@ describe('Phase 7 creator KPI API', () => {
       requestedProgressMetric: null, effectiveProgressMetric: null,
       actualValue: null, clicks: null, carts: null, orders: null, buyouts: null,
     })
-    expect(JSON.parse(String(calls[1][1]?.body))).toEqual({ category_id: null, month: null })
+    expect(JSON.parse(String(calls[1][1]?.body))).toEqual({ category_id: null })
+  })
+
+  it('distinguishes omitted assignment fields from explicit null resets', async () => {
+    const fetchMock = vi.fn(async () => json(dto))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await assignCreatorPlan('creator-1', { fixedAmount: null, fixRequiresVideoPlan: null })
+    const calls = fetchMock.mock.calls as unknown as Array<[RequestInfo | URL, RequestInit?]>
+
+    expect(JSON.parse(String(calls[0][1]?.body))).toEqual({
+      fixed_amount: null,
+      fix_requires_video_plan: null,
+    })
   })
 
   it('maps category defaults and tiers and sends category create/update contracts', async () => {
@@ -148,8 +179,18 @@ describe('Phase 7 creator KPI API', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const listed = await getPlanCategories()
-    const created = await createPlanCategory({ name: ' Reach ', progressMetric: 'views' })
-    const updated = await updatePlanCategory('category/2', { name: ' Updated ', description: 'text', isActive: false })
+    const fullCategory = {
+      name: ' Commerce ', description: 'fresh workspace', progressMetric: 'buyouts' as const,
+      planViews: 1000, planVideos: 12, reachViewsMin: 100000, reachViewsMax: 200000,
+      planClicks: 500, planCart: 100, planOrders: 50, planBuyouts: 20,
+      kpiTiers: [
+        { level: 1, thresholdFrom: 0, thresholdTo: 73, rate: 0 },
+        { level: 2, thresholdFrom: 74, thresholdTo: null, rate: 100 },
+      ],
+      showViews: true, showClicks: true, showCart: false, showOrders: true, showBuyouts: true,
+    }
+    const created = await createPlanCategory(fullCategory)
+    const updated = await updatePlanCategory('category/2', { ...fullCategory, name: ' Updated ', isActive: false })
     const calls = fetchMock.mock.calls as unknown as Array<[RequestInfo | URL, RequestInit?]>
 
     expect(listed?.[0]).toMatchObject({
@@ -158,10 +199,29 @@ describe('Phase 7 creator KPI API', () => {
       kpiTiers: [{ level: 1, thresholdFrom: 0, thresholdTo: null, rate: 15 }],
     })
     expect(created.id).toBe('category-2')
-    expect(JSON.parse(String(calls[1][1]?.body))).toMatchObject({ name: 'Reach', description: '', plan_views: null, plan_videos: null })
+    expect(JSON.parse(String(calls[1][1]?.body))).toEqual({
+      name: 'Commerce', description: 'fresh workspace', progress_metric: 'buyouts',
+      plan_views: 1000, plan_videos: 12, reach_views_min: 100000, reach_views_max: 200000,
+      plan_clicks: 500, plan_cart: 100, plan_orders: 50, plan_buyouts: 20,
+      kpi_tiers: [
+        { level: 1, threshold_from: 0, threshold_to: 73, rate: 0 },
+        { level: 2, threshold_from: 74, threshold_to: null, rate: 100 },
+      ],
+      show_views: true, show_clicks: true, show_cart: false, show_orders: true, show_buyouts: true,
+    })
     expect(updated.id).toBe('category-2')
     expect(String(calls[2][0])).toContain('/workspace/plan-categories/category%2F2')
-    expect(JSON.parse(String(calls[2][1]?.body))).toEqual({ name: 'Updated', description: 'text', is_active: false })
+    expect(JSON.parse(String(calls[2][1]?.body))).toEqual({
+      name: 'Updated', description: 'fresh workspace', progress_metric: 'buyouts',
+      plan_views: 1000, plan_videos: 12, reach_views_min: 100000, reach_views_max: 200000,
+      plan_clicks: 500, plan_cart: 100, plan_orders: 50, plan_buyouts: 20,
+      kpi_tiers: [
+        { level: 1, threshold_from: 0, threshold_to: 73, rate: 0 },
+        { level: 2, threshold_from: 74, threshold_to: null, rate: 100 },
+      ],
+      show_views: true, show_clicks: true, show_cart: false, show_orders: true, show_buyouts: true,
+      is_active: false,
+    })
   })
 
   it('distinguishes an unavailable optional route from a server failure', async () => {

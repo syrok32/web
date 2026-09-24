@@ -22,6 +22,10 @@ const SOURCE_REASON: Record<string, string> = {
   attribution_source_unavailable: 'Источник атрибуции недоступен',
   attribution_partial_period: 'Источник покрывает не весь период',
   future_period: 'Будущий период ещё не закрыт',
+  kpi_source_stale: 'Источник KPI устарел — подтверждённая дата данных отстаёт',
+  kpi_source_watermark_missing: 'Источник KPI не передал контрольную дату',
+  kpi_source_query_failed: 'Не удалось безопасно получить данные источника KPI',
+  kpi_buyouts_nonpositive_with_orders: 'Источник вернул заказы без подтверждённых выкупов',
 }
 
 const FALLBACK_REASON: Record<string, string> = {
@@ -47,12 +51,21 @@ const displayPercent = (value: number): number => Math.floor(value + 0.5)
 function SourceState({ status }: { status: PlanStatus }) {
   const available = status.sourceStatus === 'available'
   const reason = status.sourceReason ? SOURCE_REASON[status.sourceReason] ?? 'Источник KPI недоступен' : 'Источник KPI недоступен'
+  const headline = available
+    ? 'Источник KPI доступен'
+    : status.sourceStatus === 'error'
+      ? 'Ошибка источника KPI'
+      : status.sourceStatus === 'stale'
+        ? 'Данные источника KPI устарели'
+        : reason
   return (
     <div role={available ? undefined : 'status'} className="phase7-kpi-source" style={{ padding: '12px 14px', border: '1px solid var(--line)', borderRadius: 10, fontSize: 12 }}>
-      <strong>{available ? 'Источник KPI доступен' : status.sourceStatus === 'error' ? 'Ошибка источника KPI' : reason}</strong>
+      <strong>{headline}</strong>
+      {!available && headline !== reason && <div className="muted" style={{ marginTop: 5 }}>{reason}</div>}
       <div className="muted" style={{ marginTop: 5 }}>
         {status.sourceWatermark ? `Watermark источника: ${dateTimeLabel(status.sourceWatermark)}` : 'Watermark источника не передан'}
-        {' · '}{status.dataThrough ? `Данные по ${status.dataThrough}` : 'Дата среза не передана API'}
+        {' · '}{status.closedPeriodEnd ? `Закрытый период по ${status.closedPeriodEnd}` : 'Граница закрытого периода не передана API'}
+        {' · '}{status.dataThrough ? `Подтверждённые данные источника по ${status.dataThrough}` : 'Подтверждённая дата источника не передана API'}
       </div>
     </div>
   )
@@ -206,46 +219,54 @@ export function CreatorKpiControls({
 }) {
   const canEdit = teamRole === 'owner' || teamRole === 'manager'
   const [categoryId, setCategoryId] = useState(status.category?.id ?? '')
-  // The KPI response exposes calculated compensation, not the original
-  // assignment snapshot. Keep assignment-only fields blank until the user
-  // explicitly changes them so calculated values are never written back.
-  const [fixedAmount, setFixedAmount] = useState('')
-  const [videoPlan, setVideoPlan] = useState('')
-  const [requiresVideoPlan, setRequiresVideoPlan] = useState<'' | 'yes' | 'no'>('')
+  // Only the owner/manager-only assignment_settings object is editable. The
+  // calculated compensation fields are deliberately never copied back.
+  const [fixedAmount, setFixedAmount] = useState(status.assignmentSettings ? String(status.assignmentSettings.fixedAmount) : '')
+  const [videoPlan, setVideoPlan] = useState(status.assignmentSettings ? String(status.assignmentSettings.videoPlan) : '')
+  const [requiresVideoPlan, setRequiresVideoPlan] = useState<'' | 'yes' | 'no'>(
+    status.assignmentSettings ? (status.assignmentSettings.fixRequiresVideoPlan ? 'yes' : 'no') : '',
+  )
+  const [dirty, setDirty] = useState({ category: false, fixed: false, videos: false, gate: false })
   const [startedOn, setStartedOn] = useState(workStartedOn ?? '')
   const categoryOptions = status.category && !categories.some((item) => item.id === status.category?.id)
     ? [status.category, ...categories]
     : categories
+  const assignmentDirty = Object.values(dirty).some(Boolean)
 
   if (!canEdit) return <div className="muted" style={{ fontSize: 11 }}>Изменение доступно владельцу или менеджеру.</div>
   return (
     <div className="phase7-kpi-controls" style={{ display: 'grid', gap: 12, marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
       <div className="phase7-kpi-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
         <label style={{ fontSize: 11 }}>Категория
-          <select aria-label="Категория KPI" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} disabled={busy} style={{ display: 'block', width: '100%', marginTop: 5 }}>
+          <select aria-label="Категория KPI" value={categoryId} onChange={(event) => { setCategoryId(event.target.value); setDirty((current) => ({ ...current, category: true })) }} disabled={busy} style={{ display: 'block', width: '100%', marginTop: 5 }}>
             <option value="">Без плана</option>
             {categoryOptions.filter((item) => item.isActive || item.id === categoryId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
         <label style={{ fontSize: 11 }}>Фикс, ₽
-          <input aria-label="Фикс" inputMode="numeric" value={fixedAmount} onChange={(event) => setFixedAmount(event.target.value.replace(/\D/g, ''))} style={{ display: 'block', width: '100%', marginTop: 5, boxSizing: 'border-box' }} />
+          <input aria-label="Фикс" inputMode="numeric" value={fixedAmount} onChange={(event) => { setFixedAmount(event.target.value.replace(/\D/g, '')); setDirty((current) => ({ ...current, fixed: true })) }} style={{ display: 'block', width: '100%', marginTop: 5, boxSizing: 'border-box' }} />
         </label>
         <label style={{ fontSize: 11 }}>План роликов
-          <input aria-label="План роликов" inputMode="numeric" value={videoPlan} onChange={(event) => setVideoPlan(event.target.value.replace(/\D/g, ''))} style={{ display: 'block', width: '100%', marginTop: 5, boxSizing: 'border-box' }} />
+          <input aria-label="План роликов" inputMode="numeric" value={videoPlan} onChange={(event) => { setVideoPlan(event.target.value.replace(/\D/g, '')); setDirty((current) => ({ ...current, videos: true })) }} style={{ display: 'block', width: '100%', marginTop: 5, boxSizing: 'border-box' }} />
         </label>
       </div>
       <label style={{ fontSize: 11 }}>Удержание фикса при невыполненном плане роликов
-        <select aria-label="Удержание фикса" value={requiresVideoPlan} onChange={(event) => setRequiresVideoPlan(event.target.value as '' | 'yes' | 'no')} disabled={busy} style={{ display: 'block', width: '100%', marginTop: 5 }}>
+        <select aria-label="Удержание фикса" value={requiresVideoPlan} onChange={(event) => { setRequiresVideoPlan(event.target.value as '' | 'yes' | 'no'); setDirty((current) => ({ ...current, gate: event.target.value !== '' })) }} disabled={busy} style={{ display: 'block', width: '100%', marginTop: 5 }}>
           <option value="">Не изменять</option>
           <option value="yes">Да</option>
           <option value="no">Нет</option>
         </select>
       </label>
-      <button type="button" className="btn sm primary" disabled={busy} onClick={() => onAssign({
-        categoryId: categoryId || null,
-        fixedAmount: fixedAmount === '' ? undefined : Number(fixedAmount),
-        videoPlan: videoPlan === '' ? undefined : Number(videoPlan),
-        fixRequiresVideoPlan: requiresVideoPlan === '' ? undefined : requiresVideoPlan === 'yes',
+      {!status.assignmentSettings && (
+        <div role="note" className="muted" style={{ fontSize: 11 }}>
+          API не вернул текущие настройки назначения. Пустые поля не отправляются; для нового назначения сервер использует безопасные нулевые значения.
+        </div>
+      )}
+      <button type="button" className="btn sm primary" disabled={busy || !assignmentDirty} onClick={() => onAssign({
+        ...(dirty.category ? { categoryId: categoryId || null } : {}),
+        ...(dirty.fixed ? { fixedAmount: fixedAmount === '' ? null : Number(fixedAmount) } : {}),
+        ...(dirty.videos ? { videoPlan: videoPlan === '' ? null : Number(videoPlan) } : {}),
+        ...(dirty.gate ? { fixRequiresVideoPlan: requiresVideoPlan === 'yes' } : {}),
       })}>Сохранить назначение</button>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
         <label style={{ fontSize: 11 }}>Дата начала работы

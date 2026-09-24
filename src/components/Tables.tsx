@@ -154,7 +154,7 @@ export function AllVideos() {
   const [sort, setSort] = useState('date')
   const { data, loading, error, reload } = useApi(getAllVideos, [])
   const rows = [...(data ?? [])].sort((a, b) => {
-    if (sort === 'views') return b.views - a.views
+    if (sort === 'views') return (b.views ?? Number.NEGATIVE_INFINITY) - (a.views ?? Number.NEGATIVE_INFINITY)
     if (sort === 'com') return b.com - a.com
     if (sort === 'er') return parseFloat(b.er.replace(',', '.')) - parseFloat(a.er.replace(',', '.'))
     return 0

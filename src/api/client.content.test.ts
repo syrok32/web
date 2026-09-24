@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession } from '@/lib/session'
-import { getCreatorContentPage } from './client'
+import { getAllVideos, getCreatorContentPage, getVideos } from './client'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -124,5 +124,26 @@ describe('creator content API', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(result.offset).toBe(0)
     expect(result.items[0].externalContentId).toBe('video-1')
+  })
+})
+
+describe('shared analytics content mappings', () => {
+  it('preserves unavailable views and ER instead of fabricating zeroes', async () => {
+    const content = {
+      user_blogger_id: 'account-1', platform: 'YT', external_content_id: 'video-1',
+      content_date: '2026-09-24', article: null, description: 'Unavailable metrics', views: null,
+      likes: 4, comments: 2, shares: 1, link: 'https://youtube.com/watch?v=1', parsed_at: null,
+    }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/analytics/content')) return json({ total: 1, items: [content] })
+      if (url.includes('/bloggers')) return json({ total: 0, items: [] })
+      throw new Error(`Unexpected request: ${url}`)
+    }))
+
+    const [videos, allVideos] = await Promise.all([getVideos(), getAllVideos()])
+
+    expect(videos[0]).toMatchObject({ views: null, er: '—' })
+    expect(allVideos[0]).toMatchObject({ views: null, er: '—' })
   })
 })

@@ -111,12 +111,20 @@ export const kpiDto = (month: string | null, source: 'available' | 'unavailable'
   no_plan: false,
   source_status: source,
   source_watermark: source === 'available' ? '2026-09-24T10:00:00Z' : null,
+  data_through: source === 'available' ? '2026-09-23' : null,
+  closed_period_end: '2026-09-23',
   source_reason: source === 'available' ? null : 'attribution_ambiguous',
   clicks: source === 'available' ? 120 : null,
   carts: source === 'available' ? 40 : null,
   orders: source === 'available' ? 18 : null,
   buyouts: source === 'available' ? 7.5 : null,
-  ...(includeMoney ? { fixed_amount: 20_000, bonus_amount: 1_500, total_amount: 21_500, fix_withheld_by_video_plan: false } : {}),
+  ...(includeMoney ? {
+    fixed_amount: 20_000,
+    bonus_amount: 1_500,
+    total_amount: 21_500,
+    fix_withheld_by_video_plan: false,
+    assignment_settings: { fixed_amount: 20_000, video_plan: 12, fix_requires_video_plan: true },
+  } : {}),
 })
 
 const requestBody = (request: Request): unknown => {

@@ -18,23 +18,27 @@ const current: PlanStatus = {
   fallbackReason: 'requested_plan_missing_fallback_to_clicks', planValue: 200,
   actualValue: 361, progressPct: 180.5, zone: 'green', noPlan: false,
   sourceStatus: 'available', sourceWatermark: '2026-09-23T04:00:00Z',
-  dataThrough: null, sourceReason: null, clicks: 361, carts: 100, orders: 50, buyouts: 89.9,
+  dataThrough: '2026-09-23', closedPeriodEnd: '2026-09-23', sourceReason: null, clicks: 361, carts: 100, orders: 50, buyouts: 89.9,
+  assignmentSettings: { fixedAmount: 40000, videoPlan: 12, fixRequiresVideoPlan: true },
 }
 
 describe('CreatorKpiPanel', () => {
-  it('renders current formula boundary, source provenance, fallback and missing data-through honestly', () => {
+  it('renders current formula boundary, distinct closed/source dates and fallback honestly', () => {
     render(<CreatorKpiPanel current={current} history={[current]} showMoney />)
     expect(screen.getByText(/181% плана/)).toBeInTheDocument()
     expect(screen.getByText(/Запрошено: Выкупы/)).toBeInTheDocument()
     expect(screen.getByText(/используется: Клики/)).toBeInTheDocument()
     expect(screen.getByText(/цель по выбранной метрике отсутствует/i)).toBeInTheDocument()
-    expect(screen.getByText(/Дата среза не передана API/i)).toBeInTheDocument()
+    expect(screen.getByText(/Подтверждённые данные источника по 2026-09-23/i)).toBeInTheDocument()
+    expect(screen.getByText(/Закрытый период по 2026-09-23/i)).toBeInTheDocument()
     expect(screen.getByText(/23\.09\.2026/)).toBeInTheDocument()
   })
 
   it('shows ambiguous/unavailable state and never turns null funnel values into zero', () => {
-    render(<CreatorKpiPanel current={{ ...current, actualValue: null, progressPct: null, zone: 'no_data', sourceStatus: 'unavailable', sourceReason: 'attribution_ambiguous', clicks: null, carts: null, orders: null, buyouts: null }} history={[]} showMoney />)
+    render(<CreatorKpiPanel current={{ ...current, actualValue: null, progressPct: null, zone: 'no_data', sourceStatus: 'unavailable', sourceReason: 'attribution_ambiguous', dataThrough: null, clicks: null, carts: null, orders: null, buyouts: null }} history={[]} showMoney />)
     expect(screen.getByRole('status')).toHaveTextContent(/атрибуция неоднозначна/i)
+    expect(screen.getByText(/Подтверждённая дата источника не передана API/)).toBeInTheDocument()
+    expect(screen.getByText(/Закрытый период по 2026-09-23/)).toBeInTheDocument()
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(4)
     expect(screen.queryByText('0')).not.toBeInTheDocument()
   })
@@ -92,41 +96,59 @@ describe('CreatorKpiPanel', () => {
     expect(screen.queryByText('Клики')).not.toBeInTheDocument()
     expect(screen.queryByText('Корзины')).not.toBeInTheDocument()
 
-    rerender(<CreatorKpiPanel current={{ ...current, sourceStatus: 'available', sourceWatermark: null, dataThrough: '2026-09-22' }} history={[]} showMoney={false} />)
+    rerender(<CreatorKpiPanel current={{ ...current, sourceStatus: 'stale', sourceReason: 'kpi_source_stale', sourceWatermark: '2026-09-22T04:00:00Z', dataThrough: '2026-09-22' }} history={[]} showMoney={false} />)
+    expect(screen.getByText('Данные источника KPI устарели')).toBeInTheDocument()
+    expect(screen.getByText(/подтверждённая дата данных отстаёт/)).toBeInTheDocument()
+
+    rerender(<CreatorKpiPanel current={current} history={[]} showMoney={false} />)
     expect(screen.getByText('Источник KPI доступен')).toBeInTheDocument()
-    expect(screen.getByText(/Данные по 2026-09-22/)).toBeInTheDocument()
+    expect(screen.getByText(/Подтверждённые данные источника по 2026-09-23/)).toBeInTheDocument()
   })
 })
 
 describe('CreatorKpiControls role boundary', () => {
-  it.each(['owner', 'manager'] as const)('allows %s to edit assignment and work start date', (teamRole) => {
+  it.each(['owner', 'manager'] as const)('allows %s to edit a complete assignment snapshot and work start date', (teamRole) => {
     const onAssign = vi.fn()
     const onWorkStartedOn = vi.fn()
     render(<CreatorKpiControls teamRole={teamRole} status={current} categories={[category]} workStartedOn="2026-09-01" onAssign={onAssign} onWorkStartedOn={onWorkStartedOn} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить назначение' }))
+    const save = screen.getByRole('button', { name: 'Сохранить назначение' })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Категория KPI'), { target: { value: '' } })
+    fireEvent.click(save)
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить дату начала работы' }))
     expect(onAssign).toHaveBeenCalled()
-    expect(onAssign).toHaveBeenCalledWith(expect.objectContaining({
-      fixedAmount: undefined,
-      videoPlan: undefined,
-      fixRequiresVideoPlan: undefined,
-    }))
+    expect(onAssign).toHaveBeenCalledWith({ categoryId: null })
     expect(onWorkStartedOn).toHaveBeenCalledWith('2026-09-01')
   })
 
-  it('sends only assignment fields the manager explicitly entered', () => {
+  it('can send a complete assignment when the server omitted the snapshot', () => {
     const onAssign = vi.fn()
-    render(<CreatorKpiControls teamRole="manager" status={current} categories={[]} workStartedOn={null} onAssign={onAssign} onWorkStartedOn={vi.fn()} />)
+    const withoutSettings = { ...current }
+    delete withoutSettings.assignmentSettings
+    render(<CreatorKpiControls teamRole="manager" status={withoutSettings} categories={[]} workStartedOn={null} onAssign={onAssign} onWorkStartedOn={vi.fn()} />)
     expect(screen.getByRole('option', { name: 'Commerce' })).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Сохранить назначение' })
+    expect(save).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Фикс'), { target: { value: '12x00' } })
     fireEvent.change(screen.getByLabelText('План роликов'), { target: { value: '8' } })
+    expect(save).toBeEnabled()
     fireEvent.change(screen.getByLabelText('Удержание фикса'), { target: { value: 'no' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить назначение' }))
+    fireEvent.click(save)
     expect(onAssign).toHaveBeenCalledWith(expect.objectContaining({
       fixedAmount: 1200,
       videoPlan: 8,
       fixRequiresVideoPlan: false,
     }))
+  })
+
+  it('sends only a changed field and represents an explicit numeric reset as null', () => {
+    const onAssign = vi.fn()
+    render(<CreatorKpiControls teamRole="owner" status={current} categories={[category]} workStartedOn={null} onAssign={onAssign} onWorkStartedOn={vi.fn()} />)
+
+    fireEvent.change(screen.getByLabelText('Фикс'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить назначение' }))
+
+    expect(onAssign).toHaveBeenCalledWith({ fixedAmount: null })
   })
 
   it('does not render edit controls for curator', () => {

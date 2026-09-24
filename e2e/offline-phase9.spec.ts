@@ -151,7 +151,7 @@ test('login survives reload through refresh, logout invalidates access, and guar
 
   await page.getByRole('button', { name: 'Меню пользователя' }).click()
   await page.getByRole('menuitem', { name: 'Выйти' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/login$/)
   await expect.poll(() => api.requests.filter((request) => request.path === '/auth/logout').length).toBe(1)
   await page.goto('/app/dashboard')
   await expect(page).toHaveURL(/\/login$/)
@@ -280,7 +280,7 @@ test('creator KPI switches available/unavailable without rendering money or work
     if (request.path === '/creator/accounts') return { body: [] }
     if (request.path === '/creator/results') return { body: { total: 0, items: [] } }
     if (request.path === '/creator/results/history') return { body: { items: [] } }
-    if (request.path === '/creator/kpi') return { body: kpiDto(request.url.searchParams.get('month'), source, true) }
+    if (request.path === '/creator/kpi') return { body: kpiDto(request.url.searchParams.get('month'), source, false) }
     return undefined
   })
 

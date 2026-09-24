@@ -174,7 +174,7 @@ export interface Video {
    * YouTube-ролика был бы неверным.
    */
   u?: string
-  views: number
+  views: number | null
   likes: number
   comments: number
   shares: number
@@ -222,7 +222,7 @@ export interface AllVideoRow {
   art: string
   prod: string
   cur: string
-  views: number
+  views: number | null
   likes: number
   com: number
   shares: number

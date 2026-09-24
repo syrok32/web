@@ -21,7 +21,7 @@ import { EmptyState } from '@/components/States'
 function SubmitLinkModal({ onClose, onSubmit, busy }: { onClose: () => void; onSubmit: (url: string) => void; busy: boolean }) {
   const [url, setUrl] = useState('')
   const detected = parseLinks(url).find((p) => p.platform)?.platform
-  const valid = url.trim().length > 6
+  const valid = detected !== undefined && detected !== null
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 24, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }} onClick={onClose}>
       <div className="glass" style={{ width: 480, padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }} onClick={(e) => e.stopPropagation()}>

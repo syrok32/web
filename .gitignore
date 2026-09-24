@@ -3,6 +3,10 @@ node_modules
 .pnp
 .pnp.js
 
+# environment files (keep the reviewed, credential-free template only)
+.env*
+!.env.example
+
 # build
 dist
 dist-ssr

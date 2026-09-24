@@ -12,7 +12,7 @@ export interface CreatorContentPanelProps {
   truncated?: boolean
   onRetry: () => void
   onPageChange: (offset: number) => void
-  onRefresh: (item: CreatorContentItem) => Promise<void>
+  onRefresh?: (item: CreatorContentItem) => Promise<void>
 }
 
 const sourceLabel = (source: ContentProvenanceSource | null, immutable = false): string => {
@@ -45,7 +45,7 @@ export function CreatorContentPanel({
   const refreshInFlight = useRef(false)
 
   const refresh = async (item: CreatorContentItem) => {
-    if (refreshInFlight.current || !item.userBloggerId || !item.platform || !item.link) return
+    if (!onRefresh || refreshInFlight.current || !item.userBloggerId || !item.platform || !item.link) return
     if (!window.confirm('Обновление публикации запускает платную задачу сбора. Продолжить?')) return
     refreshInFlight.current = true
     setRefreshingItem(item)
@@ -132,15 +132,17 @@ export function CreatorContentPanel({
                     {item.contentDate} · {sourceLabel(item.discoverySource, true)} · {sourceLabel(item.collectionSource)}
                   </div>
                 </button>
-                <button
-                  type="button"
-                  className={'btn sm ghost' + (isRefreshing ? ' is-loading' : '')}
-                  disabled={refreshingItem !== null || !item.userBloggerId || !item.platform || !item.link}
-                  onClick={() => void refresh(item)}
-                  title={!item.userBloggerId || !item.platform || !item.link ? 'API не передал аккаунт, площадку или ссылку для точечного обновления' : undefined}
-                >
-                  {isRefreshing ? 'Обновляем…' : 'Обновить публикацию'}
-                </button>
+                {onRefresh && (
+                  <button
+                    type="button"
+                    className={'btn sm ghost' + (isRefreshing ? ' is-loading' : '')}
+                    disabled={refreshingItem !== null || !item.userBloggerId || !item.platform || !item.link}
+                    onClick={() => void refresh(item)}
+                    title={!item.userBloggerId || !item.platform || !item.link ? 'API не передал аккаунт, площадку или ссылку для точечного обновления' : undefined}
+                  >
+                    {isRefreshing ? 'Обновляем…' : 'Обновить публикацию'}
+                  </button>
+                )}
               </div>
               <div className="muted phase8-content-metrics" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 12, fontSize: 12 }}>
                 <span>Просмотры: {metric(item.views)}</span>

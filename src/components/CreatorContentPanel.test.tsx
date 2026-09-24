@@ -132,4 +132,10 @@ describe('CreatorContentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Обновить публикацию' }))
     expect(onRefresh).not.toHaveBeenCalled()
   })
+
+  it('does not expose paid targeted refresh without permission', () => {
+    render(<CreatorContentPanel page={page} loading={false} error="" onRetry={vi.fn()} onPageChange={vi.fn()} />)
+
+    expect(screen.queryByRole('button', { name: 'Обновить публикацию' })).not.toBeInTheDocument()
+  })
 })

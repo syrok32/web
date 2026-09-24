@@ -90,7 +90,7 @@ export function filterVideos(list: Video[], f: VideoFilter, sort?: string): Vide
     return true
   })
   const by: Record<string, (a: Video, b: Video) => number> = {
-    views: (a, b) => b.views - a.views,
+    views: (a, b) => (b.views ?? Number.NEGATIVE_INFINITY) - (a.views ?? Number.NEGATIVE_INFINITY),
     likes: (a, b) => b.likes - a.likes,
     shares: (a, b) => b.shares - a.shares,
     comments: (a, b) => b.comments - a.comments,

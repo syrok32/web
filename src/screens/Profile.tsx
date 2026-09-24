@@ -5,10 +5,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { accountParseState, fmt, fmtFull, fmtR, plural } from '@/lib/format'
 import { ApiError, addCreatorArticle, archiveAccount, deleteCreatorApi, deleteCreatorArticle, getAccountSchedule, getBloggerParsing, getCreator, getCreatorAccounts, getCreatorArticles, getCreatorContentPage, getCreatorHistory, getCreatorKeywords, getParsingJob, getParsingJobs, replaceCreatorKeywords, resetAccountSchedule, restoreAccount, saveAccountSchedule, setBloggerParsing, startParsing, updateCreatorApi } from '@/api/client'
 import type { ArticleSearchMode, CreatorContentItem, CreatorContentPage } from '@/api/client'
-import { assignCreatorPlan, getCreatorKpiHistory, getPlanCategories, rollingKpiMonths } from '@/api/plan'
-import type { PlanAssignmentInput } from '@/api/plan'
+import { assignCreatorPlan, createPlanCategory, getCreatorKpiHistory, getPlanCategories, rollingKpiMonths, updatePlanCategory } from '@/api/plan'
+import type { PlanAssignmentInput, PlanCategoryPatchInput, PlanCategoryWriteInput } from '@/api/plan'
 import { store } from '@/data/store'
-import { useAuth } from '@/lib/auth'
+import { canStartParsing, useAuth } from '@/lib/auth'
 import { useStore } from '@/lib/useStore'
 import { useApi } from '@/lib/useApi'
 import { useToast } from '@/lib/toast'
@@ -17,6 +17,7 @@ import { AreaChart, Av, DonutGauge, Ic, PLAT_MAP, PLAT_SHARE_COLOR, PLAT_SHARE_D
 import { EmptyState } from '@/components/States'
 import { MvpTgChannel } from '@/components/Mvp'
 import { CreatorKpiControls, CreatorKpiPanel } from '@/components/CreatorKpiPanel'
+import { PlanCategoryEditor, PlanCategoryReadOnlyList } from '@/components/PlanCategoryEditor'
 import { FEATURES } from '@/lib/flags'
 import { EditCreatorModal } from '@/components/EditCreatorModal'
 import { ParsingJobStatus } from '@/components/ParsingJobStatus'
@@ -35,12 +36,13 @@ function PlanSection({ c }: { c: Creator }) {
   const toast = useToast()
   const { user } = useAuth()
   const canEdit = user?.teamRole === 'owner' || user?.teamRole === 'manager'
+  const canListCategories = canEdit || user?.teamRole === 'curator'
   const { data: history, loading, error, reload } = useApi(() => getCreatorKpiHistory(c.id), [c.id])
   // Category administration is workspace-scoped and intentionally not queried
   // for curators; the server exposes their scoped KPI without edit metadata.
-  const { data: categories } = useApi(
-    () => canEdit ? getPlanCategories() : Promise.resolve([]),
-    [canEdit],
+  const { data: categories, reload: reloadCategories } = useApi(
+    () => canListCategories ? getPlanCategories() : Promise.resolve([]),
+    [canListCategories],
   )
   const [busy, setBusy] = useState(false)
 
@@ -50,7 +52,7 @@ function PlanSection({ c }: { c: Creator }) {
     setBusy(true)
     assignCreatorPlan(c.id, input)
       .then(() => {
-        toast.success(input.categoryId ? 'План назначен' : 'План снят')
+        toast.success('categoryId' in input ? (input.categoryId ? 'План назначен' : 'План снят') : 'Настройки назначения сохранены')
         reload()
       })
       .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось изменить план')))
@@ -68,6 +70,30 @@ function PlanSection({ c }: { c: Creator }) {
       .finally(() => setBusy(false))
   }
 
+  const createCategory = (input: PlanCategoryWriteInput) => {
+    setBusy(true)
+    createPlanCategory(input)
+      .then(() => {
+        toast.success('Категория KPI создана')
+        reloadCategories()
+        reload()
+      })
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось создать категорию KPI')))
+      .finally(() => setBusy(false))
+  }
+
+  const updateCategory = (id: string, input: PlanCategoryPatchInput) => {
+    setBusy(true)
+    updatePlanCategory(id, input)
+      .then(() => {
+        toast.success('Категория KPI сохранена')
+        reloadCategories()
+        reload()
+      })
+      .catch((e) => toast.error(safeApiErrorMessage(e instanceof ApiError ? e : undefined, 'Не удалось сохранить категорию KPI')))
+      .finally(() => setBusy(false))
+  }
+
   return (
     <div id="creator-kpi" style={{ scrollMarginTop: 16 }}>
       <CreatorKpiPanel
@@ -79,7 +105,7 @@ function PlanSection({ c }: { c: Creator }) {
         showMoney={canEdit}
       >
         {status && <CreatorKpiControls
-          key={`${status.planMonth}:${status.category?.id ?? 'none'}:${c.workStartedOn ?? ''}`}
+          key={`${status.planMonth}:${status.category?.id ?? 'none'}:${status.assignmentSettings?.fixedAmount ?? 'unknown'}:${status.assignmentSettings?.videoPlan ?? 'unknown'}:${status.assignmentSettings?.fixRequiresVideoPlan ?? 'unknown'}:${c.workStartedOn ?? ''}`}
           teamRole={user?.teamRole}
           status={status}
           categories={categories ?? []}
@@ -89,6 +115,18 @@ function PlanSection({ c }: { c: Creator }) {
           onWorkStartedOn={saveWorkStartedOn}
         />}
       </CreatorKpiPanel>
+      {canEdit && (
+        <div style={{ marginTop: 12 }}>
+          <PlanCategoryEditor
+            teamRole={user?.teamRole}
+            categories={categories ?? []}
+            busy={busy}
+            onCreate={createCategory}
+            onUpdate={updateCategory}
+          />
+        </div>
+      )}
+      <PlanCategoryReadOnlyList teamRole={user?.teamRole} categories={categories} />
     </div>
   )
 }
@@ -325,7 +363,7 @@ function AccountDepthModal({ accountId, title, onClose }: { accountId: string; t
   )
 }
 
-function AccountScheduleModal({ accountId, title, onClose }: { accountId: string; title: string; onClose: () => void }) {
+function AccountScheduleModal({ accountId, title, canEdit, onClose }: { accountId: string; title: string; canEdit: boolean; onClose: () => void }) {
   const toast = useToast()
   const { data, loading, error, reload } = useApi(() => getAccountSchedule(accountId), [accountId])
   const [draft, setDraft] = useState<Schedule | null>(null)
@@ -348,7 +386,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
     })
 
   const save = () => {
-    if (!s) return
+    if (!canEdit || !s) return
     if (s.frequency === 'weekly' && s.days.length === 0) {
       toast.error('Выберите хотя бы один день недели')
       return
@@ -364,6 +402,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
   }
 
   const reset = () => {
+    if (!canEdit) return
     setBusy(true)
     resetAccountSchedule(accountId)
       .then((inheritedRule) => {
@@ -411,7 +450,8 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
                 aria-pressed={s.enabled}
                 aria-label="Автоматический сбор"
                 className={'chip' + (s.enabled ? ' accent' : '')}
-                style={{ height: 26, fontSize: 11, cursor: 'pointer' }}
+                style={{ height: 26, fontSize: 11, cursor: canEdit ? 'pointer' : 'not-allowed' }}
+                disabled={!canEdit}
                 onClick={() => patch({ enabled: !s.enabled })}
               >
                 {s.enabled ? 'включён' : 'выключен'}
@@ -426,7 +466,7 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
                   ['manual', 'Вручную'],
                 ] as Array<[Schedule['frequency'], string]>
               ).map(([key, label]) => (
-                <button key={key} type="button" aria-pressed={s.frequency === key} className={s.frequency === key ? 'active' : ''} onClick={() => patch({ frequency: key })}>
+                <button key={key} type="button" aria-pressed={s.frequency === key} className={s.frequency === key ? 'active' : ''} disabled={!canEdit} onClick={() => patch({ frequency: key })}>
                   {label}
                 </button>
               ))}
@@ -440,7 +480,8 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
                     type="button"
                     aria-pressed={s.days.includes(day)}
                     className={'chip' + (s.days.includes(day) ? ' accent' : '')}
-                    style={{ height: 26, fontSize: 11, cursor: 'pointer' }}
+                    style={{ height: 26, fontSize: 11, cursor: canEdit ? 'pointer' : 'not-allowed' }}
+                    disabled={!canEdit}
                     onClick={() => toggleDay(day)}
                   >
                     {label}
@@ -454,16 +495,16 @@ function AccountScheduleModal({ accountId, title, onClose }: { accountId: string
                 <span style={{ fontSize: 13 }}>Время запуска <span className="muted" style={{ fontSize: 11 }}>· по Москве</span></span>
                 <label className="vsearch" style={{ width: 130, minWidth: 0 }}>
                   <span className="sr-only">Время запуска по Москве</span>
-                  <input type="time" value={s.time} onChange={(e) => patch({ time: e.target.value || '06:00' })} />
+                  <input type="time" value={s.time} disabled={!canEdit} onChange={(e) => patch({ time: e.target.value || '06:00' })} />
                 </label>
               </div>
             )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
-              <button className="btn sm ghost" disabled={busy || s.inherited} onClick={reset} title={s.inherited ? 'У площадки и так нет своего правила' : 'Вернуть правило пространства'}>
+              <button className="btn sm ghost" disabled={!canEdit || busy || s.inherited} onClick={reset} title={!canEdit ? 'Менять расписание может владелец или менеджер' : s.inherited ? 'У площадки и так нет своего правила' : 'Вернуть правило пространства'}>
                 Вернуть правило пространства
               </button>
-              <button className={'btn sm primary' + (busy ? ' is-loading' : '')} disabled={busy} onClick={save}>
+              <button className={'btn sm primary' + (busy ? ' is-loading' : '')} disabled={!canEdit || busy} onClick={save}>
                 Сохранить
               </button>
             </div>
@@ -487,6 +528,8 @@ export function AppProfile() {
   } : fetched
   const navigate = useNavigate()
   const toast = useToast()
+  const { user } = useAuth()
+  const canParse = canStartParsing(user?.teamRole)
   const [menuOpen, setMenuOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [accountMenu, setAccountMenu] = useState<string | null>(null)
@@ -603,6 +646,7 @@ export function AppProfile() {
   }
 
   const launchAccount = async (accountId: string, platform: Platform, targetUrls: readonly string[] = []) => {
+    if (!canParse) return false
     try {
       const job = await startParsing(accountId, { platform, targetUrls })
       setJobs((current) => ({ ...current, [job.id]: job }))
@@ -617,6 +661,7 @@ export function AppProfile() {
   }
 
   const launchAllAccounts = async () => {
+    if (!canParse) return
     setMenuOpen(false)
     if (!c.accounts?.length) {
       toast.error('У креатора нет активных площадок')
@@ -706,9 +751,9 @@ export function AppProfile() {
   return (
     <Shell active="creators">
       {editOpen && <EditCreatorModal c={c} onClose={() => setEditOpen(false)} onSaved={reloadCreator} />}
-      {schedFor && <AccountScheduleModal accountId={schedFor.id} title={schedFor.name} onClose={() => setSchedFor(null)} />}
+      {schedFor && <AccountScheduleModal accountId={schedFor.id} title={schedFor.name} canEdit={canParse} onClose={() => setSchedFor(null)} />}
       {depthFor && <AccountDepthModal accountId={depthFor.id} title={depthFor.name} onClose={() => setDepthFor(null)} />}
-      {targetFor && (
+      {canParse && targetFor && (
         <StartParsingModal
           platform={targetFor.platform}
           title={targetFor.title}
@@ -796,10 +841,12 @@ export function AppProfile() {
                 <>
                   <div onClick={() => setMenuOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                   <div className="fpop right" style={{ minWidth: 200 }}>
-                    <button className="fopt" onClick={launchAllAccounts}>
-                      <Ic n="refresh" size={14} />
-                      Запустить парсинг
-                    </button>
+                    {canParse && (
+                      <button className="fopt" onClick={launchAllAccounts}>
+                        <Ic n="refresh" size={14} />
+                        Запустить парсинг
+                      </button>
+                    )}
                     <button
                       className="fopt"
                       style={{ color: 'var(--bad)' }}
@@ -892,7 +939,7 @@ export function AppProfile() {
                 <ParsingJobStatus
                   key={job.id}
                   job={job}
-                  onRetry={account ? async (targetUrls) => { await launchAccount(account.id, account.platform, targetUrls) } : undefined}
+                  onRetry={canParse && account ? async (targetUrls) => { await launchAccount(account.id, account.platform, targetUrls) } : undefined}
                 />
               )
             })}
@@ -1058,13 +1105,15 @@ export function AppProfile() {
                           <>
                             <div onClick={() => setAccountMenu(null)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
                             <div className="fpop right" style={{ zIndex: 50, minWidth: 196 }}>
-                              <button className="fopt" onClick={() => {
-                                setAccountMenu(null)
-                                setTargetFor({ id: r.accountId, platform: r.p, title: `${PLAT_MAP[r.p].name} · @${r.nick.replace(/^@/, '')}` })
-                              }}>
-                                <Ic n="refresh" size={14} />
-                                Запустить парсинг
-                              </button>
+                              {canParse && (
+                                <button className="fopt" onClick={() => {
+                                  setAccountMenu(null)
+                                  setTargetFor({ id: r.accountId, platform: r.p, title: `${PLAT_MAP[r.p].name} · @${r.nick.replace(/^@/, '')}` })
+                                }}>
+                                  <Ic n="refresh" size={14} />
+                                  Запустить парсинг
+                                </button>
+                              )}
                               <button
                                 className="fopt"
                                 onClick={() => {
@@ -1193,10 +1242,10 @@ export function AppProfile() {
         truncated={Object.values(jobs).some((job) => job.truncated)}
         onRetry={() => setContentReload((value) => value + 1)}
         onPageChange={(offset) => setContentCursor({ creatorId: c.id, offset })}
-        onRefresh={async (item: CreatorContentItem) => {
+        onRefresh={canParse ? async (item: CreatorContentItem) => {
           if (!item.userBloggerId || !item.platform || !item.link) return
           await launchAccount(item.userBloggerId, item.platform, [item.link])
-        }}
+        } : undefined}
       />
 
       {/* ── История обновлений ──────────────────────────────────────────────── */}

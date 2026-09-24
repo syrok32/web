@@ -1,0 +1,86 @@
+name: smip-full-stack-e2e
+
+services:
+  client-migrate:
+    image: ${CLIENT_IMAGE:?Set CLIENT_IMAGE}
+    env_file:
+      - ${CLIENT_ENV_FILE:?Set CLIENT_ENV_FILE}
+    command: alembic -c app/db/postgres/alembic.ini upgrade head
+    restart: "no"
+
+  client-migrate-clickhouse:
+    image: ${CLIENT_IMAGE:?Set CLIENT_IMAGE}
+    env_file:
+      - ${CLIENT_ENV_FILE:?Set CLIENT_ENV_FILE}
+    command: python -m app.db.clickhouse.run_migrations
+    restart: "no"
+
+  client:
+    image: ${CLIENT_IMAGE:?Set CLIENT_IMAGE}
+    env_file:
+      - ${CLIENT_ENV_FILE:?Set CLIENT_ENV_FILE}
+    command: python -m app.__main__
+    ports:
+      - "${CLIENT_PORT:-8000}:${CLIENT_CONTAINER_PORT:-8000}"
+    depends_on:
+      client-migrate:
+        condition: service_completed_successfully
+      client-migrate-clickhouse:
+        condition: service_completed_successfully
+
+  client-outbox-worker:
+    image: ${CLIENT_IMAGE:?Set CLIENT_IMAGE}
+    env_file:
+      - ${CLIENT_ENV_FILE:?Set CLIENT_ENV_FILE}
+    command: python -m app.workers.outbox_worker
+    depends_on:
+      client-migrate:
+        condition: service_completed_successfully
+
+  client-parser-events-worker:
+    image: ${CLIENT_IMAGE:?Set CLIENT_IMAGE}
+    env_file:
+      - ${CLIENT_ENV_FILE:?Set CLIENT_ENV_FILE}
+    command: python -m app.workers.parser_events_worker
+    depends_on:
+      client-migrate:
+        condition: service_completed_successfully
+      client-migrate-clickhouse:
+        condition: service_completed_successfully
+
+  client-scheduler-worker:
+    image: ${CLIENT_IMAGE:?Set CLIENT_IMAGE}
+    env_file:
+      - ${CLIENT_ENV_FILE:?Set CLIENT_ENV_FILE}
+    command: python -m app.workers.scheduler_worker
+    depends_on:
+      client-migrate:
+        condition: service_completed_successfully
+
+  parser-migrate:
+    image: ${PARSER_IMAGE:?Set PARSER_IMAGE}
+    env_file:
+      - ${PARSER_ENV_FILE:?Set PARSER_ENV_FILE}
+    command: alembic -c app/db/postgres/alembic.ini upgrade head
+    restart: "no"
+
+  parser:
+    image: ${PARSER_IMAGE:?Set PARSER_IMAGE}
+    env_file:
+      - ${PARSER_ENV_FILE:?Set PARSER_ENV_FILE}
+    command: python -m app.workers.parse_worker
+    depends_on:
+      client:
+        condition: service_started
+      parser-migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: ${WEB_IMAGE:?Set WEB_IMAGE}
+    environment:
+      API_UPSTREAM: ${API_UPSTREAM:-http://client:8000}
+    ports:
+      - "${WEB_PORT:-5173}:${WEB_CONTAINER_PORT:-80}"
+    depends_on:
+      - client
+      - parser

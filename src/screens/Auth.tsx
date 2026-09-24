@@ -6,7 +6,7 @@ import { Fragment, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
-import { ApiError, apiLogin, apiManagerJoin, apiSignup, confirmPasswordReset, requestPasswordReset } from '@/api/client'
+import { ApiError, apiLogin, apiLogout, apiManagerJoin, apiSignup, confirmPasswordReset, requestPasswordReset } from '@/api/client'
 import { PARSE_PLATFORMS } from '@/data'
 import { ChromeSmip, Ic, Plat, PLAT_MAP, SmipLogo } from '@/components/ui'
 import { BrandBackdrop, PixelStar, PuzzleScene } from '@/components/Illustration'
@@ -16,6 +16,7 @@ import { parseLinks, store } from '@/data/store'
 import { useToast } from '@/lib/toast'
 import { safeApiErrorMessage } from '@/lib/safe-errors'
 import { safeInternalReturnPath } from '@/lib/safe-url'
+import { isSessionRestoreBlocked } from '@/lib/session'
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -31,6 +32,7 @@ export function AppLogin() {
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [logoutBlocked, setLogoutBlocked] = useState(() => isSessionRestoreBlocked())
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -63,6 +65,20 @@ export function AppLogin() {
           </div>
 
           <form style={{ marginTop: 40 }} onSubmit={submit}>
+            {logoutBlocked && (
+              <div role="alert" style={{ marginBottom: 18 }}>
+                <div>Сервер не подтвердил выход. Автовход на этом устройстве заблокирован, чтобы сессия не восстановилась незаметно.</div>
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true)
+                    void apiLogout().then(() => setLogoutBlocked(isSessionRestoreBlocked())).finally(() => setBusy(false))
+                  }}
+                >Повторить завершение сеанса</button>
+              </div>
+            )}
             <div className="field">
               <label>Email</label>
               <div className={'input' + (email ? ' filled' : '')}>

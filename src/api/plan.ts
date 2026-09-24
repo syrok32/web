@@ -36,6 +36,30 @@ export interface PlanCategory {
   isActive: boolean
 }
 
+export interface PlanCategoryWriteInput {
+  name: string
+  description?: string
+  progressMetric: PlanProgressMetric
+  planViews?: number | null
+  planVideos?: number | null
+  reachViewsMin?: number | null
+  reachViewsMax?: number | null
+  planClicks?: number | null
+  planCart?: number | null
+  planOrders?: number | null
+  planBuyouts?: number | null
+  kpiTiers?: BuyoutKpiTier[]
+  showViews?: boolean
+  showClicks?: boolean
+  showCart?: boolean
+  showOrders?: boolean
+  showBuyouts?: boolean
+}
+
+export interface PlanCategoryPatchInput extends Partial<PlanCategoryWriteInput> {
+  isActive?: boolean
+}
+
 export interface PlanStatus {
   creatorUserId: string | null
   planMonth: string
@@ -54,8 +78,10 @@ export interface PlanStatus {
   noPlan: boolean
   sourceStatus: KpiSourceStatus
   sourceWatermark: string | null
-  /** The Phase 7 API does not expose its closed-period cutoff yet. */
+  /** Latest closed source date included in the server calculation. */
   dataThrough: string | null
+  /** Calendar boundary used by the server for plan_day, pace, and closed-period actuals. */
+  closedPeriodEnd: string | null
   sourceReason: string | null
   clicks: number | null
   carts: number | null
@@ -65,6 +91,14 @@ export interface PlanStatus {
   bonusAmount?: number | null
   totalAmount?: number | null
   fixWithheldByVideoPlan?: boolean | null
+  /** Owner/manager-only editable snapshot; omitted for curator/creator responses. */
+  assignmentSettings?: PlanAssignmentSettings
+}
+
+export interface PlanAssignmentSettings {
+  fixedAmount: number
+  videoPlan: number
+  fixRequiresVideoPlan: boolean
 }
 
 interface BuyoutKpiTierDTO {
@@ -114,6 +148,8 @@ interface PlanStatusDTO {
   no_plan: boolean
   source_status: KpiSourceStatus
   source_watermark?: string | null
+  data_through?: string | null
+  closed_period_end?: string | null
   source_reason?: string | null
   clicks?: number | null
   carts?: number | null
@@ -123,6 +159,11 @@ interface PlanStatusDTO {
   bonus_amount?: number | null
   total_amount?: number | null
   fix_withheld_by_video_plan?: boolean | null
+  assignment_settings?: {
+    fixed_amount: number
+    video_plan: number
+    fix_requires_video_plan: boolean
+  } | null
 }
 
 const NOT_WIRED = [404, 405, 501]
@@ -183,7 +224,8 @@ const mapStatus = (dto: PlanStatusDTO): PlanStatus => ({
   noPlan: dto.no_plan,
   sourceStatus: dto.source_status,
   sourceWatermark: dto.source_watermark ?? null,
-  dataThrough: null,
+  dataThrough: dto.data_through ?? null,
+  closedPeriodEnd: dto.closed_period_end ?? null,
   sourceReason: dto.source_reason ?? null,
   clicks: dto.clicks ?? null,
   carts: dto.carts ?? null,
@@ -193,32 +235,62 @@ const mapStatus = (dto: PlanStatusDTO): PlanStatus => ({
   ...('bonus_amount' in dto ? { bonusAmount: dto.bonus_amount ?? null } : {}),
   ...('total_amount' in dto ? { totalAmount: dto.total_amount ?? null } : {}),
   ...('fix_withheld_by_video_plan' in dto ? { fixWithheldByVideoPlan: dto.fix_withheld_by_video_plan ?? null } : {}),
+  ...(dto.assignment_settings ? {
+    assignmentSettings: {
+      fixedAmount: dto.assignment_settings.fixed_amount,
+      videoPlan: dto.assignment_settings.video_plan,
+      fixRequiresVideoPlan: dto.assignment_settings.fix_requires_video_plan,
+    },
+  } : {}),
 })
 
 export const getPlanCategories = (): Promise<PlanCategory[] | null> =>
   optional(async () => (await http<{ items: PlanCategoryDTO[] }>('/workspace/plan-categories')).items.map(mapCategory))
 
-export const createPlanCategory = async (input: {
-  name: string
-  description?: string
-  progressMetric: PlanProgressMetric
-  planViews?: number
-  planVideos?: number
-}): Promise<PlanCategory> => mapCategory(await http<PlanCategoryDTO>('/workspace/plan-categories', {
+const tierBody = (tier: BuyoutKpiTier) => ({
+  level: tier.level,
+  threshold_from: tier.thresholdFrom,
+  threshold_to: tier.thresholdTo,
+  rate: tier.rate,
+})
+
+export const createPlanCategory = async (input: PlanCategoryWriteInput): Promise<PlanCategory> => mapCategory(await http<PlanCategoryDTO>('/workspace/plan-categories', {
   method: 'POST',
   body: JSON.stringify({
     name: input.name.trim(), description: input.description ?? '', progress_metric: input.progressMetric,
     plan_views: input.planViews ?? null, plan_videos: input.planVideos ?? null,
+    reach_views_min: input.reachViewsMin ?? null, reach_views_max: input.reachViewsMax ?? null,
+    plan_clicks: input.planClicks ?? null, plan_cart: input.planCart ?? null,
+    plan_orders: input.planOrders ?? null, plan_buyouts: input.planBuyouts ?? null,
+    kpi_tiers: (input.kpiTiers ?? []).map(tierBody),
+    show_views: input.showViews ?? true, show_clicks: input.showClicks ?? true,
+    show_cart: input.showCart ?? true, show_orders: input.showOrders ?? true,
+    show_buyouts: input.showBuyouts ?? true,
   }),
 }))
 
 export const updatePlanCategory = async (
   id: string,
-  patch: { name?: string; description?: string; isActive?: boolean },
+  patch: PlanCategoryPatchInput,
 ): Promise<PlanCategory> => {
   const body: Record<string, unknown> = {}
   if (patch.name !== undefined) body.name = patch.name.trim()
   if (patch.description !== undefined) body.description = patch.description
+  if (patch.progressMetric !== undefined) body.progress_metric = patch.progressMetric
+  if (patch.planViews !== undefined) body.plan_views = patch.planViews
+  if (patch.planVideos !== undefined) body.plan_videos = patch.planVideos
+  if (patch.reachViewsMin !== undefined) body.reach_views_min = patch.reachViewsMin
+  if (patch.reachViewsMax !== undefined) body.reach_views_max = patch.reachViewsMax
+  if (patch.planClicks !== undefined) body.plan_clicks = patch.planClicks
+  if (patch.planCart !== undefined) body.plan_cart = patch.planCart
+  if (patch.planOrders !== undefined) body.plan_orders = patch.planOrders
+  if (patch.planBuyouts !== undefined) body.plan_buyouts = patch.planBuyouts
+  if (patch.kpiTiers !== undefined) body.kpi_tiers = patch.kpiTiers.map(tierBody)
+  if (patch.showViews !== undefined) body.show_views = patch.showViews
+  if (patch.showClicks !== undefined) body.show_clicks = patch.showClicks
+  if (patch.showCart !== undefined) body.show_cart = patch.showCart
+  if (patch.showOrders !== undefined) body.show_orders = patch.showOrders
+  if (patch.showBuyouts !== undefined) body.show_buyouts = patch.showBuyouts
   if (patch.isActive !== undefined) body.is_active = patch.isActive
   return mapCategory(await http<PlanCategoryDTO>(`/workspace/plan-categories/${encodeURIComponent(id)}`, {
     method: 'PATCH', body: JSON.stringify(body),
@@ -240,18 +312,17 @@ export const getMyKpi = (month?: string): Promise<PlanStatus | null> =>
   optional(async () => mapStatus(await http<PlanStatusDTO>(`/creator/kpi${query(month)}`)))
 
 export interface PlanAssignmentInput {
-  categoryId: string | null
-  month?: string
+  categoryId?: string | null
+  month?: string | null
   fixedAmount?: number | null
   videoPlan?: number | null
   fixRequiresVideoPlan?: boolean | null
 }
 
 export const assignCreatorPlan = async (creatorId: string, input: PlanAssignmentInput): Promise<PlanStatus> => {
-  const body: Record<string, unknown> = {
-    category_id: input.categoryId,
-    month: input.month ?? null,
-  }
+  const body: Record<string, unknown> = {}
+  if (input.categoryId !== undefined) body.category_id = input.categoryId
+  if (input.month !== undefined) body.month = input.month
   if (input.fixedAmount !== undefined) body.fixed_amount = input.fixedAmount
   if (input.videoPlan !== undefined) body.video_plan = input.videoPlan
   if (input.fixRequiresVideoPlan !== undefined) body.fix_requires_video_plan = input.fixRequiresVideoPlan

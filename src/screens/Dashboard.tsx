@@ -137,7 +137,7 @@ function TopByDay({
   // current top by real views (honest) rather than fabricated per-day figures.
   const vids = videos
     .filter((vd) => vd.pl !== null && plats.includes(vd.pl))
-    .sort((a, b) => b.views - a.views)
+    .sort((a, b) => (b.views ?? Number.NEGATIVE_INFINITY) - (a.views ?? Number.NEGATIVE_INFINITY))
     .slice(0, 5)
   const crs = creators
     .filter((c) => c.plats.some((p) => plats.includes(p)) && (curator === 'all' || c.curator === curator) && (tags.length === 0 || c.tags.some((t) => tags.includes(t))))
@@ -214,7 +214,7 @@ function TopByDay({
               Топ роликов
             </div>
             <div className="muted" style={{ fontSize: 11 }}>
-              {fmt(vids.reduce((s, v) => s + v.views, 0))} просмотров
+              {vids.some((video) => video.views == null) ? '—' : fmt(vids.reduce((sum, video) => sum + (video.views ?? 0), 0))} просмотров
             </div>
           </div>
           {vids.length === 0 ? (

@@ -88,6 +88,7 @@ export function navForUser(user: SessionUser | null): NavGroup[] {
 
 /** Роли, которым открыт маршрут кабинета; по умолчанию — все сотрудники. */
 export function rolesForPath(path: string): TeamRole[] {
+  if (path === '/app/creators/add' || path.startsWith('/app/creators/add/')) return LEADS
   for (const g of NAV_GROUPS) for (const it of g.items) if (path === it.to || path.startsWith(it.to + '/')) return it.roles
   if (path.startsWith('/app/billing')) return ['owner']
   return STAFF

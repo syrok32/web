@@ -20,6 +20,7 @@ import { parseWbArticles } from '@/lib/wb'
 import type { ParsingStatus, WbMode } from '@/data/types'
 import { isTerminalParsingJob, parsingErrorMessage, type ParsingJob } from '@/lib/parsing-workflow'
 import { safeApiErrorMessage } from '@/lib/safe-errors'
+import { canStartParsing, useAuth } from '@/lib/auth'
 
 /** YYYY-MM-DD для <input type="date"> (локальная дата, без сдвига в UTC) */
 const isoDate = (d: Date): string =>
@@ -152,6 +153,8 @@ function AddModalFrame({
 export function AppAddName() {
   const navigate = useNavigate()
   const toast = useToast()
+  const { user } = useAuth()
+  const canParse = canStartParsing(user?.teamRole)
   const draft = useStore(() => store.getDraft())
   const [step, setStep] = useState<1 | 2>(1)
   // Шаг 2: WB-секция сворачиваемая (Команда/Сбор всегда открыты — по дизайну)
@@ -171,7 +174,7 @@ export function AppAddName() {
 
   const parsed = parseLinks(draft.url)
   const recognized = parsed.filter((p) => p.platform)
-  const canSubmit = recognized.length > 0 && recognized.length === parsed.length && recognized.length <= 20 && !submitting
+  const canSubmit = canParse && recognized.length > 0 && recognized.length === parsed.length && recognized.length <= 20 && !submitting
   const now = new Date()
   const todayIso = isoDate(now)
   // input[type=date] понимает только YYYY-MM-DD — раньше сюда клали DD.MM.YYYY и поле было пустым
@@ -186,7 +189,7 @@ export function AppAddName() {
     : wbKeywords.trim() ? 'настроено' : 'Не настроено'
 
   const submit = async () => {
-    if (!canSubmit) return
+    if (!canParse || !canSubmit) return
     setSubmitting(true)
     const parsedKws = wbKeywords.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
     store.setDraft({ wbKeywords: parsedKws, wbMode })
@@ -534,6 +537,8 @@ export function AppAddParsing() {
   const navigate = useNavigate()
   const location = useLocation()
   const toast = useToast()
+  const { user } = useAuth()
+  const canParse = canStartParsing(user?.teamRole)
   // F20: опрашиваем GET /creators/{id} каждые 5 с, пока все аккаунты не done/error,
   // максимум 3 минуты — дальше честно говорим, что сбор идёт дольше обычного.
   const [created, setCreated] = useState(() => store.getLastCreated())
@@ -664,7 +669,7 @@ export function AppAddParsing() {
                   <ParsingJobStatus
                     key={job.id}
                     job={job}
-                    onRetry={account ? async (targetUrls) => {
+                    onRetry={canParse && account ? async (targetUrls) => {
                       try {
                         const retried = await startParsing(account.id, { platform: account.platform, targetUrls })
                         setJobs((current) => [retried, ...current])

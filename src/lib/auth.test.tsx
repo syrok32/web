@@ -9,7 +9,7 @@ vi.mock('@/api/client', () => ({
 
 import { apiRestoreSession } from '@/api/client'
 import { publishSessionUser } from './session'
-import { AuthProvider, RequireAuth, RequirePortal, RequireRole, useAuth } from './auth'
+import { AuthProvider, canStartParsing, RequireAuth, RequirePortal, RequireRole, useAuth } from './auth'
 
 const owner = {
   id: 'owner-1',
@@ -170,6 +170,15 @@ describe('AuthProvider and guards', () => {
     await act(async () => publishSessionUser({ ...owner, teamRole: 'curator' }))
 
     expect(screen.getByText('curator')).toBeInTheDocument()
+  })
+})
+
+describe('paid parsing permissions', () => {
+  it('allows only workspace owners and managers to start paid parsing', () => {
+    expect(canStartParsing('owner')).toBe(true)
+    expect(canStartParsing('manager')).toBe(true)
+    expect(canStartParsing('curator')).toBe(false)
+    expect(canStartParsing(undefined)).toBe(false)
   })
 })
 

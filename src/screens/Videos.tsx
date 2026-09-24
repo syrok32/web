@@ -159,7 +159,7 @@ export function AppVideos() {
   const num = (id: 'views' | 'likes' | 'comments' | 'shares', label: string): DataColumn<VideoRow> => ({
     id,
     header: label,
-    accessorFn: (v: VideoRow) => v[id],
+    accessorFn: (v: VideoRow) => v[id] ?? Number.NEGATIVE_INFINITY,
     cell: ({ row }) => <span style={{ fontWeight: id === 'views' ? 600 : 400 }}>{fmtFull(row.original[id])}</span>,
     sortDescFirst: true,
     meta: { label, numeric: true },

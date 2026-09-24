@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiLogin, apiLogout, apiRestoreSession, getCreators, http } from './client'
-import { clearSession, getToken, setToken, subscribeSessionUser } from '@/lib/session'
+import { clearSession, getToken, isSessionRestoreBlocked, setToken, subscribeSessionUser, unblockSessionRestore } from '@/lib/session'
 import { store } from '@/data/store'
 
 const authUser = (role: 'owner' | 'manager' | 'curator' | 'creator') => ({
@@ -23,6 +23,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 describe('authenticated client session flow', () => {
   beforeEach(() => {
     localStorage.clear()
+    unblockSessionRestore()
     clearSession()
   })
 
@@ -270,13 +271,35 @@ describe('authenticated client session flow', () => {
     otherTab.close()
   })
 
-  it('clears memory even when logout fails', async () => {
+  it('blocks automatic cookie restore when server logout fails', async () => {
     setToken('secret')
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    let calls = 0
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      calls += 1
+      if (calls === 1) throw new Error('offline')
+      return String(input).endsWith('/auth/refresh')
+        ? json({ access_token: 'restored-token', user: authUser('owner') })
+        : json(authUser('owner'))
+    })
+    vi.stubGlobal('fetch', fetchMock)
 
     await apiLogout()
+    const restored = await apiRestoreSession()
 
     expect(getToken()).toBeNull()
+    expect(restored).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(isSessionRestoreBlocked()).toBe(true)
+  })
+
+  it('keeps the restore block after a rejected logout response', async () => {
+    setToken('secret')
+    vi.stubGlobal('fetch', vi.fn(async () => json({ detail: 'unavailable' }, 503)))
+
+    await expect(apiLogout()).resolves.toBe(false)
+
+    expect(getToken()).toBeNull()
+    expect(isSessionRestoreBlocked()).toBe(true)
   })
 
   it('invalidates memory before a slow logout request settles', async () => {
@@ -290,6 +313,7 @@ describe('authenticated client session flow', () => {
     await vi.waitFor(() => expect(resolveLogout).toBeTypeOf('function'))
     resolveLogout(new Response(null, { status: 204 }))
     await logout
+    expect(isSessionRestoreBlocked()).toBe(false)
   })
 
   it('sends the current bearer on logout and broadcasts no session data', async () => {
@@ -307,6 +331,7 @@ describe('authenticated client session flow', () => {
       headers: { Authorization: 'Bearer secret' },
     }))
     expect(messages).toEqual([{ type: 'logout' }])
+    expect(isSessionRestoreBlocked()).toBe(false)
     expect(JSON.stringify(messages)).not.toContain('secret')
     observer.close()
   })

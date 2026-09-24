@@ -37,11 +37,14 @@ import {
 } from '@/lib/parsing-workflow'
 import {
   clearSession,
+  blockSessionRestore,
   getSessionEpoch,
+  isSessionRestoreBlocked,
   getToken,
   publishSessionUser,
   setTokenIfSessionCurrent,
   startSession,
+  unblockSessionRestore,
 } from '@/lib/session'
 import { safeAccountErrorMessage, safeApiErrorMessage, safeProviderIssueMessage } from '@/lib/safe-errors'
 
@@ -624,11 +627,11 @@ function mapContent(v: ContentDTO, idx?: BloggerIndex): Video {
     pl: videoPlatform(src, v.link),
     link: v.link || undefined,
     isRemix: v.is_remix ?? false,
-    views: v.views ?? 0,
+    views: v.views,
     likes: v.likes ?? 0,
     comments: v.comments ?? 0,
     shares: v.shares ?? 0,
-    er: erPct(v.views ?? 0, v.likes, v.comments, v.shares),
+    er: v.views == null ? '—' : erPct(v.views, v.likes, v.comments, v.shares),
     dur: '',
     d: v.content_date,
     status: 'ok',
@@ -995,11 +998,11 @@ function mapAllVideoRow(v: ContentDTO, idx?: BloggerIndex): AllVideoRow {
     art: v.article ?? '',
     prod: v.article ?? '',
     cur: src?.curator ?? '',
-    views: v.views ?? 0,
+    views: v.views,
     likes: v.likes ?? 0,
     com: v.comments ?? 0,
     shares: v.shares ?? 0,
-    er: erPct(v.views ?? 0, v.likes, v.comments, v.shares),
+    er: v.views == null ? '—' : erPct(v.views, v.likes, v.comments, v.shares),
     status: 'ok',
   }
 }
@@ -1559,6 +1562,10 @@ function mapUser(u: AuthUserDTO): SessionUser {
 
 /** Restore a reload from the HttpOnly cookie, then trust the current `/me` role. */
 export async function apiRestoreSession(): Promise<SessionUser | null> {
+  if (isSessionRestoreBlocked()) {
+    clearSession()
+    return null
+  }
   const bootstrapEpoch = getSessionEpoch()
   const refreshed = await getRefreshResult()
   if (!refreshed) {
@@ -1634,19 +1641,22 @@ export async function apiCreatorLogin(login: string, password: string): Promise<
 // Вход креатора по коду (/portal/token-login) удалён на бэкенде: креатор входит по email и паролю,
 // заданным при принятии инвайта (apiLogin).
 
-/** POST /auth/logout (best-effort) then clear the local session/token. */
-export async function apiLogout(): Promise<void> {
+/** POST /auth/logout while a non-secret tombstone blocks cookie restoration. */
+export async function apiLogout(): Promise<boolean> {
   const token = getToken()
-  clearSession()
+  blockSessionRestore()
   broadcastAuth('logout')
   try {
-    await coordinatedAuthMutation(() => fetch(`${API_BASE}/auth/logout`, {
+    const response = await coordinatedAuthMutation(() => fetch(`${API_BASE}/auth/logout`, {
         method: 'POST',
         credentials: 'include',
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      }).then(() => undefined))
+      }))
+    if (!response.ok) return false
+    unblockSessionRestore()
+    return true
   } catch {
-    /* the local session was already invalidated synchronously */
+    return false
   }
 }
 

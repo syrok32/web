@@ -2,11 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { apiLogout, apiRestoreSession } from '@/api/client'
-import { clearSession, getToken, subscribeSession, subscribeSessionUser } from '@/lib/session'
+import { blockSessionRestore, getToken, subscribeSession, subscribeSessionUser } from '@/lib/session'
 
 export type AuthRole = 'team' | 'creator'
 export type TeamRole = 'owner' | 'manager' | 'curator'
 export type AuthStatus = 'checking' | 'authenticated' | 'anonymous'
+
+/** Paid parsing and recurring collection mutations are restricted server-side to workspace leads. */
+export const canStartParsing = (role: TeamRole | undefined): boolean => role === 'owner' || role === 'manager'
 
 export interface SessionUser {
   id?: string
@@ -70,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined' || typeof window.BroadcastChannel === 'undefined') return
     const channel = new window.BroadcastChannel('smip-auth')
     channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
-      if (event.data?.type === 'logout') clearSession()
+      if (event.data?.type === 'logout') blockSessionRestore()
       if (event.data?.type === 'session-refreshed' && getToken() === null) {
         const restoreRevision = ++sessionRevision.current
         setStatus('checking')

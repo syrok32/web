@@ -32,7 +32,7 @@ export function AiAnalysisModal({ v, onClose }: { v: Video; onClose: () => void 
   const connected = useStore(() => store.getBilling().dataLens)
 
   const er = erNum(v.er)
-  const score = clamp(Math.round(48 + er * 2.4 + v.views / 60000), 12, 98)
+  const score = v.views == null ? null : clamp(Math.round(48 + er * 2.4 + v.views / 60000), 12, 98)
   const hook = clamp(Math.round(55 + er * 1.6), 20, 99)
   const retention = clamp(Math.round(34 + er * 1.2), 10, 92)
   const ctaStrong = er >= 10
@@ -93,9 +93,9 @@ export function AiAnalysisModal({ v, onClose }: { v: Video; onClose: () => void 
           <>
             {/* Score + hook/CTA/retention */}
             <div style={{ display: 'flex', gap: 18, alignItems: 'center', padding: '16px 18px', borderRadius: 14, border: '1px solid var(--line)', background: 'var(--fill-1)' }}>
-              <Ring score={score} />
+              {score == null ? <span className="muted" style={{ fontSize: 22 }}>—</span> : <Ring score={score} />}
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>Viral score · {score >= 80 ? 'высокий' : score >= 60 ? 'хороший' : 'средний'}</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>Viral score · {score == null ? 'недоступен' : score >= 80 ? 'высокий' : score >= 60 ? 'хороший' : 'средний'}</div>
                 <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
                   Оценка вирального потенциала по хуку, удержанию и вовлечению (ER {v.er}).
                 </div>

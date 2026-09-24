@@ -419,6 +419,17 @@ button {
     grid-template-columns: 1fr !important;
   }
 
+  .phase10-kpi-tier-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .phase10-kpi-tier-grid input,
+  .phase10-kpi-tier-grid button {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
   .phase7-kpi-panel,
   .phase7-kpi-controls,
   .phase7-kpi-controls input,

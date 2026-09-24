@@ -501,6 +501,8 @@ migrate      : alembic -c app/db/alembic.ini upgrade head
 | `npm run preview` | Предпросмотр прод-сборки. **Прокси `/api-v2` в preview не работает** — он объявлен только в `server`, для preview нужен `VITE_API_BASE=http://localhost:8000/api-v2` при сборке. |
 | `npm run typecheck` | Только `tsc --noEmit`. |
 | `npm run test:e2e` | Playwright (`e2e/clickthrough.spec.ts`, `live.spec.ts`, `smoke.spec.ts`), проект `chromium`, viewport 1440×900. `webServer` сам поднимет `npm run dev` и переиспользует уже запущенный. |
+| `npm run test:e2e:offline` | Hermetic Playwright: все `/api-v2/**` перехвачены, живой backend/provider не используется. Это обязательный PR-гейт. |
+| `npm run test:e2e:full-stack` | Opt-in Playwright против уже поднятого согласованного web + client + parser; API не перехватывается. Требует `FULL_STACK_ENABLED=1` и отдельные staging credentials. |
 | `npm run test:e2e:ui` | То же в UI-режиме. |
 
 `tsconfig.json`: `strict: true`, `noUnusedLocals: false`, `noUnusedParameters: false`,
@@ -509,6 +511,57 @@ migrate      : alembic -c app/db/alembic.ini upgrade head
 
 Зависимости — три рантайм-пакета: `react`, `react-dom`, `react-router-dom`.
 UI-библиотек нет принципиально; новые npm-зависимости в проект не добавляются.
+
+### Opt-in full-stack Playwright
+
+Основной CI остаётся hermetic. Сквозной прогон включается только вручную и должен
+работать на изолированных данных: он создаёт креатора и запускает настоящий parser job,
+поэтому может расходовать provider quota. `playwright.full-stack.config.ts` намеренно не
+подключает `page.route` и не содержит credentials.
+
+Для уже поднятого стенда:
+
+```bash
+FULL_STACK_ENABLED=1 \
+FULL_STACK_BASE_URL=https://smip-e2e.example.test \
+FULL_STACK_OWNER_EMAIL="$STAGING_OWNER_EMAIL" \
+FULL_STACK_OWNER_PASSWORD="$STAGING_OWNER_PASSWORD" \
+FULL_STACK_CREATOR_PROFILE_URL="$STAGING_PROFILE_URL" \
+npm run test:e2e:full-stack
+```
+
+Для image-based orchestration используйте `scripts/run-full-stack-e2e.sh`. Обязательны
+`WEB_IMAGE`, `CLIENT_IMAGE`, `PARSER_IMAGE`, `CLIENT_ENV_FILE`, `PARSER_ENV_FILE` и
+переменные Playwright выше. Env-файлы должны поступать из secret store и не коммититься.
+Образы client/parser обязаны включать нужные миграции, workers и доступ к изолированным
+Postgres/ClickHouse/RabbitMQ; `docker-compose.full-stack.yml` является переносимым hook,
+а не хранилищем инфраструктурных паролей.
+
+Перед запуском `scripts/validate-full-stack-env.mjs` проверяет оба env-файла без вывода
+их значений. `ENV`, имена PostgreSQL/ClickHouse и RabbitMQ vhost должны явно указывать
+на изолированный test/e2e-контур; `prod`, `production`, `default` и общий vhost `/`
+отклоняются. Parser допускается только в `EXTERNAL_API_MODE=fixture` без provider
+credentials либо в `canary` с явным `EXTERNAL_API_CANARY_DAILY_LIMIT=1..10` — это
+пер-провайдерный лимит на московские сутки. Unrestricted production mode запрещён.
+`FULL_STACK_BASE_URL` также fail-closed: только HTTP(S) origin без credentials/path,
+на loopback либо hostname с явной меткой `e2e`/`test`/`fixture`/`canary`/`ci`.
+
+GitHub workflow `Full-stack E2E (opt-in)` запускается только через `workflow_dispatch` в
+защищённом environment `full-stack-e2e`. Имена образов берутся из protected variables
+`FULL_STACK_WEB_IMAGE`, `FULL_STACK_CLIENT_IMAGE`, `FULL_STACK_PARSER_IMAGE` и URL из
+`FULL_STACK_BASE_URL`; каждый
+образ обязан быть immutable digest из namespace `FULL_STACK_IMAGE_PREFIX`. Workflow ожидает secrets `FULL_STACK_OWNER_EMAIL`,
+`FULL_STACK_OWNER_PASSWORD`, `FULL_STACK_CREATOR_PROFILE_URL`,
+`FULL_STACK_CLIENT_ENV_B64`, `FULL_STACK_PARSER_ENV_B64` и, для private registry,
+`CONTAINER_REGISTRY_*`.
+
+Authenticated full-stack run отключает trace, video и screenshots. Storage state,
+распакованные env-файлы и временный Docker config удаляются до любых artifact actions;
+при падении публикуется только summary с run id, commit SHA и итоговым статусом.
+
+Локально в рамках Phase 10 этот сквозной тест не запускался: coordinated stack и
+provider credentials не предоставлены. Его PASS должен быть зафиксирован отдельным
+staging run, а не имитироваться offline-перехватами.
 
 ### Парсер
 

@@ -13,6 +13,8 @@ let sessionEpoch = 0
 const listeners = new Set<SessionListener>()
 const userListeners = new Set<SessionUserListener>()
 const LEGACY_STORAGE_KEYS = ['smip-token-v1', 'smip-session-v1'] as const
+const LOGOUT_BLOCK_KEY = 'smip-logout-pending-v1'
+let memoryLogoutBlock = false
 
 function clearLegacyStorage(): void {
   if (typeof localStorage === 'undefined') return
@@ -39,6 +41,7 @@ export function getSessionEpoch(): number {
 }
 
 export function startSession(token: string): void {
+  unblockSessionRestore()
   sessionEpoch += 1
   store.clearSessionData()
   setToken(token)
@@ -55,6 +58,41 @@ export function clearSession(): void {
   clearLegacyStorage()
   store.clearSessionData()
   setToken(null)
+}
+
+/**
+ * A logout request clears the access token immediately, but its refresh cookie
+ * can only be revoked by the server. This non-secret tombstone prevents a
+ * failed request from silently restoring that cookie on reload.
+ */
+export function blockSessionRestore(): void {
+  memoryLogoutBlock = true
+  try {
+    localStorage.setItem(LOGOUT_BLOCK_KEY, '1')
+  } catch {
+    // The in-memory block remains fail-closed when storage is unavailable.
+  }
+  clearSession()
+}
+
+export function unblockSessionRestore(): void {
+  memoryLogoutBlock = false
+  try {
+    localStorage.removeItem(LOGOUT_BLOCK_KEY)
+  } catch {
+    // Nothing else is persisted; a successful explicit login still unblocks memory.
+  }
+}
+
+export function isSessionRestoreBlocked(): boolean {
+  if (memoryLogoutBlock) return true
+  try {
+    return localStorage.getItem(LOGOUT_BLOCK_KEY) === '1'
+  } catch {
+    // With an unreadable durable tombstone we cannot prove that the refresh
+    // cookie was revoked, so automatic restore must remain fail-closed.
+    return true
+  }
 }
 
 export function subscribeSession(listener: SessionListener): () => void {

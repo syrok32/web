@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:e2e:offline": "E2E_OFFLINE=1 playwright test",
+    "test:e2e:full-stack": "playwright test --config=playwright.full-stack.config.ts",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
@@ -28,7 +29,8 @@
     "lucide-react": "^1.45.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "react-router-dom": "^6.30.6",
+    "react-router": "7.18.4",
+    "react-router-dom": "7.18.4",
     "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {

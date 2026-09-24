@@ -56,6 +56,8 @@ test('creator sees an honest unavailable KPI state on a 390px viewport', async (
         no_plan: true,
         source_status: 'unavailable',
         source_watermark: null,
+        data_through: null,
+        closed_period_end: '2026-09-23',
         source_reason: 'attribution_ambiguous',
         clicks: null,
         carts: null,
@@ -71,7 +73,8 @@ test('creator sees an honest unavailable KPI state on a 390px viewport', async (
   const kpi = page.getByRole('region', { name: 'KPI креатора' })
   await expect(kpi).toBeVisible()
   await expect(kpi.getByRole('status')).toContainText('Атрибуция неоднозначна')
-  await expect(page.getByText('Дата среза не передана API')).toBeVisible()
+  await expect(page.getByText(/Подтверждённая дата источника не передана API/)).toBeVisible()
+  await expect(page.getByText(/Закрытый период по 2026-09-23/)).toBeVisible()
   await expect(page.getByRole('list', { name: 'Динамика KPI за 12 месяцев' }).getByRole('listitem')).toHaveCount(12)
   await expect(page.getByText('Вознаграждение')).toHaveCount(0)
   expect(requestedPaths.some((path) => path.endsWith('/workspace/creator-kpi'))).toBe(false)

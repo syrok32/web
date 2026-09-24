@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CREATORS, VIDEOS } from '@/data'
 import { store } from '@/data/store'
-import { clearSession, getToken, setToken, startSession, subscribeSession } from './session'
+import { blockSessionRestore, clearSession, getToken, isSessionRestoreBlocked, setToken, startSession, subscribeSession, unblockSessionRestore } from './session'
 
 describe('memory-only session', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
+    unblockSessionRestore()
     clearSession()
   })
 
@@ -50,5 +51,29 @@ describe('memory-only session', () => {
     expect(store.getVideos()).toEqual([])
     expect(store.getLastParsedAt()).toBeNull()
     expect(store.getQuota()).toMatchObject({ used: 0, limit: 0, remaining: 0 })
+  })
+
+  it('persists only a non-secret logout tombstone and explicit login clears it', () => {
+    setToken('secret-access-token')
+
+    blockSessionRestore()
+
+    expect(getToken()).toBeNull()
+    expect(isSessionRestoreBlocked()).toBe(true)
+    expect(Object.values(localStorage)).not.toContain('secret-access-token')
+
+    startSession('new-access-token')
+    expect(isSessionRestoreBlocked()).toBe(false)
+    expect(getToken()).toBe('new-access-token')
+  })
+
+  it('fails closed when browser storage cannot be read', () => {
+    unblockSessionRestore()
+    const getItem = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+      throw new DOMException('storage disabled', 'SecurityError')
+    })
+
+    expect(isSessionRestoreBlocked()).toBe(true)
+    getItem.mockRestore()
   })
 })

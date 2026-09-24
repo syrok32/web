@@ -15,7 +15,7 @@ describe('PlanStatusCard accessibility', () => {
       },
       progressMetric: 'views', planValue: 100, actualValue: 42, progressPct: 42,
       creatorUserId: 'creator-1', requestedProgressMetric: 'views', effectiveProgressMetric: 'views',
-      fallbackReason: null, sourceStatus: 'available', sourceWatermark: null, dataThrough: null,
+      fallbackReason: null, sourceStatus: 'available', sourceWatermark: null, dataThrough: null, closedPeriodEnd: null,
       sourceReason: null, clicks: null, carts: null, orders: null, buyouts: null,
       zone: 'green', noPlan: false,
     }} />)

@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { fmtFull } from '@/lib/format'
 import { useApi } from '@/lib/useApi'
 import { ApiError, deleteCreatorApi, getArchivedCreators, getCreator, getCreators, getCuratorOptions, MutationCommittedError, restoreCreatorApi, startParsing, updateCreatorApi } from '@/api/client'
-import { useAuth } from '@/lib/auth'
+import { canStartParsing, useAuth } from '@/lib/auth'
 import { Shell, Topstrip } from '@/components/Shell'
 import { Av, Ic, ParseStatus, Plat } from '@/components/ui'
 import { FB_PARSE, FB_PLATFORM, FilterBar, fbCuratorOpts, fbTagOpts, filterCreators } from '@/components/Filters'
@@ -97,7 +97,7 @@ function CuratorCell({ c, curators, onChanged }: { c: Creator; curators: Array<{
 }
 
 // ── Per-row ⋯ actions menu ────────────────────────────────────────────────────
-function RowMenu({ c, onNavigate, onEdit, onChanged }: { c: Creator; onNavigate: () => void; onEdit: () => void; onChanged: () => void }) {
+function RowMenu({ c, canParse, onNavigate, onEdit, onChanged }: { c: Creator; canParse: boolean; onNavigate: () => void; onEdit: () => void; onChanged: () => void }) {
   const [open, setOpen] = useState(false)
   const toast = useToast()
 
@@ -124,7 +124,7 @@ function RowMenu({ c, onNavigate, onEdit, onChanged }: { c: Creator; onNavigate:
               <Ic n="edit" size={14} />
               Редактировать
             </button>
-            <button
+            {canParse && <button
               className="fopt"
               onClick={async () => {
                 setOpen(false)
@@ -148,7 +148,7 @@ function RowMenu({ c, onNavigate, onEdit, onChanged }: { c: Creator; onNavigate:
             >
               <Ic n="refresh" size={14} />
               Запустить парсинг
-            </button>
+            </button>}
             <button
               className="fopt"
               style={{ color: 'var(--bad)' }}
@@ -225,6 +225,7 @@ export function AppCreators() {
   // Владелец видит всё пространство; менеджер и куратор — только закреплённых
   // за ними креаторов (ADR-004). От этого зависит заголовок и пустое состояние.
   const { user } = useAuth()
+  const canParse = canStartParsing(user?.teamRole)
   const scoped = user?.teamRole === 'manager' || user?.teamRole === 'curator'
     // Архив — это тот же список с is_active=false: удаление у нас мягкое.
   const [archivedParam, setArchivedParam] = useUrlParam('archived', '')
@@ -361,7 +362,7 @@ export function AppCreators() {
               Вернуть в работу
             </button>
           ) : (
-            <RowMenu c={row.original} onNavigate={() => navigate('/app/profile/' + row.original.id)} onEdit={() => setEditCreator(row.original)} onChanged={reload} />
+            <RowMenu c={row.original} canParse={canParse} onNavigate={() => navigate('/app/profile/' + row.original.id)} onEdit={() => setEditCreator(row.original)} onChanged={reload} />
           )}
         </div>
       ),
@@ -403,10 +404,12 @@ export function AppCreators() {
               <Ic n="download" size={12} />
               Выгрузка
             </button>
-            <button className="btn sm primary" onClick={() => navigate('/app/creators/add')}>
-              <Ic n="plus" size={12} />
-              Добавить креатора
-            </button>
+            {canParse && (
+              <button className="btn sm primary" onClick={() => navigate('/app/creators/add')}>
+                <Ic n="plus" size={12} />
+                Добавить креатора
+              </button>
+            )}
           </>
         }
       />
@@ -493,15 +496,15 @@ export function AppCreators() {
                   title={scoped ? 'За вами пока никто не закреплён' : 'Пока ни одного креатора'}
                   desc={
                     scoped
-                      ? 'В пространстве могут быть другие креаторы — вы видите только закреплённых за вами. Попросите владельца назначить вас куратором или заведите своего.'
+                      ? 'В пространстве могут быть другие креаторы — вы видите только закреплённых за вами. Попросите владельца или менеджера назначить креатора.'
                       : 'Добавьте первого по ссылке на профиль или ролик — площадка определится сама.'
                   }
-                  action={
+                  action={canParse ? (
                     <button className="btn primary" style={{ marginTop: 6 }} onClick={() => navigate('/app/creators/add')}>
                       <Ic n="plus" size={14} />
                       Добавить креатора
                     </button>
-                  }
+                  ) : undefined}
                 />
               </div>
             ) : undefined

@@ -1,0 +1,110 @@
+name: Full-stack E2E (opt-in)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: full-stack-e2e
+    env:
+      WEB_IMAGE: ${{ vars.FULL_STACK_WEB_IMAGE }}
+      CLIENT_IMAGE: ${{ vars.FULL_STACK_CLIENT_IMAGE }}
+      PARSER_IMAGE: ${{ vars.FULL_STACK_PARSER_IMAGE }}
+      FULL_STACK_BASE_URL: ${{ vars.FULL_STACK_BASE_URL }}
+      DOCKER_CONFIG: ${{ runner.temp }}/docker-full-stack
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20.19"
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+
+      - name: Install pinned Chromium
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Validate protected immutable image references
+        env:
+          TRUSTED_IMAGE_PREFIX: ${{ vars.FULL_STACK_IMAGE_PREFIX }}
+        run: |
+          test -n "${TRUSTED_IMAGE_PREFIX}"
+          for image in "${WEB_IMAGE}" "${CLIENT_IMAGE}" "${PARSER_IMAGE}"; do
+            [[ "${image}" == "${TRUSTED_IMAGE_PREFIX}"* ]]
+            [[ "${image}" =~ @sha256:[0-9a-f]{64}$ ]]
+          done
+
+      - name: Authenticate image registry when configured
+        env:
+          REGISTRY_HOST: ${{ secrets.CONTAINER_REGISTRY_HOST }}
+          REGISTRY_USER: ${{ secrets.CONTAINER_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}
+        run: |
+          mkdir -p "${DOCKER_CONFIG}"
+          if [[ -n "${REGISTRY_HOST}" && -n "${REGISTRY_USER}" && -n "${REGISTRY_PASSWORD}" ]]; then
+            printf '%s' "${REGISTRY_PASSWORD}" | docker login "${REGISTRY_HOST}" --username "${REGISTRY_USER}" --password-stdin
+          fi
+
+      - name: Materialize isolated stack environment
+        env:
+          CLIENT_ENV_B64: ${{ secrets.FULL_STACK_CLIENT_ENV_B64 }}
+          PARSER_ENV_B64: ${{ secrets.FULL_STACK_PARSER_ENV_B64 }}
+        run: |
+          test -n "${CLIENT_ENV_B64}"
+          test -n "${PARSER_ENV_B64}"
+          client_env="${RUNNER_TEMP}/client-full-stack.env"
+          parser_env="${RUNNER_TEMP}/parser-full-stack.env"
+          printf '%s' "${CLIENT_ENV_B64}" | base64 --decode > "${client_env}"
+          printf '%s' "${PARSER_ENV_B64}" | base64 --decode > "${parser_env}"
+          chmod 600 "${client_env}" "${parser_env}"
+          printf 'CLIENT_ENV_FILE=%s\nPARSER_ENV_FILE=%s\n' "${client_env}" "${parser_env}" >> "${GITHUB_ENV}"
+
+      - name: Coordinated web/client/parser E2E
+        id: fullstack
+        continue-on-error: true
+        env:
+          FULL_STACK_OWNER_EMAIL: ${{ secrets.FULL_STACK_OWNER_EMAIL }}
+          FULL_STACK_OWNER_PASSWORD: ${{ secrets.FULL_STACK_OWNER_PASSWORD }}
+          FULL_STACK_CREATOR_PROFILE_URL: ${{ secrets.FULL_STACK_CREATOR_PROFILE_URL }}
+          TMPDIR: ${{ runner.temp }}
+        run: scripts/run-full-stack-e2e.sh
+
+      - name: Cleanup full-stack credentials
+        if: always()
+        run: |
+          rm -f -- "${RUNNER_TEMP}/client-full-stack.env" "${RUNNER_TEMP}/parser-full-stack.env"
+          rm -rf -- "${DOCKER_CONFIG}"
+
+      - name: Write scrubbed failure summary
+        if: steps.fullstack.outcome == 'failure'
+        env:
+          FULL_STACK_OUTCOME: ${{ steps.fullstack.outcome }}
+        run: |
+          mkdir -p full-stack-sanitized
+          printf 'workflow=%s\nrun_id=%s\ncommit=%s\noutcome=%s\n' \
+            "${GITHUB_WORKFLOW}" "${GITHUB_RUN_ID}" "${GITHUB_SHA}" "${FULL_STACK_OUTCOME}" \
+            > full-stack-sanitized/summary.txt
+
+      - name: Save scrubbed failure summary
+        if: steps.fullstack.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-full-stack-failure
+          path: full-stack-sanitized/summary.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Fail when coordinated E2E failed
+        if: steps.fullstack.outcome == 'failure'
+        run: exit 1

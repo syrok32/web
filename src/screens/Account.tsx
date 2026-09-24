@@ -924,7 +924,7 @@ function WorkspaceScheduleCard() {
     patch({ days: s?.days.includes(day) ? s.days.filter((d) => d !== day) : [...(s?.days ?? []), day].sort() })
 
   const save = () => {
-    if (!s) return
+    if (!canEdit || !s) return
     if (s.frequency === 'weekly' && s.days.length === 0) {
       toast.error('Выберите хотя бы один день недели')
       return
