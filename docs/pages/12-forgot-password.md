@@ -6,7 +6,8 @@
 > Код: `src/screens/Auth.tsx:536-634` (`AppForgotPassword`). Маршрут —
 > `src/routes.tsx:56`.
 >
-> Проверено: 20.09.2026.
+> Проверено: 20.09.2026; неверные факты исправлены 25.09.2026 по коду web 40fddfa, client 4969741.
+> Справочник: [02. Вход, сессия и роли](../handbook/02-auth-and-roles.md).
 
 ## Назначение и доступ
 
@@ -23,7 +24,7 @@
 
 | Блок | Источник (файл:строка) | Примечание |
 | --- | --- | --- |
-| Отправка формы | `POST /auth/password/forgot` (`app/api/auth/routes/password_reset.py:14-28`, всегда `204`) | `requestPasswordReset` — `src/api/client.ts:1150-1152`; вызов — `src/screens/Auth.tsx:551` |
+| Отправка формы | `POST /auth/password/forgot` (`app/api/auth/routes/password_reset.py:14-28`, всегда `204`, 5 запросов в минуту на IP) | `requestPasswordReset` — `src/api/client.ts:1605-1607`; вызов — `src/screens/Auth.tsx:561` |
 | Текст после отправки | Один и тот же экран «Проверьте почту» вне зависимости от результата | `src/screens/Auth.tsx:552-554,574-577`, комментарий в коде объясняет: иначе форма — инструмент перебора email |
 | «Ко входу» | переход на `/login` | `src/screens/Auth.tsx:580,613-615`, без запроса |
 
@@ -37,6 +38,11 @@
 | Успех (`sent = true`) | Экран переключается на «Проверьте почту» с текстом про указанный email — вне зависимости от того, существует ли аккаунт |
 
 ## Что не сделано
+
+- Письмо уходит, только если задан `EMAIL_SMTP_HOST`; иначе — лишь предупреждение
+  в лог (`app/services/email.py:10-12`), а экран всё равно говорит «Проверьте почту».
+- Ссылка в письме ведёт на `/reset-password?token=…`, а экран сброса читает `?t=` —
+  см. [13-reset-password](13-reset-password.md).
 
 - **Р-1** (`docs/product/functional-map-2026-09-18.md`, раздел 1):
   `docs/api/openapi.yaml:223,243` называет эти эндпоинты

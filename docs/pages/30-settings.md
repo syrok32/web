@@ -10,7 +10,13 @@
 > Код: `src/screens/Account.tsx` (`AppSettings`, строки 1096-1207). Маршрут —
 > `src/routes.tsx:85`.
 >
-> Проверено: 20.09.2026.
+> Проверено: 25.09.2026 (прежняя сверка — 20.09.2026). Сверено по коду web 40fddfa, client 4969741.
+> **Поправка 25.09.2026 — ниже неверно:** тумблеры «Уведомления» больше не хранятся в `localStorage` и не
+> выдают себя за рабочие: блок `UnavailableNotifications` (`src/screens/Account.tsx:764-782`) показывает их выключенными
+> с подписью «Серверная доставка уведомлений пока не подключена». Нарушение ADR-002 снято, но самих уведомлений (F38) по-прежнему нет.
+> Ручки WB — `GET/PUT/DELETE /workspace/wb-credential` и `POST /workspace/wb-credential/sync` (`src/api/wb.ts`), а не `/wb/credential*`, `/wb/sync`.
+> `AppSettings` — `Account.tsx:1066`. Название пространства по-прежнему только в `localStorage`.
+> Справочник: [06-sections, раздел 10](../handbook/06-sections.md).
 
 ## Назначение и доступ
 

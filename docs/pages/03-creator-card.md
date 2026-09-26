@@ -4,6 +4,24 @@
 > Код: `src/screens/Profile.tsx` (+ модалки `PlanEditorModal`, `AddPlatformModal`, `AutoCollectModal`, `ArticlesEditor`). Маршрут `/app/profile/:handle`. Портал креатора — отдельно (`/portal`).
 > Актуально на 2026-06-24.
 
+> **Статус на 25.09.2026 (проверено по коду web 40fddfa, client 4969741).** Ниже — дизайн-заметка
+> июня; верен код. Маршрут — `/app/profile/:id` (по id, не по handle). Что изменилось:
+>
+> - Решение «план/факт убрать полностью» пересмотрено: на карточке блок KPI креатора (`PlanSection` →
+>   `CreatorKpiPanel`, `src/screens/Profile.tsx:35-131`) с прогрессом, темпом, воронкой WB, фиксом, бонусом и
+>   историей за 12 месяцев. Деньги видят только owner и manager (ADR-019). `PlanEditorModal` больше нет.
+> - Расписание есть на двух уровнях (ADR-008): глобальное и на аккаунт (`AccountScheduleModal`,
+>   `GET/PUT/DELETE /bloggers/{id}/schedule`, правят owner и manager). Глубина сбора — `AccountDepthModal`
+>   (`/bloggers/{id}/parsing`).
+> - «Задачи парсинга» — реальная история запусков по аккаунтам (`GET /parsing-jobs?user_blogger_id=`) с повтором
+>   и запуском по списку ссылок (до 20).
+> - «Последние ролики» заменены на `CreatorContentPanel`: постраничный `GET /creators/{id}/content`, provenance
+>   (найдено в профиле или по ссылке), канонический id, тип контента, текущий снимок метрик. Историю версий
+>   метрик web не показывает, хотя `GET /creators/{id}/content-history` на сервере есть.
+> - «Отправить доступ» выключена («Отправка доступа пока недоступна», `src/components/Mvp.tsx:86-90`).
+>   WB-блок скрыт `FEATURES.wb`. Фальшивые график и «события» удалены.
+> - Справочник: [06-sections, раздел 2](../handbook/06-sections.md).
+
 ---
 
 ## Что на карточке сейчас

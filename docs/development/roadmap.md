@@ -144,11 +144,12 @@
 
 ## Новый сквозной контур: устойчивый parsing + кабинет креатора
 
-Статус на 24.09.2026: **baseline и ADR приняты; web-часть memory-only auth из
-ADR-020 реализована, остальные фазы production-реализации впереди**. Текущий
-profile-first путь работает, но пять адаптеров буферизуют всю ленту; URL-adapters
-не подключены к job; API не отдаёт partial/counters/provenance; расширенный
-WB/pay KPI есть только в Telegram-боте.
+Статус на 25.09.2026: **фазы 0–10 реализованы и проверены локально** — итог
+в [`release-report-2026-09-25.md`](release-report-2026-09-25.md). Семь
+адаптеров читают ленту потоково, URL-добор подключён к job, API отдаёт
+partial/счётчики/provenance, KPI креатора считается по формулам бота.
+До прода остаются стейджинг (stop-the-world выкатка), платный canary,
+KPI-источник бота и пробелы изоляции F01/F04/F05/В-14.
 
 Приняты [ADR-018](../architecture/decisions/ADR-018-stable-profile-first-parsing-v2.md),
 [ADR-019](../architecture/decisions/ADR-019-creator-kpi-bot-parity.md) и
@@ -171,6 +172,9 @@ WB/pay KPI есть только в Telegram-боте.
 
 ## Сделано
 
+- 2026-09-25: фазы 0–10 устойчивого парсинга и кабинета креаторов —
+  web `40fddfa`, client `4969741`, parser `2ab86e5` (локально, без push);
+  см. `release-report-2026-09-25.md`.
 - 2026-09-20 (SMI-17): документация `docs/pages/` доведена до всех 36
   маршрутов `src/routes.tsx` (было 5, плюс drill-down от SMI-15); добавлен
   `docs/pages/00-index.md` (карта соответствия); `overview.md` и `api.md`

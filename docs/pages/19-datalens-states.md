@@ -8,7 +8,10 @@
 > Код: `src/screens/DataLens.tsx` (`export function AppDataLensStates`,
 > вспомогательные `DLPreview`, `DLStateCard`). Маршрут — `src/routes.tsx:74`.
 >
-> Проверено: 19.09.2026.
+> Проверено: 25.09.2026 (прежняя сверка — 19.09.2026). Сверено по коду web 40fddfa, client 4969741.
+> **Поправка 25.09.2026.** Экран фазами 0–10 по существу не менялся; факты ниже верны.
+> Номера строк в ссылках могли сместиться: гард `/app/*` теперь `src/App.tsx:31-48`,
+> `RequireRole` — `src/lib/auth.tsx:128`. Справочник: [06-sections, раздел 7](../handbook/06-sections.md).
 
 ## Назначение и доступ
 

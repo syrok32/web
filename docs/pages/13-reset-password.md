@@ -6,7 +6,8 @@
 > Код: `src/screens/Auth.tsx:637-739` (`AppResetPassword`). Маршрут —
 > `src/routes.tsx:57`.
 >
-> Проверено: 20.09.2026.
+> Проверено: 20.09.2026; неверные факты исправлены 25.09.2026 по коду web 40fddfa, client 4969741.
+> Справочник: [02. Вход, сессия и роли](../handbook/02-auth-and-roles.md).
 
 ## Назначение и доступ
 
@@ -22,7 +23,7 @@
 
 | Блок | Источник (файл:строка) | Примечание |
 | --- | --- | --- |
-| Установка нового пароля | `POST /auth/password/reset` (`app/api/auth/routes/password_reset.py:31-41`, `204`) | `confirmPasswordReset` — `src/api/client.ts:1155-1157`; вызов — `src/screens/Auth.tsx:655`, тело — `{ token, new_password }` |
+| Установка нового пароля | `POST /auth/password/reset` (`app/api/auth/routes/password_reset.py:31-41`, `204`) | `confirmPasswordReset` — `src/api/client.ts:1610-1612`; вызов — `src/screens/Auth.tsx:665`, тело — `{ token, new_password }`. Бэкенд после смены пароля отзывает все refresh-сессии пользователя (`app/api/auth/services/password_reset.py:61-63`) |
 | Токен | `URLSearchParams(location.search).get('t')` | `src/screens/Auth.tsx:641` — если пуст, форма скрывается |
 | «Запросить новую ссылку» | переход на `/forgot-password` | `src/screens/Auth.tsx:684`, без запроса |
 
@@ -37,6 +38,12 @@
 | Успех | Тост-подтверждение + редирект на `/login` |
 
 ## Что не сделано
+
+- **Дефект (найден 25.09.2026):** письмо содержит ссылку
+  `EMAIL_PASSWORD_RESET_URL?token=<токен>` (`client:app/services/email.py:14`), а экран
+  читает параметр `t` (`src/screens/Auth.tsx:651`). Открыв ссылку из письма, пользователь
+  видит «Ссылка неполная» и сменить пароль не может. Работает только ручная ссылка
+  `/reset-password?t=<токен>`.
 
 - **Р-1** (тот же, что и у `/forgot-password`): `docs/api/openapi.yaml:243`
   называет эндпоинт `/auth/password-reset/confirm`, реальный путь —

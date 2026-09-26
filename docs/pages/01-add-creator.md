@@ -4,6 +4,26 @@
 > Код: `src/screens/AddFlow.tsx` (`AppAddName`, `AppAddParsing`) · стор: `src/data/store.ts` · поле ссылок: `src/components/MultiLinkInput.tsx`.
 > Актуально на 2026-06-24.
 
+> **Статус на 25.09.2026 (проверено по коду web 40fddfa, client 4969741).** Ниже — дизайн-заметка
+> июня; где она расходится с кодом, верен код. Что изменилось:
+>
+> - Мастер работает на реальном API, без mock-стора: `POST /creators` → `POST /creators/{id}/accounts`
+>   по каждой ссылке (не больше 20, все строки должны распознаться) → при заданной дате
+>   `PATCH /bloggers/{id}/parsing {first_parsing_date}` → `POST /parsing-jobs` по каждому аккаунту
+>   (`src/api/client.ts:745-826`). «Метрики по нулям, план по умолчанию» больше не создаются — всё приходит с сервера.
+> - Открыть мастер могут только owner и manager (`rolesForPath`, `src/components/app-shell/nav.ts:91`;
+>   `canStartParsing`, `src/lib/auth.tsx:12`), куратор — нет.
+> - Распознаются 7 площадок: TikTok, YouTube, Instagram, VK, Threads, Likee, Дзен (`src/lib/parsing-workflow.ts`).
+>   Pinterest не поддерживается.
+> - Шаг 2: секции «Команда» (куратор, доступ) нет. Бэкфилл — только «с даты»; режимов «N последних» и «всё» нет.
+>   Дата сдвигает только нижнюю границу: за один запуск профиль читается не глубже 30 материалов (ADR-018). Теги уходят в `POST /creators`.
+> - Секция «WB-аналитика» видна всегда, независимо от `FEATURES.wb`. Артикулы сохраняются только в локальный стор
+>   (`store.setArticles`, `src/screens/AddFlow.tsx:206`), ключевые слова на сервер не уходят; отправляется только
+>   `article_search_mode` (`OFF`/`FILTER`/`TAG`).
+> - Экран `/add/parsing` показывает реальные задачи (`ParsingJobStatus`: новые/обновлённые/пропущенные/ошибки/списано)
+>   с повтором. Демо-площадок и мёртвых `AppAddStep*` больше нет.
+> - Справочник: [06-sections, раздел 1.1](../handbook/06-sections.md).
+
 ---
 
 ## Назначение и где открывается

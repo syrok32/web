@@ -12,10 +12,11 @@
 > (`POST /team/invites/accept`). Находка карты — **Р-3**
 > (`docs/product/functional-map-2026-09-18.md`, раздел 1).
 >
-> Код: `src/screens/Auth.tsx:391-479` (`AppCreatorLogin`). Маршрут —
+> Код: `src/screens/Auth.tsx:401-488` (`AppCreatorLogin`). Маршрут —
 > `src/routes.tsx:59`.
 >
-> Проверено: 20.09.2026.
+> Проверено: 20.09.2026; неверные факты исправлены 25.09.2026 по коду web 40fddfa, client 4969741.
+> Справочник: [02. Вход, сессия и роли](../handbook/02-auth-and-roles.md).
 
 ## Назначение и доступ
 
@@ -31,7 +32,7 @@ Portal.tsx этим экраном не обрабатывается — тол�
 
 | Блок | Источник (файл:строка) | Примечание |
 | --- | --- | --- |
-| Отправка формы | `POST /auth/login` (`app/api/auth/routes/session.py:19-35`) — тот же эндпоинт, что и у `/login` | `apiLogin` — `src/api/client.ts:1159-1163`; вызов — `src/screens/Auth.tsx:408` |
+| Отправка формы | `POST /auth/login` (`app/api/auth/routes/session.py:20-36`) — тот же эндпоинт, что и у `/login` | `apiLogin` — `src/api/client.ts:1614-1621`; вызов — `src/screens/Auth.tsx:418` |
 | Вход по коду/токену | отсутствует | `/portal/token-login` из `docs/api/openapi.yaml:1318` в коде не реализован (**Р-3**) |
 | Редирект после входа | по `u.role` из ответа `/auth/login` | `src/screens/Auth.tsx:410` |
 
@@ -46,6 +47,11 @@ Portal.tsx этим экраном не обрабатывается — тол�
 | Успех | Редирект: `creator` → `/portal`, иначе → `/app/dashboard` |
 
 ## Что не сделано
+
+- На экран не ведёт ни одна ссылка в интерфейсе — только прямой URL.
+- Подсказка «Откройте ссылку-приглашение из письма менеджера» (`src/screens/Auth.tsx:472`)
+  неточна: приглашения письмом не отправляются, ссылку сотрудник копирует из интерфейса
+  и передаёт сам.
 
 - **Р-3**: `docs/api/openapi.yaml:1318` документирует `/portal/token-login`
   (вход по коду) — этого эндпоинта нет на бэкенде, спека расходится с кодом.

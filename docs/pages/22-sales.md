@@ -14,7 +14,10 @@
 > Код: `src/screens/Sales.tsx` (`export function AppSales`). Маршрут за флагом
 > — `src/routes.tsx:72`.
 >
-> Проверено: 20.09.2026.
+> Проверено: 25.09.2026 (прежняя сверка — 20.09.2026). Сверено по коду web 40fddfa, client 4969741.
+> **Поправка 25.09.2026.** В-12 по-прежнему открыт в коде: `client` ходит в `/api/v2/nm-report/detail/history` (`app/services/wildberries/client.py:18`), хотя владелец 20.09 выбрал `/api/analytics/v3/sales-funnel/products`. Ключ WB — `/workspace/wb-credential*`, а не `/wb/credential*`. Экран фазами 0–10 по существу не менялся; факты ниже верны.
+> Номера строк в ссылках могли сместиться: гард `/app/*` теперь `src/App.tsx:31-48`,
+> `RequireRole` — `src/lib/auth.tsx:128`. Справочник: [06-sections, раздел 6](../handbook/06-sections.md).
 
 ## Назначение и доступ
 
