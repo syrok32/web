@@ -2,7 +2,7 @@
 
 Как SMIP собирает ролики и метрики аккаунтов Likee: откуда берутся данные, как устроены пагинация, защита от бана IP и классификация ошибок.
 
-Проверено: 25.09.2026 по коду web 40fddfa, client 4969741, parser 2ab86e5.
+Проверено: 25.09.2026 по коду web 40fddfa, client d392279, parser d7d865f.
 (На момент проверки worktree уже стояли на client `d392279` и parser `d7d865f`; коммиты после базовых меняют только YouTube и импорт таблиц — файлы Likee и общий worker не затронуты, `git diff --stat 2ab86e5 HEAD`.)
 
 ## 1. Кратко
@@ -61,7 +61,7 @@ sequenceDiagram
   - у последнего ролика нет `postId`;
   - курсор повторился — `ProviderTruncated("provider_repeated_cursor")` (типизированное «обрезано площадкой», см. раздел 8);
   - потребитель перестал читать — генератор закрывается, следующая страница не запрашивается (проверено тестом `test_likee_stops_upstream_after_consumer_closes`, `parser:tests/test_messangers/test_streaming_pagination.py:145`).
-- **Пачки и лимит задачи.** Worker копит элементы и отправляет `content.parsed` порциями по 25 (`BATCH_SIZE = 25`, `content_parser.py:30`), ждёт `parse.batch_decision` на каждую. Лимит профиля за задачу — `profile_limit` (или устаревший `max_items`), не больше 30, по умолчанию 30 (`parser:app/rabbitmq/schemas.py:44-45`, `:93-95`). При достижении лимита задача завершается с `reason = max_items_reached` и `truncated = true` (`content_parser.py:352-359`, `:442-445`). Практический вывод: одна задача Likee обычно укладывается в первую страницу из 50.
+- **Пачки и лимит задачи.** Worker копит элементы и отправляет `content.parsed` порциями по 25 (`BATCH_SIZE = 25`, `content_parser.py:30`), ждёт `parse.batch_decision` на каждую. Лимит профиля за задачу — `profile_limit` (или устаревший `max_items`), не больше 30, по умолчанию 30 (`parser:app/rabbitmq/schemas.py:45-46`, `:93-95`). При достижении лимита задача завершается с `reason = max_items_reached` и `truncated = true` (`content_parser.py:352-359`, `:442-445`). Практический вывод: одна задача Likee обычно укладывается в первую страницу из 50.
 
 ## 5. Какие данные и метрики собираются
 

@@ -2,7 +2,7 @@
 
 Как SMIP собирает ролики и метрики YouTube-канала: от ссылки в кабинете до строки в `content.parsed`.
 
-Проверено: 25.09.2026 по коду web 40fddfa, client 4969741, parser 2ab86e5.
+Проверено: 25.09.2026 по коду web 40fddfa, client d392279, parser d7d865f.
 Поверх этих коммитов учтены более свежие правки про ID канала: client `f42a138` (импорт из таблицы) и parser `e7bd4ea` (прямой ID канала); номера строк ниже взяты из рабочих копий client `d392279` и parser `d7d865f`.
 
 ## 1. Кратко
@@ -188,9 +188,9 @@ sequenceDiagram
 
 ## 8. Ошибки и их классификация
 
-Классификатор — `parser:app/workers/errors.py:94-116`. Сначала он смотрит на тип исключения, потом на текст всей цепочки исключений. Пользователь видит `message` из `ERROR_MESSAGES` (`errors.py:9-19`).
+Классификатор — `parser:app/workers/errors.py:94-116`. Сначала он смотрит на тип исключения, потом на текст всей цепочки исключений. Parser кладёт в `message` текст из `ERROR_MESSAGES` (`errors.py:9-19`), но web показывает не его, а свой безопасный текст по коду (см. поправку под таблицей).
 
-| Ситуация | Что происходит в коде | `error_code` | Что видит пользователь |
+| Ситуация | Что происходит в коде | `error_code` | Текст parser (`message`; web его не показывает) |
 | --- | --- | --- | --- |
 | Канал не найден (handle/поиск) | `ValueError("YouTube канал не найден…")` | `account_not_found` | «Юзернейм не был найден» |
 | У канала нет плейлиста загрузок / канал не найден по id | `ValueError("Channel … not found")` в цепочке | `account_not_found` | то же |
@@ -201,6 +201,9 @@ sequenceDiagram
 | Повтор `pageToken` | `ProviderTruncated("provider_repeated_token")` | issue `provider_repeated_token`, `truncated=true` | «Площадка не позволила безопасно продолжить пагинацию» |
 | Удалённый или приватный ролик по прямой ссылке | `ValueError("…не найдено или удалено")` → маркер «не найден» | issue `account_not_found` | «Юзернейм не был найден» — **текст вводит в заблуждение**: речь о ролике, а не об аккаунте |
 | Прочее | — | `parser_error` | «Ошибка при парсинге аккаунта» |
+
+> Поправка по коду web: колонка «Текст parser» — это `message` из `ERROR_MESSAGES` (`parser:app/workers/errors.py:9-19`). Web его не показывает: `last_error_code` аккаунта идёт через `safeAccountErrorMessage`, код задачи и issues — через `safeProviderIssueMessage` (`web:src/api/client.ts:435`, `:1430`, `:1439`). Для `account_not_found`, `account_private`, `parser_error`, `platform_unavailable`, `provider_unavailable` в карточке аккаунта будет общий текст «Последний сбор завершился с ошибкой», в issue — «Не удалось обработать часть данных площадки» (кроме `platform_unavailable`/`provider_unavailable`/`rate_limited`, у которых свои тексты, `web:src/lib/safe-errors.ts:1-13`).
+
 
 Приватного канала в понятиях Data API нет. Недоступные ролики просто не попадают в плейлист или в ответ `videos.list`. Если для ролика из ленты `videos.list` не вернул статистику, в лог пишется предупреждение, а метрики становятся 0 (`youtube_service.py:494-497`).
 

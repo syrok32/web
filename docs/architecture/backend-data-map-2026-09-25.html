@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SMIP — карта backend и данных</title>
+  <style>
+    :root {
+      --paper: #f7f6f2;
+      --surface: #fffefa;
+      --ink: #182434;
+      --muted: #617080;
+      --line: #dce2e4;
+      --navy: #19364b;
+      --pg: #256986;
+      --pg-tint: #e9f4f7;
+      --ch: #a45b20;
+      --ch-tint: #fff1df;
+      --parser: #587451;
+      --parser-tint: #edf4e9;
+      --mq: #856498;
+      --mq-tint: #f3edf7;
+      --danger: #a23e3c;
+      --danger-tint: #fcf0ee;
+      --shadow: 0 15px 45px rgb(23 42 55 / .07);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 15px/1.58 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+    a { color: #176487; text-underline-offset: 3px; }
+    a:hover { color: #0b435e; }
+    button, input { font: inherit; }
+    button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #d48f47; outline-offset: 3px; }
+    code, .mono, .eyebrow, .stat strong, .table-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    code { font-size: .88em; overflow-wrap: anywhere; }
+    .shell { max-width: 1510px; margin: 0 auto; display: grid; grid-template-columns: 235px minmax(0, 1fr); }
+    .sidebar {
+      position: sticky; top: 0; height: 100vh; overflow: auto;
+      padding: 29px 22px; background: #f0f1ed; border-right: 1px solid var(--line);
+    }
+    .brand { font-weight: 800; letter-spacing: -.04em; font-size: 22px; color: var(--navy); }
+    .brand span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+    .nav-label { margin: 43px 0 10px; font-size: 10px; text-transform: uppercase; letter-spacing: .15em; font-weight: 800; color: #83909a; }
+    .sidebar nav { display: grid; gap: 3px; }
+    .sidebar nav a { display: block; padding: 8px 10px; border-radius: 7px; color: #445563; text-decoration: none; font-size: 13px; }
+    .sidebar nav a:hover { background: #e5e9e8; color: var(--ink); }
+    .sidebar .small { font-size: 11px; line-height: 1.5; color: var(--muted); margin-top: 30px; }
+    main { min-width: 0; padding: 32px clamp(20px, 4.2vw, 72px) 100px; }
+    .topline { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 25px; }
+    .eyebrow { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; font-weight: 700; color: var(--pg); }
+    .print-button { border: 1px solid #bac7cd; background: var(--surface); color: var(--navy); border-radius: 8px; padding: 8px 13px; cursor: pointer; white-space: nowrap; }
+    .print-button:hover { border-color: var(--pg); background: var(--pg-tint); }
+    h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+    h1 { font-size: clamp(34px, 4vw, 56px); margin: 0 0 13px; max-width: 900px; }
+    h2 { font-size: clamp(25px, 2.5vw, 34px); margin: 0 0 14px; }
+    h3 { font-size: 18px; margin: 0 0 8px; }
+    p { margin: 0 0 13px; }
+    .lead { font-size: 18px; line-height: 1.52; color: #405264; max-width: 900px; }
+    .lead strong { color: var(--ink); }
+    .meta { margin-top: 17px; color: var(--muted); font-size: 12px; }
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 27px 0 34px; }
+    .stat { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 17px 19px; box-shadow: var(--shadow); }
+    .stat strong { display: block; font-size: 30px; line-height: 1; margin-bottom: 7px; }
+    .stat span { color: var(--muted); font-size: 12px; }
+    .stat.pg strong { color: var(--pg); } .stat.ch strong { color: var(--ch); } .stat.parser strong { color: var(--parser); }
+    section { scroll-margin-top: 24px; border-top: 1px solid #ccd5d9; padding-top: 33px; margin-top: 43px; }
+    .section-kicker { font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--pg); letter-spacing: .12em; text-transform: uppercase; margin-bottom: 10px; }
+    .section-intro { color: var(--muted); max-width: 900px; margin-bottom: 20px; }
+    .panel { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 21px; }
+    .panel + .panel { margin-top: 14px; }
+    .muted { color: var(--muted); }
+    .grid-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .callout { border-left: 3px solid var(--pg); background: var(--pg-tint); padding: 13px 17px; border-radius: 0 8px 8px 0; margin: 17px 0; }
+    .callout.warn { border-color: var(--danger); background: var(--danger-tint); }
+    .callout p:last-child { margin-bottom: 0; }
+    .system-flow { display: grid; grid-template-columns: 1fr auto 1.35fr auto 1.2fr; gap: 9px; align-items: stretch; margin: 22px 0 13px; }
+    .flow-node { border-radius: 11px; border: 1px solid var(--line); background: var(--surface); padding: 16px; min-height: 110px; }
+    .flow-node strong { display: block; font-size: 17px; margin-bottom: 8px; }
+    .flow-node small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .flow-node.client { border-top: 4px solid var(--pg); }
+    .flow-node.parser { border-top: 4px solid var(--parser); }
+    .flow-arrow { display: grid; place-items: center; color: #83929a; font-size: 24px; }
+    .storage-row { display: flex; align-items: stretch; flex-wrap: wrap; gap: 9px; margin-top: 10px; }
+    .storage-chip { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: 12px; background: #fff; }
+    .storage-chip.pg { background: var(--pg-tint); color: #1c536c; }
+    .storage-chip.ch { background: var(--ch-tint); color: #835019; }
+    .storage-chip.mq { background: var(--mq-tint); color: #6f4e83; }
+    .storage-chip.parser { background: var(--parser-tint); color: #465f42; }
+    .entity-strip { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 0 12px; }
+    .entity { flex: 1 0 170px; min-height: 126px; border: 1px solid var(--line); border-top: 4px solid var(--pg); border-radius: 9px; background: var(--surface); padding: 13px; }
+    .entity.ch { border-top-color: var(--ch); }
+    .entity strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+    .entity small { display: block; color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 7px; }
+    .entity-arrow { flex: 0 0 22px; text-align: center; color: #83929a; font-size: 21px; }
+    .entity-bridge { background: var(--ch-tint); border: 1px solid #ead9c4; border-radius: 8px; padding: 10px 13px; font-size: 12px; margin-top: 2px; }
+    .key-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 15px; }
+    .key-list div { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 12px; }
+    .key-list code { display: block; color: var(--pg); font-weight: 700; margin-bottom: 5px; }
+    .key-list small { color: var(--muted); }
+    .searchbar { display: flex; gap: 11px; align-items: center; margin: 21px 0 14px; }
+    .searchbar label { white-space: nowrap; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .searchbar input { width: min(100%, 410px); padding: 10px 13px; background: #fff; color: var(--ink); border: 1px solid #bac8cd; border-radius: 8px; }
+    .searchbar output { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.48; }
+    th { text-align: left; color: #415463; background: #eef1ef; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+    th, td { padding: 11px 13px; vertical-align: top; border-bottom: 1px solid #e7ebeb; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #f8faf9; }
+    .table-name { font-weight: 700; color: #234f66; white-space: nowrap; }
+    .group-row td { background: #e6edf0; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; font-weight: 800; color: #375165; padding: 8px 13px; }
+    .group-row:hover td { background: #e6edf0; }
+    .relationship-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; margin-top: 18px; }
+    .relation { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 11px 13px; font-size: 12px; }
+    .relation code { color: var(--pg); }
+    .relation span { color: var(--muted); display: block; margin-top: 3px; }
+    .field-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 16px 0; }
+    .field { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+    .field code { display: block; color: #875420; font-weight: 700; margin-bottom: 4px; }
+    .field span { color: var(--muted); font-size: 12px; }
+    .timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 19px; }
+    .step { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 15px; position: relative; }
+    .step b { display: inline-block; font: 800 11px ui-monospace, Menlo, monospace; color: var(--pg); background: var(--pg-tint); padding: 4px 7px; border-radius: 5px; margin-bottom: 10px; }
+    .step strong { display: block; margin-bottom: 6px; }
+    .step p { font-size: 12px; color: var(--muted); margin: 0; }
+    .status { display: inline-block; border-radius: 5px; padding: 2px 7px; font: 700 10px ui-monospace, Menlo, monospace; white-space: nowrap; }
+    .status.ok { background: var(--parser-tint); color: #40623a; }
+    .status.gap { background: var(--danger-tint); color: #9a3b38; }
+    .footnote { font-size: 12px; color: var(--muted); margin-top: 14px; }
+    .sources { display: flex; gap: 11px; flex-wrap: wrap; margin-top: 18px; }
+    .sources a { font-size: 12px; }
+    .footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .graph-legend { display: flex; gap: 10px 19px; flex-wrap: wrap; margin: 13px 0 20px; color: #425563; font-size: 12px; }
+    .graph-legend span { display: inline-flex; align-items: center; gap: 8px; }
+    .legend-line { display: inline-block; width: 35px; border-top: 2px solid #527386; }
+    .legend-line.logical { border-top-style: dashed; border-color: #b06b2f; }
+    .legend-line.event { border-top-style: dotted; border-color: #806098; }
+    .graph-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 20px; margin: 18px 0; break-inside: avoid; }
+    .graph-card h3 { margin-bottom: 4px; }
+    .graph-card p { color: var(--muted); font-size: 12px; }
+    .graph-viewport { width: 100%; overflow-x: auto; border: 1px solid #e2e9e9; border-radius: 8px; background-color: #fbfcfb; background-image: radial-gradient(#dce5e5 .65px, transparent .65px); background-size: 15px 15px; }
+    .graph-svg { display: block; width: 100%; min-width: 920px; height: auto; }
+    .graph-svg .node-title { font: 700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1d3442; }
+    .graph-svg .node-detail { font: 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #64717a; }
+    .graph-svg .edge { fill: none; stroke-width: 1.7; opacity: .83; }
+    .graph-svg .edge.foreign-key { stroke: #527386; }
+    .graph-svg .edge.logical { stroke: #b06b2f; stroke-dasharray: 7 5; }
+    .graph-svg .edge.event { stroke: #806098; stroke-dasharray: 2 5; stroke-width: 2.3; }
+    .graph-hint { display: none; }
+    .graph-keys { margin: 11px 0 0; font-size: 11px; color: #4c5d68; }
+
+    @media (max-width: 1050px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; padding: 16px 22px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .sidebar nav { display: flex; overflow-x: auto; white-space: nowrap; }
+      .sidebar nav a { flex: 0 0 auto; }
+      .sidebar .nav-label, .sidebar .small { display: none; }
+    }
+    @media (max-width: 720px) {
+      main { padding: 23px 17px 70px; }
+      .stats, .grid-two, .key-list, .field-grid, .relationship-grid, .timeline { grid-template-columns: 1fr; }
+      .stats { gap: 7px; }
+      .stat { display: flex; align-items: center; gap: 17px; }
+      .stat strong { margin: 0; }
+      .system-flow { display: block; }
+      .flow-node { min-height: auto; }
+      .flow-arrow { transform: rotate(90deg); height: 26px; }
+      .searchbar { flex-wrap: wrap; }
+      .table-wrap { margin: 0 -17px; border-radius: 0; }
+      table { min-width: 700px; }
+      .topline { align-items: flex-start; }
+      .graph-hint { display: block; }
+    }
+    @media print {
+      @page { size: A4; margin: 15mm 13mm; }
+      html { scroll-behavior: auto; }
+      body { background: #fff; color: #111; font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .shell { display: block; max-width: none; }
+      .sidebar, .print-button, .searchbar { display: none !important; }
+      main { padding: 0; }
+      .stats { margin: 18px 0; }
+      .stat, .panel, .step, .entity, .field, .relation, .flow-node { box-shadow: none; break-inside: avoid; }
+      section { break-before: auto; scroll-margin: 0; margin-top: 14px; padding-top: 12px; }
+      h1 { font-size: 30pt; } h2 { font-size: 19pt; }
+      h1, h2, h3, tr { break-inside: avoid; }
+      .section-kicker, h2 { break-after: avoid-page; }
+      .table-wrap { overflow: visible; border: 0; }
+      table { font-size: 8.5pt; }
+      th, td { padding: 5px 7px; }
+      .panel { padding: 15px; }
+      .grid-two { gap: 8px; }
+      .section-intro { margin-bottom: 12px; }
+      .timeline, .field-grid, .key-list { grid-template-columns: repeat(3, 1fr); }
+      .system-flow { grid-template-columns: 1fr auto 1.35fr auto 1.2fr; }
+      .graph-card { padding: 10px; margin: 12px 0; break-inside: avoid; }
+      .graph-viewport { overflow: visible; }
+      .graph-svg { min-width: 0; width: 100%; }
+      .graph-hint { display: none; }
+      a { color: inherit; text-decoration: none; }
+      .footer { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Навигация по документу">
+      <div class="brand">SMIP <span>система данных</span></div>
+      <div class="nav-label">Содержание</div>
+      <nav>
+        <a href="#overview">01 · Общая схема</a>
+        <a href="#entities">02 · Кто есть кто</a>
+        <a href="#graphs">03 · Графы связей</a>
+        <a href="#client-pg">04 · PostgreSQL client</a>
+        <a href="#client-ch">05 · ClickHouse client</a>
+        <a href="#parser-pg">06 · PostgreSQL parser</a>
+        <a href="#lifecycle">07 · Жизнь ролика</a>
+        <a href="#kpi">08 · KPI и WB</a>
+        <a href="#local">09 · Что запущено</a>
+        <a href="#reading">10 · Как читать данные</a>
+      </nav>
+      <p class="small">Срез кода и локальных БД от 25.09.2026. Изменений в данных не выполнялось.</p>
+    </aside>
+
+    <main>
+      <div class="topline">
+        <span class="eyebrow">Архитектурная карта · 25 сентября 2026</span>
+        <button class="print-button" type="button" onclick="window.print()">Печать / PDF ↗</button>
+      </div>
+      <h1>Как связаны backend, parser и базы данных</h1>
+      <p class="lead">От человека-креатора и его аккаунта до публикации, истории просмотров и KPI. <strong>Это визуальное объяснение существующей системы</strong>, а не новая схема миграции.</p>
+      <p class="meta">Проверено по `web` 40fddfa · `client` d392279 · `parser` d7d865f. Локальная БД показана отдельно от схемы кода.</p>
+
+      <div class="stats" aria-label="Размер схемы по коду">
+        <div class="stat pg"><strong>22</strong><span>доменные таблицы · PostgreSQL client</span></div>
+        <div class="stat ch"><strong>6</strong><span>таблиц данных · ClickHouse client</span></div>
+        <div class="stat parser"><strong>4</strong><span>технические таблицы · PostgreSQL parser</span></div>
+      </div>
+
+      <section id="overview">
+        <div class="section-kicker">01 / границы системы</div>
+        <h2>Общая схема</h2>
+        <p class="section-intro">Сайт общается только с <code>client</code>. Парсер получает задания через очередь, а результат возвращает в <code>client</code>. Каждый сервис владеет своими данными.</p>
+        <div class="system-flow" role="img" aria-label="web передаёт запросы в client; client через RabbitMQ обменивается заданиями и результатами с parser">
+          <div class="flow-node"><strong>web</strong><small>React SPA<br>REST /api-v2 + JWT<br>Своей БД нет</small></div>
+          <div class="flow-arrow" aria-hidden="true">→</div>
+          <div class="flow-node client"><strong>client</strong><small>API, авторизация, роли<br>Задания, расчёты, аналитика<br>Главный владелец данных</small></div>
+          <div class="flow-arrow" aria-hidden="true">⇄</div>
+          <div class="flow-node parser"><strong>parser</strong><small>Семь соцплатформ<br>Сбор профиля и публикаций<br>Техническое состояние jobs</small></div>
+        </div>
+        <div class="storage-row" aria-label="Хранилища и обмен">
+          <div class="storage-chip pg">client PostgreSQL · бизнес-сущности</div>
+          <div class="storage-chip ch">client ClickHouse · публикации и ряды</div>
+          <div class="storage-chip mq">RabbitMQ · задания и события</div>
+          <div class="storage-chip parser">parser PostgreSQL · lease и батчи</div>
+        </div>
+        <div class="callout"><p><strong>Общий ключ — не общая БД.</strong> Между PostgreSQL двух сервисов, ClickHouse и RabbitMQ нет межбазовых FK или единой транзакции. Их связывают значения <code>job_id</code>, <code>user_blogger_id</code> и <code>(platform, external_content_id)</code>.</p></div>
+      </section>
+
+      <section id="entities">
+        <div class="section-kicker">02 / базовая модель</div>
+        <h2>Креатор ≠ аккаунт ≠ публикация</h2>
+        <p class="section-intro">Это главное различие для понимания всей схемы. Один человек может вести несколько аккаунтов, а один глобальный аккаунт может быть привязан к разным рабочим пространствам.</p>
+        <div class="entity-strip" role="img" aria-label="Креатор users и глобальный аккаунт bloggers связаны через user_bloggers">
+          <div class="entity"><strong>users</strong><small>Человек с ролью <code>creator</code> и профилем. Может быть без email до принятия приглашения.</small></div>
+          <span class="entity-arrow" aria-hidden="true">→</span>
+          <div class="entity"><strong>user_bloggers</strong><small>Привязка аккаунта к workspace и креатору. Её UUID идёт во все данные контента.</small></div>
+          <span class="entity-arrow" aria-hidden="true">←</span>
+          <div class="entity"><strong>bloggers</strong><small>Глобальный аккаунт площадки: платформа, username, внешний ID, подписчики.</small></div>
+        </div>
+        <div class="entity-bridge"><code>user_bloggers.id</code> → <code>parsed_content.user_blogger_id</code> и другие таблицы ClickHouse. Это логическая связь приложения, не SQL FK.</div>
+        <div class="key-list">
+          <div><code>creator_user_id</code><small>Кто этот человек-креатор.</small></div>
+          <div><code>blogger_id</code><small>Какой глобальный соцаккаунт.</small></div>
+          <div><code>user_blogger_id</code><small>Какая привязка внутри workspace; ключ контента.</small></div>
+        </div>
+        <div class="callout warn"><p><strong>Два разных внешних ID:</strong> <code>bloggers.external_id</code> идентифицирует аккаунт, а <code>external_content_id</code> идентифицирует публикацию. Для YouTube регистр символов важен; приводить такие ID к нижнему регистру нельзя.</p></div>
+      </section>
+
+      <section id="graphs">
+        <div class="section-kicker">03 / диаграммы отношений</div>
+        <h2>Связи таблиц и хранилищ</h2>
+        <p class="section-intro">Каждый прямоугольник — таблица или очередь; стрелка идёт от источника идентификатора к получателю. Повторы таблиц в схемах — разные ракурсы одной модели, не копии данных.</p>
+        <div class="graph-legend" aria-label="Типы связей">
+          <span><i class="legend-line" aria-hidden="true"></i> сплошная — реальный FK внутри PostgreSQL</span>
+          <span><i class="legend-line logical" aria-hidden="true"></i> пунктир — логический ключ без FK</span>
+          <span><i class="legend-line event" aria-hidden="true"></i> точки — событие RabbitMQ</span>
+        </div>
+        <article class="graph-card">
+          <h3>01. Сквозной путь: задание → ролик → метрики</h3>
+          <p>В PostgreSQL живут задания и подтверждения; тело публикации и история метрик — в ClickHouse. Очередь переносит события, но не владеет роликами.</p>
+          <div class="graph-viewport"><svg class="graph-svg" data-graph="cross" role="img" aria-label="Связи PostgreSQL client, PostgreSQL parser, RabbitMQ и ClickHouse client"></svg></div>
+          <p class="graph-keys"><code>parsing_jobs.id ↔ parser_jobs.job_id</code> · <code>user_bloggers.id ↔ parsed_content.user_blogger_id</code> · <code>parsing_jobs.id ↔ parsed_content_versions.job_id</code></p>
+          <p class="graph-hint">На узком экране прокрутите схему горизонтально.</p>
+        </article>
+        <article class="graph-card">
+          <h3>02. Люди, креаторы и соцаккаунты — PostgreSQL client</h3>
+          <p><code>users</code> — человек; <code>bloggers</code> — глобальный аккаунт; <code>user_bloggers</code> — привязка аккаунта к workspace и человеку.</p>
+          <div class="graph-viewport"><svg class="graph-svg" data-graph="people" role="img" aria-label="Внутренние связи пользователей, креаторов и настроек PostgreSQL client"></svg></div>
+          <p class="graph-keys"><code>users.id → user_bloggers.creator_user_id</code> (необязательный) · <code>bloggers.id → user_bloggers.blogger_id</code> · <code>workspaces.id → user_bloggers.workspace_id</code></p>
+          <p class="graph-hint">На узком экране прокрутите схему горизонтально.</p>
+        </article>
+        <article class="graph-card">
+          <h3>03. Товары, планы и продажи</h3>
+          <p>Товары и назначения — PostgreSQL; продажи WB — ClickHouse. Пунктир к продажам означает прикладное сопоставление, а не SQL FK.</p>
+          <div class="graph-viewport"><svg class="graph-svg" data-graph="commerce" role="img" aria-label="Связи товарного каталога, назначения креаторам и продаж"></svg></div>
+          <p class="graph-keys"><code>products.id → product_articles.product_id</code> · <code>product_articles.id → product_assignments.product_article_id</code> · артикул ↔ <code>wb_sales_daily.nm_id</code> (логически)</p>
+          <p class="graph-hint">На узком экране прокрутите схему горизонтально.</p>
+        </article>
+        <article class="graph-card">
+          <h3>04. Внутренняя БД parser и границы сервиса</h3>
+          <p>В <code>parser</code> FK связывает только job с batches. Одинаковые UUID в двух PostgreSQL — логические связи; квоты API самостоятельны.</p>
+          <div class="graph-viewport"><svg class="graph-svg" data-graph="parser" role="img" aria-label="Таблицы PostgreSQL parser и логические связи с client"></svg></div>
+          <p class="graph-keys"><code>parser_jobs.job_id → parser_batches.job_id</code> — FK внутри parser; <code>client.parsing_jobs.id ↔ parser_jobs.job_id</code> — только совпадающий UUID.</p>
+          <p class="graph-hint">На узком экране прокрутите схему горизонтально.</p>
+        </article>
+        <div class="callout warn"><p><strong>Важно:</strong> рисунок показывает направление связи, а не физическую репликацию. Между отдельными БД нет SQL FK. <code>parsed_content</code> — текущий снимок ролика, <code>parsed_content_versions</code> — версии, <code>content_metrics_daily</code> — временной ряд.</p></div>
+      </section>
+
+      <section id="client-pg">
+        <div class="section-kicker">04 / владелец бизнес-данных</div>
+        <h2>PostgreSQL <code>client</code></h2>
+        <p class="section-intro">По текущим моделям — 22 доменные таблицы. Здесь живут права, настройки, справочники, задания, квоты и подтверждения обработки; полный ролик хранится не здесь.</p>
+        <div class="searchbar">
+          <label for="tableSearch">Найти таблицу</label>
+          <input id="tableSearch" type="search" placeholder="Например: creator, parsing, product…" autocomplete="off">
+          <output id="searchCount" aria-live="polite">22 таблицы</output>
+        </div>
+        <div class="table-wrap">
+          <table id="clientTables">
+            <thead><tr><th scope="col">Таблица</th><th scope="col">Что хранит</th><th scope="col">Ключевые связи / ограничения</th></tr></thead>
+            <tbody>
+              <tr class="group-row"><td colspan="3">Идентичность и доступ</td></tr>
+              <tr data-table><td class="table-name">workspaces</td><td>Рабочее пространство и флаг активности.</td><td><code>owner_user_id → users.id</code>; область изоляции.</td></tr>
+              <tr data-table><td class="table-name">users</td><td>Владелец, менеджер, куратор или креатор; email, hash пароля, активность.</td><td><code>workspace_id → workspaces.id</code>; роли owner/manager/curator/creator.</td></tr>
+              <tr data-table><td class="table-name">user_profiles</td><td>Имя, теги, закреплённый куратор/менеджер.</td><td><code>user_id → users.id</code> (1:1); self-связи через пользователей.</td></tr>
+              <tr data-table><td class="table-name">refresh_sessions</td><td>Hash refresh-токена, семейство ротации, срок, отзыв, IP/agent.</td><td><code>user_id → users.id</code>; токен открытым текстом не хранится.</td></tr>
+              <tr data-table><td class="table-name">team_invites</td><td>Приглашение, роль, адресат, срок, hash и зашифрованный токен.</td><td><code>workspace_id</code>, пригласивший и target user; idempotency key.</td></tr>
+              <tr data-table><td class="table-name">user_api_tokens</td><td>Месячные и покупные кредиты: доступно, зарезервировано, потрачено.</td><td><code>user_id → users.id</code> (1:1); отдельной таблицы платежей нет.</td></tr>
+              <tr class="group-row"><td colspan="3">Креаторы, аккаунты, настройки сбора</td></tr>
+              <tr data-table><td class="table-name">bloggers</td><td>Глобальный справочник аккаунтов площадок и последний followers count.</td><td>Уникально <code>(platform, username)</code>.</td></tr>
+              <tr data-table><td class="table-name">user_bloggers</td><td>Аккаунт в workspace, креатор, даты сотрудничества, статусы.</td><td>FK к workspace, blogger, creator; одна активная привязка аккаунта в workspace.</td></tr>
+              <tr data-table><td class="table-name">blogger_parsing_info</td><td>Режим артикулов OFF/FILTER/TAG, окно обновления 0–90 дней, даты и лог.</td><td><code>user_blogger_id → user_bloggers.id</code> (1:1).</td></tr>
+              <tr data-table><td class="table-name">content_keys</td><td>Ключевые слова/артикулы WB для workspace или креатора.</td><td><code>workspace_id</code>, опциональный <code>creator_user_id</code>.</td></tr>
+              <tr data-table><td class="table-name">parsing_schedules</td><td>Общее расписание или override аккаунта; время МСК, дни, следующий запуск.</td><td>FK к workspace и опционально <code>user_blogger_id</code>.</td></tr>
+              <tr class="group-row"><td colspan="3">Задания, доставка и оплата</td></tr>
+              <tr data-table><td class="table-name">parsing_jobs</td><td>Снимок параметров, статус, счётчики, ошибки, резерв, lease и reconciliation.</td><td>FK к workspace/account/requester/billing user; уникальный idempotency key в workspace.</td></tr>
+              <tr data-table><td class="table-name">outbox_events</td><td>Исходящее <code>parse_requested</code> и повторы публикации.</td><td>Одна запись на job; фиксируется в PG вместе с заданием.</td></tr>
+              <tr data-table><td class="table-name">parsing_job_batches</td><td>Принятые порции, решения continue/stop, JSON items, резерв и receipts.</td><td>FK к job; уникальны batch ID и sequence внутри job.</td></tr>
+              <tr data-table><td class="table-name">parsing_job_items</td><td>Принятые единицы job: ID публикации, URL, источник, момент списания.</td><td>Уникально <code>(job_id, platform, external_content_id)</code>; не каталог роликов.</td></tr>
+              <tr class="group-row"><td colspan="3">Товары, Wildberries, план и KPI</td></tr>
+              <tr data-table><td class="table-name">products</td><td>Продукт workspace, бренд, мягкое архивирование.</td><td><code>workspace_id → workspaces.id</code>.</td></tr>
+              <tr data-table><td class="table-name">product_articles</td><td>Основные/подменные артикулы товара.</td><td>FK к product/workspace; уникален <code>(workspace_id, article)</code>.</td></tr>
+              <tr data-table><td class="table-name">product_assignments</td><td>Назначение артикула аккаунту; необязательный сценарист.</td><td>FK к article, <code>user_blogger</code>, workspace.</td></tr>
+              <tr data-table><td class="table-name">workspace_wb_credentials</td><td>Зашифрованный WB API key и статус синхронизации.</td><td>Одна запись на workspace.</td></tr>
+              <tr data-table><td class="table-name">plan_categories</td><td>Набор месячных целей, пороги и KPI tiers.</td><td><code>workspace_id → workspaces.id</code>.</td></tr>
+              <tr data-table><td class="table-name">plan_assignments</td><td>План для креатора целиком на месяц, снимок компенсации.</td><td>FK к creator/category/workspace; одно активное назначение на creator+month.</td></tr>
+              <tr data-table><td class="table-name">creator_commerce_attributions</td><td>Доказуемая связь внешних KPI-строк с креатором: tenant, ФИО, артикулы, период, evidence/watermark.</td><td>FK к workspace и creator; нет в старой локальной схеме.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="relationship-grid" aria-label="Основные внешние ключи">
+          <div class="relation"><code>workspaces → users → user_profiles</code><span>Команда, роль, отображение и закрепление людей.</span></div>
+          <div class="relation"><code>bloggers → user_bloggers ← workspaces</code><span>Глобальный аккаунт становится workspace-аккаунтом.</span></div>
+          <div class="relation"><code>user_bloggers → parsing_jobs → batches/items/outbox</code><span>Один аккаунт имеет историю заданий и учёта результатов.</span></div>
+          <div class="relation"><code>products → product_articles → product_assignments → user_bloggers</code><span>Товарные артикулы назначены конкретным аккаунтам.</span></div>
+          <div class="relation"><code>plan_categories → plan_assignments → users</code><span>План назначается человеку-креатору, не одной площадке.</span></div>
+          <div class="relation"><code>users + workspaces → creator_commerce_attributions</code><span>Атрибуция внешних commerce-данных ограничена workspace.</span></div>
+        </div>
+        <p class="footnote">FK по отдельности не всегда проверяют, что обе связанные строки относятся к одному workspace; это делает сервисный слой. Архивирование обычно через <code>is_active=false</code>, не физический DELETE. <code>alembic_version</code> — служебная таблица и в число 22 не входит.</p>
+      </section>
+
+      <section id="client-ch">
+        <div class="section-kicker">05 / данные публикаций и ряды</div>
+        <h2>ClickHouse <code>client</code></h2>
+        <p class="section-intro">Шесть таблиц данных по миграциям 001–011. ClickHouse не обеспечивает FK к PostgreSQL, а <code>ReplacingMergeTree</code> схлопывает физические дубли асинхронно.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Таблица</th><th>Содержимое</th><th>Физический ключ / срок</th></tr></thead>
+          <tbody>
+            <tr><td class="table-name">parsed_content</td><td>Текущий снимок публикации и метрик.</td><td><code>(user_blogger_id, link)</code>; TTL 2 года.</td></tr>
+            <tr><td class="table-name">parsed_content_versions</td><td>Версии снимка по отдельным jobs.</td><td><code>(user_blogger_id, platform, external_content_id, job_id)</code>; TTL 2 года.</td></tr>
+            <tr><td class="table-name">content_metrics_daily</td><td>Дневные снимки метрик для графиков.</td><td><code>(user_blogger_id, link, date)</code>; чтение сводит canonical ID.</td></tr>
+            <tr><td class="table-name">followers_daily</td><td>История подписчиков аккаунта по дням МСК.</td><td><code>(user_blogger_id, date)</code>.</td></tr>
+            <tr><td class="table-name">parsing_accepted_items</td><td>CH-receipt принятой публикации для сверки PG↔CH.</td><td><code>(job_id, platform, external_content_id)</code>.</td></tr>
+            <tr><td class="table-name">wb_sales_daily</td><td>Дневная воронка WB по товарному <code>nm_id</code>.</td><td><code>(workspace_id, nm_id, date)</code>; TTL 2 года.</td></tr>
+          </tbody>
+        </table></div>
+        <h3 style="margin-top:25px">Что есть в записи публикации</h3>
+        <div class="field-grid">
+          <div class="field"><code>user_blogger_id · job_id</code><span>В каком workspace-аккаунте и каким заданием получена.</span></div>
+          <div class="field"><code>platform · external_content_id</code><span>Каноническая идентичность публикации вместе с account ID.</span></div>
+          <div class="field"><code>content_date · link</code><span>Дата публикации и наблюдаемый URL.</span></div>
+          <div class="field"><code>article · description</code><span>Артикулы WB строкой и текст/описание.</span></div>
+          <div class="field"><code>views · likes · comments · shares</code><span>Метрики; <code>views=NULL</code> означает «источник не вернул».</span></div>
+          <div class="field"><code>content_kind · is_remix · sources</code><span>Вид публикации, remix, первое обнаружение и источник обновления.</span></div>
+        </div>
+        <div class="callout warn"><p><strong>URL ≠ ролик.</strong> Исторический физический ключ <code>parsed_content</code> использует ссылку, но API логически сводит записи по <code>(user_blogger_id, platform, external_content_id)</code>. Сырые строки нельзя считать количеством публикаций. Видеофайлы, превью, кадры и транскрипты эти таблицы не содержат.</p></div>
+        <p class="footnote">Историю, схлопнутую до миграции 011, восстановить нельзя: в <code>parsed_content_versions</code> перенесён лишь последний сохранившийся старый снимок. <code>schema_versions</code> — служебный реестр миграций.</p>
+      </section>
+
+      <section id="parser-pg">
+        <div class="section-kicker">06 / состояние сборщика</div>
+        <h2>PostgreSQL <code>parser</code></h2>
+        <p class="section-intro">Парсер не держит собственный каталог роликов или креаторов. Его PostgreSQL нужен, чтобы возобновить работу после сбоя и не терять контекст порций.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Таблица</th><th>PK / связи</th><th>Зачем нужна</th></tr></thead>
+          <tbody>
+            <tr><td class="table-name">parser_jobs</td><td><code>job_id</code>; <code>user_blogger_id</code> без FK к client</td><td>Активность, owner/lease, fingerprint запроса, сохранённое terminal event.</td></tr>
+            <tr><td class="table-name">parser_batches</td><td><code>(job_id, sequence)</code>; FK к parser_jobs</td><td>Полный JSONB payload порции, batch ID и полученное решение client.</td></tr>
+            <tr><td class="table-name">parser_platform_accounts</td><td><code>(user_blogger_id, platform)</code></td><td>Кеш внутреннего ID аккаунта соцплатформы.</td></tr>
+            <tr><td class="table-name">external_api_quotas</td><td><code>(provider, quota_date)</code></td><td>Атомарный счётчик разрешённых canary-попыток за день МСК.</td></tr>
+          </tbody>
+        </table></div>
+        <p class="footnote">Завершённые jobs удаляются лениво при следующем claim после срока хранения (по умолчанию 168 часов), вместе с batches. Parser-side transactional outbox нет. <code>alembic_version</code> — служебная таблица.</p>
+      </section>
+
+      <section id="lifecycle">
+        <div class="section-kicker">07 / путь одной публикации</div>
+        <h2>От кнопки «Запустить» до графика</h2>
+        <div class="timeline">
+          <div class="step"><b>01 · client PG</b><strong>Подготовка</strong><p>Выбирает <code>user_blogger</code>, настройки и период; создаёт job, резервирует кредиты и сохраняет outbox.</p></div>
+          <div class="step"><b>02 · RabbitMQ</b><strong>Отправка</strong><p>Outbox worker публикует <code>parse_requested</code> с ID job/account и снимком параметров.</p></div>
+          <div class="step"><b>03 · parser PG</b><strong>Захват</strong><p>Parser валидирует запрос, закрепляет lease и fingerprint, выбирает адаптер площадки.</p></div>
+          <div class="step"><b>04 · соцплатформа</b><strong>Сбор</strong><p>Читает профиль, а при необходимости — заданные URL. Проверяет автора, удаляет дубли и группирует до 25 items.</p></div>
+          <div class="step"><b>05 · parser ↔ client</b><strong>Порция</strong><p>Parser сохраняет JSONB batch и публикует <code>content_parsed</code>; client решает <code>continue/stop</code>.</p></div>
+          <div class="step"><b>06 · client CH/PG</b><strong>Сохранение</strong><p>Client пишет current/versions/daily/receipt в CH, учёт и оплату в PG; API показывает результат по scope роли.</p></div>
+        </div>
+        <div class="callout"><p>Дата ограничивает чтение <strong>ленты профиля</strong>; для явно заданных URL отдельная ветка не применяет это ограничение. Дубли сообщений допустимы и обрабатываются по batch/content ID, но единой транзакции PG + CH + MQ нет. После ошибки отправки terminal event у parser автоматическая доставка без нового запроса не гарантирована.</p></div>
+      </section>
+
+      <section id="kpi">
+        <div class="section-kicker">08 / товарные и внешние данные</div>
+        <h2>Два разных контура WB и KPI</h2>
+        <div class="grid-two">
+          <div class="panel"><h3>Локальная товарная аналитика</h3><p><code>products → product_articles → product_assignments</code> связывают товар и аккаунт. Найденные в описании публикации артикулы сопоставляются по нормализованному значению. WB API отдельно наполняет <code>wb_sales_daily</code> по числовому <code>nm_id</code>.</p></div>
+          <div class="panel"><h3>Внешний KPI ClickHouse</h3><p>Опциональный read-only источник бота: <code>blogger_articles</code>, <code>product_ads_metrics</code>, <code>wb_sales_funnel_metrics</code>. Доступ требует <code>KPI_CLICKHOUSE_*</code> и доверенного сопоставления <code>workspace → tenant</code>.</p></div>
+        </div>
+        <p class="footnote">Внешний KPI возвращает клики, корзины, заказы, расчётные выкупы и watermark; отсутствие/устаревание источника не подменяется нулём или локальной воронкой. Полного DDL внешнего источника в этих репозиториях нет.</p>
+      </section>
+
+      <section id="local">
+        <div class="section-kicker">09 / проверка без изменений данных</div>
+        <h2>Код и локально запущенная схема — не одно и то же</h2>
+        <p class="section-intro">Это снимок локальных контейнеров на 25.09.2026, не заключение о staging или production.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Хранилище</th><th>Фактическое состояние</th><th>Что это означает</th></tr></thead>
+          <tbody>
+            <tr><td class="table-name">PG smip_fresh</td><td><span class="status gap">ОТСТАЁТ</span> Alembic <code>d8a1f5c7e930</code>; 20 доменных таблиц.</td><td>Head кода <code>a91d6e4c2f83</code>: отсутствуют <code>parsing_job_items</code> и <code>creator_commerce_attributions</code>, а также поздние поля/индексы.</td></tr>
+            <tr><td class="table-name">CH smip_fresh</td><td><span class="status ok">СХЕМА ЕСТЬ</span> 11 миграций; 732 сырые строки <code>parsed_content</code>.</td><td>657 разных логических ключей на 16 привязках. Есть 732 versions, 865 daily metrics, 44 followers; WB и receipt таблицы пусты.</td></tr>
+            <tr><td class="table-name">PG parser_state</td><td><span class="status gap">ОТСТАЁТ</span> Alembic <code>20260726_0002</code>; 3 доменные таблицы.</td><td>Код ждёт <code>20260924_0004</code>: нет quotas и request fingerprint.</td></tr>
+            <tr><td class="table-name">parser_worker</td><td><span class="status gap">НЕ СОСТЫКОВАН</span> Настроен на <code>parser_soc_db</code>/<code>postgres-parser</code>.</td><td><code>postgres-parser</code> не запущен; <code>parser_state</code> нельзя считать доказанным active store worker. Образ старше текущего кода.</td></tr>
+            <tr><td class="table-name">KPI CH</td><td><span class="status gap">НЕТ ЛОКАЛЬНО</span> Трёх внешних таблиц нет, <code>KPI_CLICKHOUSE_*</code> не заданы.</td><td>Live KPI в этом окружении проверить нельзя.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><p><strong>Трёхсервисный E2E здесь не подтверждён.</strong> Нужны согласованные неизменяемые образы, staging env, миграции обеих PG и CH, очередь и разрешённые credentials провайдеров. В рамках этой карты миграции и платные запросы не выполнялись.</p></div>
+      </section>
+
+      <section id="reading">
+        <div class="section-kicker">10 / шпаргалка</div>
+        <h2>Как не ошибиться при чтении БД</h2>
+        <div class="grid-two">
+          <div class="panel"><h3>Что считать публикацией?</h3><p>Ключ <code>(user_blogger_id, platform, external_content_id)</code>. Сырой <code>count()</code> в ReplacingMergeTree и число URL могут быть больше.</p></div>
+          <div class="panel"><h3>Где история?</h3><p><code>parsed_content</code> — текущий снимок; <code>parsed_content_versions</code> — версии по jobs; <code>content_metrics_daily</code> — график по дням.</p></div>
+          <div class="panel"><h3>Как изолируется workspace?</h3><p>PG сначала вычисляет разрешённые <code>user_bloggers.id</code> по workspace и роли, затем передаёт их в CH. В CH-контенте колонки <code>workspace_id</code> нет.</p></div>
+          <div class="panel"><h3>Что означает NULL?</h3><p><code>views=NULL</code> или недоступный KPI означает неизвестное значение, а не нулевой результат. <code>followers_count</code> в PG — последнее значение, <code>followers_daily</code> — ряд.</p></div>
+        </div>
+        <div class="sources">
+          <a href="smip.dbml">DBML-схема для dbdiagram →</a>
+          <a href="backend-data-map-2026-09-25.md">Подробная карта и источники →</a>
+          <a href="data-model.md">Старый подробный каталог полей →</a>
+        </div>
+      </section>
+
+      <div class="footer">SMIP · карта backend и данных · срез 25.09.2026 · Документ можно сохранить через «Печать / PDF». Никаких изменений в живых БД этот файл не делает.</div>
+    </main>
+  </div>
+  <script>
+    // A small, dependency-free node-edge renderer keeps the diagrams available offline and in PDF.
+    const n = (id, table, x, y, store, detail) => ({ id, table, x, y, store, detail });
+    const e = (from, to, kind, key, route) => ({ from, to, kind, key, route });
+    const diagrams = {
+      cross: {
+        width: 1130, height: 455,
+        nodes: [
+          n('ub', 'user_bloggers', 25, 30, 'client-pg', 'id → user_blogger_id'),
+          n('job', 'parsing_jobs', 255, 30, 'client-pg', 'id → job_id'),
+          n('out', 'outbox_events', 485, 30, 'client-pg', 'job_id'),
+          n('mq', 'RabbitMQ', 710, 30, 'mq', 'события заданий и роликов'),
+          n('pj', 'parser_jobs', 925, 30, 'parser-pg', 'job_id / user_blogger_id'),
+          n('jb', 'parsing_job_batches', 255, 150, 'client-pg', 'job_id'),
+          n('ji', 'parsing_job_items', 485, 150, 'client-pg', 'job_id'),
+          n('pb', 'parser_batches', 925, 150, 'parser-pg', 'job_id'),
+          n('content', 'parsed_content', 25, 350, 'client-ch', 'текущий снимок ролика'),
+          n('versions', 'parsed_content_versions', 245, 350, 'client-ch', 'версии по заданиям'),
+          n('metrics', 'content_metrics_daily', 465, 350, 'client-ch', 'метрики по дням'),
+          n('followers', 'followers_daily', 685, 350, 'client-ch', 'подписчики по дням'),
+          n('accepted', 'parsing_accepted_items', 905, 350, 'client-ch', 'принятые job items')
+        ],
+        edges: [
+          e('ub', 'job', 'foreign-key', 'parsing_jobs.user_blogger_id'),
+          e('job', 'out', 'foreign-key', 'outbox_events.job_id'),
+          e('job', 'jb', 'foreign-key', 'parsing_job_batches.job_id'),
+          e('job', 'ji', 'foreign-key', 'parsing_job_items.job_id'),
+          e('out', 'mq', 'event', 'parse_requested'),
+          e('mq', 'pj', 'event', 'parse_requested'),
+          e('pj', 'pb', 'foreign-key', 'parser_batches.job_id'),
+          e('pb', 'mq', 'event', 'content_parsed'),
+          e('job', 'pj', 'logical', 'same job_id; separate PostgreSQL', 'over'),
+          e('ub', 'pj', 'logical', 'same user_blogger_id; separate PostgreSQL'),
+          e('ub', 'content', 'logical', 'user_blogger_id'),
+          e('ub', 'versions', 'logical', 'user_blogger_id'),
+          e('ub', 'metrics', 'logical', 'user_blogger_id'),
+          e('ub', 'followers', 'logical', 'user_blogger_id'),
+          e('job', 'content', 'logical', 'job_id'),
+          e('job', 'versions', 'logical', 'job_id'),
+          e('job', 'accepted', 'logical', 'job_id'),
+          e('mq', 'content', 'event', 'content_parsed → client ingestion')
+        ]
+      },
+      people: {
+        width: 1130, height: 565,
+        nodes: [
+          n('ws', 'workspaces', 30, 35, 'client-pg', 'id / owner_user_id'),
+          n('users', 'users', 290, 35, 'client-pg', 'id / workspace_id'),
+          n('bloggers', 'bloggers', 855, 325, 'client-pg', 'глобальный аккаунт'),
+          n('profiles', 'user_profiles', 290, 155, 'client-pg', 'user_id · 1:1'),
+          n('sessions', 'refresh_sessions', 515, 155, 'client-pg', 'user_id'),
+          n('invites', 'team_invites', 740, 155, 'client-pg', 'invited_by_user_id'),
+          n('tokens', 'user_api_tokens', 925, 35, 'client-pg', 'user_id · 1:1'),
+          n('ub', 'user_bloggers', 525, 325, 'client-pg', 'workspace + account + creator'),
+          n('info', 'blogger_parsing_info', 525, 475, 'client-pg', 'user_blogger_id · 1:1'),
+          n('keys', 'content_keys', 40, 475, 'client-pg', 'workspace_id / creator_user_id'),
+          n('schedules', 'parsing_schedules', 865, 475, 'client-pg', 'workspace / user_blogger')
+        ],
+        edges: [
+          e('ws', 'users', 'foreign-key', 'users.workspace_id'),
+          e('users', 'ws', 'foreign-key', 'workspaces.owner_user_id'),
+          e('users', 'profiles', 'foreign-key', 'user_profiles.user_id'),
+          e('users', 'sessions', 'foreign-key', 'refresh_sessions.user_id'),
+          e('users', 'invites', 'foreign-key', 'team_invites.invited_by_user_id'),
+          e('users', 'tokens', 'foreign-key', 'user_api_tokens.user_id'),
+          e('ws', 'ub', 'foreign-key', 'user_bloggers.workspace_id'),
+          e('users', 'ub', 'foreign-key', 'user_bloggers.creator_user_id (nullable)'),
+          e('bloggers', 'ub', 'foreign-key', 'user_bloggers.blogger_id'),
+          e('ub', 'info', 'foreign-key', 'blogger_parsing_info.user_blogger_id'),
+          e('ws', 'keys', 'foreign-key', 'content_keys.workspace_id'),
+          e('users', 'keys', 'foreign-key', 'content_keys.creator_user_id (nullable)'),
+          e('ws', 'schedules', 'foreign-key', 'parsing_schedules.workspace_id'),
+          e('ub', 'schedules', 'foreign-key', 'parsing_schedules.user_blogger_id')
+        ]
+      },
+      commerce: {
+        width: 1130, height: 460,
+        nodes: [
+          n('ws', 'workspaces', 25, 25, 'client-pg', 'id'),
+          n('users', 'users', 250, 25, 'client-pg', 'creator_user_id'),
+          n('ub', 'user_bloggers', 475, 25, 'client-pg', 'user_blogger_id'),
+          n('creds', 'workspace_wb_credentials', 855, 25, 'client-pg', 'workspace_id'),
+          n('products', 'products', 25, 175, 'client-pg', 'workspace_id'),
+          n('articles', 'product_articles', 250, 175, 'client-pg', 'product_id / article'),
+          n('assignments', 'product_assignments', 475, 175, 'client-pg', 'артикул + соцаккаунт'),
+          n('categories', 'plan_categories', 25, 365, 'client-pg', 'workspace_id'),
+          n('plans', 'plan_assignments', 250, 365, 'client-pg', 'category_id / creator_user_id'),
+          n('attributions', 'creator_commerce_attributions', 475, 365, 'client-pg', 'workspace_id / creator_user_id'),
+          n('sales', 'wb_sales_daily', 855, 365, 'client-ch', 'workspace_id / nm_id')
+        ],
+        edges: [
+          e('ws', 'products', 'foreign-key', 'products.workspace_id'),
+          e('products', 'articles', 'foreign-key', 'product_articles.product_id'),
+          e('articles', 'assignments', 'foreign-key', 'product_assignments.product_article_id'),
+          e('ub', 'assignments', 'foreign-key', 'product_assignments.user_blogger_id'),
+          e('ws', 'creds', 'foreign-key', 'workspace_wb_credentials.workspace_id', 'over'),
+          e('ws', 'categories', 'foreign-key', 'plan_categories.workspace_id'),
+          e('categories', 'plans', 'foreign-key', 'plan_assignments.category_id (nullable)'),
+          e('users', 'plans', 'foreign-key', 'plan_assignments.creator_user_id'),
+          e('ws', 'attributions', 'foreign-key', 'creator_commerce_attributions.workspace_id'),
+          e('users', 'attributions', 'foreign-key', 'creator_commerce_attributions.creator_user_id'),
+          e('ws', 'sales', 'logical', 'wb_sales_daily.workspace_id; cross-DB'),
+          e('articles', 'sales', 'logical', 'article / nm_id match in application')
+        ]
+      },
+      parser: {
+        width: 1130, height: 315,
+        nodes: [
+          n('clientjob', 'parsing_jobs', 25, 45, 'client-pg', 'id / user_blogger_id'),
+          n('clientub', 'user_bloggers', 25, 220, 'client-pg', 'id'),
+          n('jobs', 'parser_jobs', 340, 45, 'parser-pg', 'job_id / user_blogger_id'),
+          n('batches', 'parser_batches', 660, 45, 'parser-pg', 'job_id'),
+          n('accounts', 'parser_platform_accounts', 340, 220, 'parser-pg', 'user_blogger_id'),
+          n('quotas', 'external_api_quotas', 660, 220, 'parser-pg', 'провайдер / окна / лимиты')
+        ],
+        edges: [
+          e('clientjob', 'jobs', 'logical', 'same job_id; separate databases'),
+          e('clientub', 'jobs', 'logical', 'same user_blogger_id'),
+          e('clientub', 'accounts', 'logical', 'same user_blogger_id'),
+          e('jobs', 'batches', 'foreign-key', 'parser_batches.job_id')
+        ]
+      }
+    };
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const nodeWidth = 194;
+    const nodeHeight = 68;
+    const palette = {
+      'client-pg': ['#e9f4f7', '#256986'],
+      'client-ch': ['#fff1df', '#a45b20'],
+      'parser-pg': ['#edf4e9', '#587451'],
+      mq: ['#f3edf7', '#856498']
+    };
+    const makeSVG = (tag, attributes = {}, text) => {
+      const element = document.createElementNS(svgNS, tag);
+      Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, String(value)));
+      if (text !== undefined) element.textContent = text;
+      return element;
+    };
+    const anchor = (source, target) => {
+      const dx = target.x - source.x;
+      const dy = target.y - source.y;
+      if (Math.abs(dx) > Math.abs(dy) * 1.5) {
+        return { x: source.x + (dx > 0 ? nodeWidth : 0), y: source.y + nodeHeight / 2, side: 'horizontal' };
+      }
+      return { x: source.x + nodeWidth / 2, y: source.y + (dy > 0 ? nodeHeight : 0), side: 'vertical' };
+    };
+    const splitTitle = (table) => {
+      if (table.length <= 20) return [table];
+      const parts = table.split('_');
+      const midpoint = Math.ceil(table.length / 2);
+      const candidate = parts.slice(0, -1).join('_');
+      return candidate.length <= 20 && candidate.length >= midpoint - 7
+        ? [candidate, parts.at(-1)]
+        : [parts.slice(0, 2).join('_'), parts.slice(2).join('_')];
+    };
+
+    Object.entries(diagrams).forEach(([name, diagram]) => {
+      const svg = document.querySelector(`svg[data-graph="${name}"]`);
+      svg.setAttribute('viewBox', `0 0 ${diagram.width} ${diagram.height}`);
+      svg.append(makeSVG('title', {}, svg.getAttribute('aria-label')));
+      const defs = makeSVG('defs');
+      Object.entries({ 'foreign-key': '#527386', logical: '#b06b2f', event: '#806098' }).forEach(([kind, color]) => {
+        const marker = makeSVG('marker', { id: `${name}-${kind}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' });
+        marker.append(makeSVG('path', { d: 'M 1 1 L 9 5 L 1 9 z', fill: color }));
+        defs.append(marker);
+      });
+      svg.append(defs);
+      const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
+      diagram.edges.forEach((edge) => {
+        const from = byId.get(edge.from);
+        const to = byId.get(edge.to);
+        const start = anchor(from, to);
+        const end = anchor(to, from);
+        const bend = start.side === 'horizontal' ? Math.max(35, Math.abs(end.x - start.x) * .42) : 0;
+        const verticalBend = start.side === 'vertical' ? Math.max(32, Math.abs(end.y - start.y) * .42) : 0;
+        const horizontalSign = Math.sign(end.x - start.x) || 1;
+        const verticalSign = Math.sign(end.y - start.y) || 1;
+        const route = edge.route === 'over'
+          ? `M ${from.x + nodeWidth / 2} ${from.y} C ${from.x + nodeWidth / 2} 4, ${to.x + nodeWidth / 2} 4, ${to.x + nodeWidth / 2} ${to.y}`
+          : `M ${start.x} ${start.y} C ${start.x + horizontalSign * bend} ${start.y + verticalSign * verticalBend}, ${end.x - horizontalSign * bend} ${end.y - verticalSign * verticalBend}, ${end.x} ${end.y}`;
+        const path = makeSVG('path', {
+          d: route,
+          class: `edge ${edge.kind}`, 'data-edge-kind': edge.kind,
+          'marker-end': `url(#${name}-${edge.kind})`
+        });
+        path.append(makeSVG('title', {}, `${from.table} → ${to.table}: ${edge.key}`));
+        svg.append(path);
+      });
+      diagram.nodes.forEach((node) => {
+        const [background, border] = palette[node.store];
+        const group = makeSVG('g', { 'data-node': '', 'data-store': node.store, 'data-table': node.table });
+        group.append(makeSVG('title', {}, `${node.table} — ${node.detail}`));
+        group.append(makeSVG('rect', { x: node.x, y: node.y, width: nodeWidth, height: nodeHeight, rx: 9, fill: background, stroke: border, 'stroke-width': 1.6 }));
+        group.append(makeSVG('rect', { x: node.x, y: node.y, width: 5, height: nodeHeight, rx: 2, fill: border }));
+        const lines = splitTitle(node.table);
+        lines.forEach((line, index) => group.append(makeSVG('text', { x: node.x + 13, y: node.y + 22 + index * 15, class: 'node-title' }, line)));
+        group.append(makeSVG('text', { x: node.x + 13, y: node.y + (lines.length > 1 ? 57 : 46), class: 'node-detail' }, node.detail));
+        svg.append(group);
+      });
+    });
+
+    const searchInput = document.getElementById('tableSearch');
+    const tableRows = Array.from(document.querySelectorAll('#clientTables tr[data-table]'));
+    const searchCount = document.getElementById('searchCount');
+    searchInput.addEventListener('input', () => {
+      const query = searchInput.value.trim().toLocaleLowerCase('ru');
+      const visible = tableRows.filter((row) => {
+        const match = row.textContent.toLocaleLowerCase('ru').includes(query);
+        row.hidden = !match;
+        return match;
+      }).length;
+      searchCount.textContent = `${visible} из ${tableRows.length}`;
+    });
+  </script>
+</body>
+</html>

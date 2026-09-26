@@ -3,7 +3,7 @@
 Как человек попадает в кабинет SMIP, как живёт его сессия, какую роль он получает
 и что эта роль разрешает видеть и делать — по коду `web` и `client`.
 
-Проверено: 25.09.2026 по коду web 40fddfa, client 4969741, parser 2ab86e5.
+Проверено: 25.09.2026 по коду web 40fddfa, client d392279, parser d7d865f.
 
 Связанные документы: [ADR-004 «Иерархия ролей»](../architecture/decisions/ADR-004-role-hierarchy.md),
 [ADR-013 «Предпросмотр приглашения»](../architecture/decisions/ADR-013-predprosmotr-priglasheniya.md),
@@ -154,7 +154,7 @@
 
 ### 1.6. Приглашение в команду и `/join`
 
-**Кто кого может пригласить** (`client:app/api/team/service.py:168-172`):
+**Кто кого может пригласить** (`client:app/api/team/service.py:166-170`):
 
 | Приглашающий | Может пригласить |
 | --- | --- |
@@ -546,7 +546,7 @@ curator и creator из ответа убираются `kpi_tiers`, фикс, �
 | Команда: список участников | да | да | нет | нет | `team/routes.py:34` |
 | Команда: закрепить куратора, удалить участника | да | нет | нет | нет | `team/routes.py:51,77` |
 | Инвайты: список | все | все | только свои | нет | `team/service.py:268-275` |
-| Инвайты: создать | manager, curator, creator | curator, creator | creator | нет | `team/service.py:168-172` |
+| Инвайты: создать | manager, curator, creator | curator, creator | creator | нет | `team/service.py:166-170` |
 | Инвайты: отозвать | любой | свои | свои | нет | `team/service.py:180-181`, чужой → 404 |
 | `/admin/*` | только `is_superuser` | то же | то же | то же | `admin/routes.py:35-113` |
 

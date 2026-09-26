@@ -2,7 +2,7 @@
 
 Как SMIP собирает ролики и метрики TikTok-аккаунта: от ссылки в кабинете до строки в `content.parsed`.
 
-Проверено: 25.09.2026 по коду web 40fddfa, client 4969741, parser 2ab86e5.
+Проверено: 25.09.2026 по коду web 40fddfa, client d392279, parser d7d865f.
 Номера строк взяты из рабочих копий client `d392279` и parser `d7d865f`. Коммиты после указанных в строке выше касаются только YouTube и импорта таблицы, код TikTok они не меняют.
 
 ## 1. Кратко
@@ -138,7 +138,7 @@ sequenceDiagram
 
 - **Таймаут** одного запроса — 30 с (`core.py:29`).
 - **Прокси.** Пул общий на процесс. Указатель на текущий адрес живёт в памяти до рестарта worker, адрес в логи не пишется (`settings.py:84-105`).
-- **Квота canary.** `authorize_external_request("TT")` вызывается внутри `api_request`, то есть **перед каждой попыткой, включая повторы** (`core.py:71`). В режиме `canary` одна попытка списывает одну единицу из суточного лимита в таблице `external_api_quota`: 10 попыток на площадку за московские сутки (`parser:app/services/external_api_policy.py:27-48`, `:67-80`). Когда лимит кончился, возникает `CanaryQuotaExceeded`, а задача получает код `rate_limited`. В режиме `disabled` возникает `ExternalAPIBlocked`, код `provider_unavailable` (`parser:app/workers/errors.py:64-68`).
+- **Квота canary.** `authorize_external_request("TT")` вызывается внутри `api_request`, то есть **перед каждой попыткой, включая повторы** (`core.py:71`). В режиме `canary` одна попытка списывает одну единицу из суточного лимита в таблице `external_api_quotas`: 10 попыток на площадку за московские сутки (`parser:app/services/external_api_policy.py:27-48`, `:67-80`). Когда лимит кончился, возникает `CanaryQuotaExceeded`, а задача получает код `rate_limited`. В режиме `disabled` возникает `ExternalAPIBlocked`, код `provider_unavailable` (`parser:app/workers/errors.py:64-68`).
 - **Цена одного запуска в попытках** (оценка по коду): `user/info` (только в первый раз) + страницы по 35 роликов (для 30 роликов — 1 страница) + ещё один `user/info` для подписчиков, если `secUid` уже был в таблице и кеш ответа пуст (`tik_tok_service.py:140-143`) + один `post/detail` на каждую ссылку добора. Живьём не измерено.
 
 ## 8. Ошибки и их классификация

@@ -1,0 +1,161 @@
+- generic [active] [ref=f15e1]:
+  - generic [ref=f15e3]:
+    - generic [ref=f15e4]:
+      - banner [ref=f15e5]:
+        - generic [ref=f15e6]:
+          - generic [ref=f15e7]:
+            - generic [ref=f15e8]:
+              - button "dbdiagram-logo Personal" [ref=f15e11] [cursor=pointer]:
+                - img "dbdiagram-logo" [ref=f15e12]
+                - generic [ref=f15e13]: Personal
+              - generic [ref=f15e16]: /
+              - generic [ref=f15e17]:
+                - img "saved" [ref=f15e19]
+                - textbox [disabled] [ref=f15e22]:
+                  - /placeholder: Untitled Diagram
+                  - text: smip
+            - button [ref=f15e23] [cursor=pointer]
+            - button [ref=f15e26] [cursor=pointer]
+          - generic [ref=f15e29]:
+            - button [ref=f15e32] [cursor=pointer]
+            - button [ref=f15e39] [cursor=pointer]
+            - button [ref=f15e44] [cursor=pointer]
+      - generic [ref=f15e47]:
+        - generic [ref=f15e48]:
+          - generic [ref=f15e49]:
+            - code [ref=f15e52]:
+              - generic [ref=f15e53]:
+                - generic [aria-hidden] [ref=f15e55]:
+                  - generic [ref=f15e56]: "1"
+                  - generic [ref=f15e59]: "2"
+                  - generic [ref=f15e61]: "3"
+                  - generic [ref=f15e63]:
+                    - generic [ref=f15e64] [cursor=pointer]: 
+                    - generic [ref=f15e65]: "4"
+                  - generic [ref=f15e66]: "5"
+                  - generic [ref=f15e68]: "6"
+                  - generic [ref=f15e70]: "7"
+                  - generic [ref=f15e72]: "8"
+                  - generic [ref=f15e74]: "9"
+                  - generic [ref=f15e76]:
+                    - generic [ref=f15e77] [cursor=pointer]: 
+                    - generic [ref=f15e78]: "10"
+                  - generic [ref=f15e79]: "11"
+                  - generic [ref=f15e81]: "12"
+                  - generic [ref=f15e83]: "13"
+                  - generic [ref=f15e85]: "14"
+                  - generic [ref=f15e87]: "15"
+                  - generic [ref=f15e89]: "16"
+                  - generic [ref=f15e91]:
+                    - generic [ref=f15e92] [cursor=pointer]: 
+                    - generic [ref=f15e93]: "17"
+                  - generic [ref=f15e94]: "18"
+                  - generic [ref=f15e96]: "19"
+                  - generic [ref=f15e98]: "20"
+                  - generic [ref=f15e100]: "21"
+                  - generic [ref=f15e102]: "22"
+                  - generic [ref=f15e104]: "23"
+                  - generic [ref=f15e106]: "24"
+                  - generic [ref=f15e108]: "25"
+                  - generic [ref=f15e110]: "26"
+                  - generic [ref=f15e112]: "27"
+                  - generic [ref=f15e114]: "28"
+                  - generic [ref=f15e116]: "29"
+                  - generic [ref=f15e118]: "30"
+                  - generic [ref=f15e120]: "31"
+                  - generic [ref=f15e122]:
+                    - generic [ref=f15e123] [cursor=pointer]: 
+                    - generic [ref=f15e124]: "32"
+                  - generic [ref=f15e125]: "33"
+                  - generic [ref=f15e127]: "34"
+                  - generic [ref=f15e129]: "35"
+                  - generic [ref=f15e131]: "36"
+                  - generic [ref=f15e133]: "37"
+                  - generic [ref=f15e135]: "38"
+                  - generic [ref=f15e137]:
+                    - generic [ref=f15e138] [cursor=pointer]: 
+                    - generic [ref=f15e139]: "39"
+                  - generic [ref=f15e140]: "40"
+                  - generic [ref=f15e142]: "41"
+                  - generic [ref=f15e144]: "42"
+                  - generic [ref=f15e146]: "43"
+                - generic [aria-hidden] [ref=f15e212]:
+                  - generic [ref=f15e213]: // Use DBML to define your database structure
+                  - generic [ref=f15e215]: "// Docs: https://dbml.dbdiagram.io/docs"
+                  - generic [ref=f15e218]: "Table follows {"
+                  - generic [ref=f15e220]: following_user_id integer [not null]
+                  - generic [ref=f15e222]: followed_user_id integer [not null]
+                  - generic [ref=f15e224]: created_at timestamp
+                  - generic [ref=f15e226]: "}"
+                  - generic [ref=f15e229]: "Table users {"
+                  - generic [ref=f15e231]: id integer [primary key]
+                  - generic [ref=f15e233]: username varchar
+                  - generic [ref=f15e235]: role varchar
+                  - generic [ref=f15e237]: created_at timestamp
+                  - generic [ref=f15e239]: "}"
+                  - generic [ref=f15e242]: "Table posts {"
+                  - generic [ref=f15e244]: id integer [primary key]
+                  - generic [ref=f15e246]: title varchar
+                  - generic [ref=f15e248]: "body text [note: 'Content of the post']"
+                  - generic [ref=f15e250]: user_id integer [not null]
+                  - generic [ref=f15e252]: status varchar
+                  - generic [ref=f15e254]: created_at timestamp
+                  - generic [ref=f15e256]: "}"
+                  - generic [ref=f15e259]: "Ref user_posts: posts.user_id ?> users.id // many-to-one"
+                  - generic [ref=f15e262]: "Ref: users.id <? follows.following_user_id"
+                  - generic [ref=f15e265]: "Ref: users.id <? follows.followed_user_id"
+                  - generic [ref=f15e268]: "Records users(id, username, role) {"
+                  - generic [ref=f15e270]: 0, 'Alice', 'admin'
+                  - generic [ref=f15e272]: 1, 'Bob', 'moderator'
+                  - generic [ref=f15e274]: 2, 'Candice', 'moderator'
+                  - generic [ref=f15e276]: 3, 'David', 'member'
+                  - generic [ref=f15e278]: "}"
+                  - generic [ref=f15e281]: "Records follows(following_user_id, followed_user_id, created_at) {"
+                  - generic [ref=f15e283]: 1, 0, '2026-01-01'
+                  - generic [ref=f15e285]: 3, 2, '2026-02-28'
+                  - generic [ref=f15e287]: "}"
+                - textbox "Editor content;Press Alt+F1 for Accessibility Options." [ref=f15e291]: "// Use DBML to define your database structure // Docs: https://dbml.dbdiagram.io/docs Table follows { following_user_id integer [not null] followed_user_id integer [not null] created_at timestamp } Table users {"
+            - link "banner image 🧑‍💻 As-code Embedded Analytics Already modeling as-code in dbdiagram? Holistics extends that workflow to embedded analytics—programmable, version-controlled, and dev-friendly." [ref=f15e296] [cursor=pointer]:
+              - /url: https://www.holistics.io/product/embedded-analytics/?utm_source=dbdiagram&utm_medium=ads
+              - generic [ref=f15e297]:
+                - img "banner image" [ref=f15e299]
+                - generic [ref=f15e300]:
+                  - generic [ref=f15e301]: 🧑‍💻 As-code Embedded Analytics
+                  - paragraph [ref=f15e303]: Already modeling as-code in dbdiagram? Holistics extends that workflow to embedded analytics—programmable, version-controlled, and dev-friendly.
+          - generic [ref=f15e308] [cursor=pointer]
+        - generic [ref=f15e311]:
+          - generic [ref=f15e319]:
+            - generic [ref=f15e320]:
+              - button [ref=f15e322] [cursor=pointer]
+              - generic [ref=f15e325]: 100%
+              - button [ref=f15e328] [cursor=pointer]
+            - generic [ref=f15e332]:
+              - button "1" [ref=f15e334] [cursor=pointer]
+              - button [ref=f15e342] [cursor=pointer]
+          - generic [ref=f15e346]:
+            - generic [ref=f15e347]:
+              - generic [ref=f15e348]:
+                - button [ref=f15e351] [cursor=pointer]
+                - generic: "2"
+              - button "3" [ref=f15e362] [cursor=pointer]
+              - button "4" [ref=f15e368] [cursor=pointer]
+            - button [ref=f15e373] [cursor=pointer]
+          - button [ref=f15e377] [cursor=pointer]
+    - generic [ref=f15e382]:
+      - button "Close" [ref=f15e383] [cursor=pointer]
+      - generic [ref=f15e386]: Your browser does not support the video tag.
+      - generic [ref=f15e388]:
+        - generic [ref=f15e389]:
+          - 'heading "➡️ New Feature: Data Lineage" [level=2] [ref=f15e390]'
+          - paragraph [ref=f15e391]: Say which table was built from which, in one line of DBML, and dbdiagram draws the pipeline. Click any column to trace it back to source.
+        - button "Learn more" [ref=f15e393] [cursor=pointer]
+        - generic [ref=f15e395]:
+          - generic [ref=f15e397]:
+            - button "Go to slide 1" [ref=f15e398] [cursor=pointer]
+            - button "Go to slide 2" [ref=f15e399] [cursor=pointer]
+          - button [ref=f15e400] [cursor=pointer]
+  - generic [ref=f15e403]:
+    - alert
+    - alert
+    - complementary
+    - complementary

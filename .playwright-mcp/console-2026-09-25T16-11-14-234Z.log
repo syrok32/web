@@ -1,0 +1,4 @@
+[    3054ms] [INFO] Slow network is detected. See https://www.chromestatus.com/feature/5636954674692096 for more details. Fallback font will be used while loading: https://fonts.gstatic.com/s/opensans/v44/memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTUGmu0SC55K5gw.woff2 @ https://dbdiagram.io/assets/index-CudZMA8W.js:2448
+[    3135ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://load.sumo.com/:0
+[    3570ms] [ERROR] Failed to load resource: the server responded with a status of 429 () @ https://o411886.ingest.us.sentry.io/api/4507224154832896/envelope/?sentry_version=7&sentry_key=80ec995e39150211c63fc48711d4f2ea&sentry_client=sentry.javascript.vue%2F10.64.0:0
+[    4537ms] [ERROR] Failed to load resource: the server responded with a status of 429 () @ https://o411886.ingest.us.sentry.io/api/4507224154832896/envelope/?sentry_version=7&sentry_key=80ec995e39150211c63fc48711d4f2ea&sentry_client=sentry.javascript.vue%2F10.64.0:0

@@ -1,0 +1,186 @@
+- generic [active] [ref=f7e1]:
+  - generic [ref=f7e3]:
+    - banner [ref=f7e4]:
+      - generic [ref=f7e5]:
+        - generic [ref=f7e6]:
+          - img "DBML Logo" [ref=f7e7]
+          - generic [ref=f7e8]: DBML Playground
+          - generic [ref=f7e9]: v10.2.0
+        - generic [ref=f7e10]:
+          - button "Import SQL" [ref=f7e11] [cursor=pointer]
+          - button "Export SQL" [ref=f7e17] [cursor=pointer]
+          - button "Copy link" [ref=f7e22] [cursor=pointer]
+          - link "Docs" [ref=f7e27] [cursor=pointer]:
+            - /url: https://dbml.dbdiagram.io
+          - link "GitHub" [ref=f7e28] [cursor=pointer]:
+            - /url: https://github.com/holistics/dbml
+    - main [ref=f7e33]:
+      - generic [ref=f7e34]:
+        - generic [ref=f7e36]:
+          - generic [ref=f7e37]:
+            - generic [ref=f7e38]: Files
+            - generic [ref=f7e39]:
+              - button [ref=f7e41] [cursor=pointer]
+              - button [ref=f7e46] [cursor=pointer]
+              - button [ref=f7e52] [cursor=pointer]
+          - generic [ref=f7e56]: main.dbml
+        - generic [ref=f7e66]:
+          - generic [ref=f7e67]:
+            - generic [ref=f7e68]: /main.dbml
+            - button [ref=f7e71] [cursor=pointer]
+          - generic [ref=f7e75]:
+            - generic [ref=f7e76]:
+              - code [ref=f7e78]:
+                - generic [ref=f7e79]:
+                  - generic [aria-hidden] [ref=f7e82]:
+                    - generic [ref=f7e83]:
+                      - generic [ref=f7e85] [cursor=pointer]: 
+                      - generic [ref=f7e86]: "1"
+                    - generic [ref=f7e87]: "2"
+                    - generic [ref=f7e89]: "3"
+                    - generic [ref=f7e91]: "4"
+                    - generic [ref=f7e93]: "5"
+                    - generic [ref=f7e95]: "6"
+                    - generic [ref=f7e97]: "7"
+                    - generic [ref=f7e99]:
+                      - generic [ref=f7e100] [cursor=pointer]: 
+                      - generic [ref=f7e101]: "8"
+                    - generic [ref=f7e102]: "9"
+                    - generic [ref=f7e104]: "10"
+                    - generic [ref=f7e106]: "11"
+                    - generic [ref=f7e108]: "12"
+                    - generic [ref=f7e110]: "13"
+                    - generic [ref=f7e112]: "14"
+                    - generic [ref=f7e114]:
+                      - generic [ref=f7e115] [cursor=pointer]: 
+                      - generic [ref=f7e116]: "15"
+                    - generic [ref=f7e117]: "16"
+                    - generic [ref=f7e119]: "17"
+                    - generic [ref=f7e121]: "18"
+                    - generic [ref=f7e123]: "19"
+                    - generic [ref=f7e125]: "20"
+                    - generic [ref=f7e127]:
+                      - generic [ref=f7e128] [cursor=pointer]: 
+                      - generic [ref=f7e129]: "21"
+                    - generic [ref=f7e130]: "22"
+                    - generic [ref=f7e132]: "23"
+                    - generic [ref=f7e134]: "24"
+                    - generic [ref=f7e136]: "25"
+                    - generic [ref=f7e138]: "26"
+                    - generic [ref=f7e140]:
+                      - generic [ref=f7e141] [cursor=pointer]: 
+                      - generic [ref=f7e142]: "27"
+                    - generic [ref=f7e143]: "28"
+                    - generic [ref=f7e145]: "29"
+                    - generic [ref=f7e147]: "30"
+                    - generic [ref=f7e149]: "31"
+                    - generic [ref=f7e151]:
+                      - generic [ref=f7e152] [cursor=pointer]: 
+                      - generic [ref=f7e153]: "32"
+                    - generic [ref=f7e154]: "33"
+                    - generic [ref=f7e156]: "34"
+                  - generic [aria-hidden] [ref=f7e293]:
+                    - generic [ref=f7e294]: "Table users {"
+                    - generic [ref=f7e296]: id int [pk]
+                    - generic [ref=f7e298]: username varchar [not null]
+                    - generic [ref=f7e300]: email varchar [unique, not null]
+                    - generic [ref=f7e302]: "created_at timestamp [default: `now()`]"
+                    - generic [ref=f7e304]: "}"
+                    - generic [ref=f7e307]: "Table posts {"
+                    - generic [ref=f7e309]: id int [pk]
+                    - generic [ref=f7e311]: title varchar [not null]
+                    - generic [ref=f7e313]: content text
+                    - generic [ref=f7e315]: "user_id int [ref: > users.id]"
+                    - generic [ref=f7e317]: "created_at timestamp [default: `now()`]"
+                    - generic [ref=f7e320]: "indexes {"
+                    - generic [ref=f7e322]: created_at
+                    - generic [ref=f7e324]: (user_id, created_at)
+                    - generic [ref=f7e326]: "}"
+                    - generic [ref=f7e328]: "}"
+                    - generic [ref=f7e331]: "Enum post_status {"
+                    - generic [ref=f7e333]: draft
+                    - generic [ref=f7e335]: published
+                    - generic [ref=f7e337]: archived
+                    - generic [ref=f7e339]: "}"
+                    - generic [ref=f7e342]: "Metadata Table users {"
+                    - generic [ref=f7e344]: "owner: 'data-team'"
+                    - generic [ref=f7e346]: "pii: 'true'"
+                    - generic [ref=f7e348]: "}"
+                    - generic [ref=f7e351]: "Metadata Column users.email {"
+                    - generic [ref=f7e353]: "masking: 'partial'"
+                    - generic [ref=f7e355]: "}"
+                  - textbox "Editor content" [ref=f7e360]
+              - generic [ref=f7e361]:
+                - generic [ref=f7e362]:
+                  - generic [ref=f7e363]: DBML
+                  - generic [ref=f7e364]: UTF-8
+                - generic [ref=f7e365]: Ln 1, Col 1
+            - button "1 problem" [ref=f7e369] [cursor=pointer]
+        - generic [ref=f7e377]:
+          - generic [ref=f7e378]:
+            - button "Tokens" [ref=f7e380] [cursor=pointer]
+            - button "Nodes" [ref=f7e387] [cursor=pointer]
+            - button "Symbols" [ref=f7e394] [cursor=pointer]
+            - button "Database" [ref=f7e401] [cursor=pointer]
+          - generic [ref=f7e411]:
+            - generic [ref=f7e412]:
+              - generic [ref=f7e413]: 354 nodes
+              - button [ref=f7e415] [cursor=pointer]
+            - generic [ref=f7e421]:
+              - generic [ref=f7e422] [cursor=pointer]:
+                - button [ref=f7e423]
+                - generic [ref=f7e431]: ast
+                - generic [ref=f7e432]: /main.dbml
+              - generic [ref=f7e433]:
+                - generic [ref=f7e434]:
+                  - generic [ref=f7e435] [cursor=pointer]:
+                    - button [ref=f7e436]
+                    - generic [ref=f7e444]: body
+                    - generic [ref=f7e445]: "[ 5 ]"
+                  - generic [ref=f7e446]:
+                    - generic [ref=f7e447]:
+                      - generic [ref=f7e448] [cursor=pointer]:
+                        - button [ref=f7e449]
+                        - generic [ref=f7e457]: "[0]"
+                        - generic [ref=f7e458]: Table users
+                      - generic [ref=f7e459]:
+                        - generic [ref=f7e460]:
+                          - generic [ref=f7e461] [cursor=pointer]:
+                            - button [ref=f7e462]
+                            - generic [ref=f7e470]: type
+                            - generic [ref=f7e471]: Table
+                          - generic [ref=f7e473]:
+                            - generic [ref=f7e474] [cursor=pointer]:
+                              - button [ref=f7e475]
+                              - generic [ref=f7e483]: trailingTrivia
+                              - generic [ref=f7e484]: "[ 1 ]"
+                            - generic [ref=f7e485]: "[0]"
+                        - generic [ref=f7e495] [cursor=pointer]:
+                          - button [ref=f7e496]
+                          - generic [ref=f7e504]: name
+                          - generic [ref=f7e505]: users
+                        - generic [ref=f7e507] [cursor=pointer]:
+                          - button [ref=f7e508]
+                          - generic [ref=f7e516]: body
+                    - generic [ref=f7e518] [cursor=pointer]:
+                      - button [ref=f7e519]
+                      - generic [ref=f7e527]: "[1]"
+                      - generic [ref=f7e528]: Table posts
+                    - generic [ref=f7e530] [cursor=pointer]:
+                      - button [ref=f7e531]
+                      - generic [ref=f7e539]: "[2]"
+                      - generic [ref=f7e540]: Enum post_status
+                    - generic [ref=f7e542] [cursor=pointer]:
+                      - button [ref=f7e543]
+                      - generic [ref=f7e551]: "[3]"
+                      - generic [ref=f7e552]: Metadata users
+                    - generic [ref=f7e554] [cursor=pointer]:
+                      - button [ref=f7e555]
+                      - generic [ref=f7e563]: "[4]"
+                      - generic [ref=f7e564]: Metadata
+                - generic [ref=f7e566] [cursor=pointer]:
+                  - generic [ref=f7e572]: eof
+                  - generic [ref=f7e573]: <EOF>
+  - generic [ref=f7e574]:
+    - alert
+    - alert

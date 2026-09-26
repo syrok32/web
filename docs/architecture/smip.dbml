@@ -1,0 +1,458 @@
+// SMIP data map — 2026-09-25. Documentation only: do not export as executable SQL.
+// client_pg and parser_pg are DIFFERENT PostgreSQL databases; client_ch is ClickHouse.
+// Blue/green solid refs = actual FK within one PostgreSQL database.
+// Orange dotted inactive refs = matching values across databases, NOT SQL FKs.
+// The diagram deliberately lists identity, relationship and high-value data fields,
+// not every audit/default/index column. No production records or secrets are included.
+
+Project smip {
+  Note: 'Existing SMIP model, not a migration. Schemas here are diagram namespaces representing separate databases. ClickHouse MergeTree sorting keys are not relational PKs. Inactive cross-database refs are visual only. Never export this combined diagram as SQL.'
+}
+
+Table client_pg.workspaces [headercolor: #256986, note: 'Workspace/tenant. owner_user_id points back to users; cyclic FK.'] {
+  id uuid [pk]
+  owner_user_id uuid [note: 'Nullable; owner']
+  name varchar(255)
+  is_active boolean
+}
+
+Table client_pg.users [headercolor: #256986, note: 'Person: owner, manager, curator or creator. Email/password may be absent until an invite is accepted.'] {
+  id uuid [pk]
+  workspace_id uuid
+  email varchar(100)
+  password varchar(255) [note: 'Argon2 hash, not plaintext']
+  role varchar(50)
+  is_superuser boolean
+  is_active boolean
+}
+
+Table client_pg.user_profiles [headercolor: #256986, note: 'One profile per user; curator/manager assignments.'] {
+  user_id uuid [pk]
+  curator_user_id uuid
+  manager_user_id uuid
+  display_name varchar(255)
+  tags json
+}
+
+Table client_pg.refresh_sessions [headercolor: #256986, note: 'Refresh token rotation; token hash only.'] {
+  id uuid [pk]
+  user_id uuid
+  replaced_by_session_id uuid
+  family_id uuid
+  token_hash varchar(64)
+  expires_at timestamptz
+  revoked_at timestamptz
+}
+
+Table client_pg.team_invites [headercolor: #256986, note: 'One-time workspace invitations. Token is hashed/encrypted, not plaintext.'] {
+  id uuid [pk]
+  workspace_id uuid
+  invited_by_user_id uuid
+  curator_user_id uuid
+  target_user_id uuid
+  role varchar(50)
+  email varchar(100)
+  token_hash varchar(64)
+  encrypted_token varchar(512)
+  expires_at timestamptz
+  used_at timestamptz
+}
+
+Table client_pg.user_api_tokens [headercolor: #256986, note: 'One quota balance per billing user; this is not a payment ledger.'] {
+  id uuid [pk]
+  user_id uuid [unique]
+  monthly_remaining integer
+  purchased_remaining integer
+  monthly_reserved integer
+  purchased_reserved integer
+  spent_total integer
+}
+
+Table client_pg.bloggers [headercolor: #256986, note: 'Global platform account, shared through workspace-specific user_bloggers bindings. external_id is account ID, not content ID.'] {
+  id uuid [pk]
+  platform varchar
+  username varchar
+  external_id varchar
+  followers_count bigint
+  indexes {
+    (platform, username) [unique]
+  }
+}
+
+Table client_pg.user_bloggers [headercolor: #256986, note: 'One account binding in a workspace, optionally assigned to a creator. Its id is the logical content key in ClickHouse.'] {
+  id uuid [pk]
+  workspace_id uuid
+  blogger_id uuid
+  creator_user_id uuid
+  created_by_user_id uuid
+  is_active boolean
+  status varchar
+  parsing_status varchar
+}
+
+Table client_pg.blogger_parsing_info [headercolor: #256986, note: 'One-to-one parsing settings for an account binding.'] {
+  id uuid [pk]
+  user_blogger_id uuid [unique]
+  article_search_mode varchar(10) [note: 'OFF, FILTER or TAG']
+  refresh_days integer [note: '0 to 90']
+  first_parsing_date date
+  last_parsing_date date
+  logs text
+}
+
+Table client_pg.content_keys [headercolor: #256986, note: 'WB keywords/articles configured for a workspace or creator.'] {
+  id uuid [pk]
+  workspace_id uuid
+  creator_user_id uuid
+  key_type varchar
+  value varchar
+}
+
+Table client_pg.parsing_schedules [headercolor: #256986, note: 'Workspace schedule or account-specific override; days stored as JSON.'] {
+  id uuid [pk]
+  workspace_id uuid
+  user_blogger_id uuid
+  is_enabled boolean
+  frequency varchar
+  run_at_time time [note: 'Local Moscow clock time']
+  days_of_week jsonb
+  next_run_at timestamptz
+}
+
+Table client_pg.parsing_jobs [headercolor: #256986, note: 'Business job, requested by user; reservation, parameters, status and settlement remain here.'] {
+  id uuid [pk]
+  workspace_id uuid
+  user_blogger_id uuid
+  requested_by_user_id uuid
+  billing_user_id uuid
+  status varchar
+  parameters json
+  idempotency_key varchar
+  tokens_spent integer
+  lease_expires_at timestamptz
+  finished_at timestamptz
+}
+
+Table client_pg.outbox_events [headercolor: #256986, note: 'Transactional outbox for parse_requested; one per client job.'] {
+  id uuid [pk]
+  job_id uuid [unique]
+  event_type varchar
+  payload json
+  attempts integer
+  next_attempt_at timestamptz
+  published_at timestamptz
+}
+
+Table client_pg.parsing_job_batches [headercolor: #256986, note: 'Accepted parser batches and continue/stop decision.'] {
+  id uuid [pk]
+  job_id uuid
+  batch_id uuid
+  sequence integer
+  accepted_items json
+  action varchar(20)
+  content_persisted_at timestamptz
+  decision_published_at timestamptz
+  indexes {
+    (job_id, batch_id) [unique]
+    (job_id, sequence) [unique]
+  }
+}
+
+Table client_pg.parsing_job_items [headercolor: #256986, note: 'Accepted canonical content IDs and token charging; video metadata itself is in ClickHouse.'] {
+  id uuid [pk]
+  job_id uuid
+  platform varchar
+  external_content_id varchar
+  link text
+  charged_at timestamptz
+  indexes {
+    (job_id, platform, external_content_id) [unique]
+  }
+}
+
+Table client_pg.products [headercolor: #256986, note: 'Workspace product catalog; archived rather than removed in normal flows.'] {
+  id uuid [pk]
+  workspace_id uuid
+  name text
+  brand text
+  is_active boolean
+}
+
+Table client_pg.product_articles [headercolor: #256986, note: 'WB article and optional substitute article for a product. Exact normalized article matching happens in application code.'] {
+  id uuid [pk]
+  workspace_id uuid
+  product_id uuid
+  article text
+  is_substitute boolean
+  indexes {
+    (workspace_id, article) [unique]
+  }
+}
+
+Table client_pg.product_assignments [headercolor: #256986, note: 'Product article assigned to a workspace account; may also hold a screenwriter.'] {
+  id uuid [pk]
+  workspace_id uuid
+  product_article_id uuid
+  user_blogger_id uuid
+  screenwriter text
+}
+
+Table client_pg.workspace_wb_credentials [headercolor: #256986, note: 'One encrypted Wildberries API key per workspace; never place its value in this diagram.'] {
+  id uuid [pk]
+  workspace_id uuid [unique]
+  encrypted_key text [note: 'Ciphertext, not plaintext']
+  last_sync_at timestamptz
+  last_sync_status text
+}
+
+Table client_pg.plan_categories [headercolor: #256986, note: 'Monthly target definitions and KPI tiers.'] {
+  id uuid [pk]
+  workspace_id uuid
+  name text
+  progress_metric text
+  plan_views integer
+  plan_videos integer
+  kpi_tiers json
+  is_active boolean
+}
+
+Table client_pg.plan_assignments [headercolor: #256986, note: 'Monthly plan is for a person/creator, not an individual social account.'] {
+  id uuid [pk]
+  workspace_id uuid
+  creator_user_id uuid
+  category_id uuid
+  assigned_by_user_id uuid
+  plan_month date
+  status text
+}
+
+Table client_pg.creator_commerce_attributions [headercolor: #256986, note: 'Evidence-backed link between external commerce rows, workspace and creator; no direct FK into external KPI source.'] {
+  id uuid [pk]
+  workspace_id uuid
+  creator_user_id uuid
+}
+
+// ClickHouse has no SQL foreign keys or relational primary keys in this model.
+// ORDER BY and TTL are documented as notes, not as DBML indexes/PKs.
+Table client_ch.parsed_content [headercolor: #a45b20, note: 'Current content snapshot. ReplacingMergeTree(parsed_at), ORDER BY (user_blogger_id, link), TTL 2 years. Physical duplicates may exist until merge.'] {
+  user_blogger_id uuid
+  job_id uuid
+  platform String
+  external_content_id String
+  content_date Date
+  link String
+  article String [note: 'Detected WB articles, not a FK']
+  description String
+  content_kind String
+  views "Nullable(UInt64)" [note: 'NULL means unknown, not zero']
+  likes UInt64
+  comments UInt64
+  shares UInt64
+  is_remix "Nullable(UInt8)"
+  parsed_at DateTime64
+}
+
+Table client_ch.parsed_content_versions [headercolor: #a45b20, note: 'History of snapshots by job. ORDER BY (user_blogger_id, platform, external_content_id, job_id); TTL 2 years.'] {
+  user_blogger_id uuid
+  job_id uuid
+  platform String
+  external_content_id String
+  content_date Date
+  link String
+  article String
+  description String
+  views "Nullable(UInt64)"
+  likes UInt64
+  comments UInt64
+  shares UInt64
+  inserted_at DateTime64
+}
+
+Table client_ch.content_metrics_daily [headercolor: #a45b20, note: 'Daily metrics snapshot; physical ORDER BY (user_blogger_id, link, date). API groups by canonical content identity.'] {
+  user_blogger_id uuid
+  platform String
+  external_content_id String
+  link String
+  date Date
+  views "Nullable(UInt64)"
+  likes UInt64
+  comments UInt64
+  shares UInt64
+  updated_at DateTime
+}
+
+Table client_ch.followers_daily [headercolor: #a45b20, note: 'Account follower history; ORDER BY (user_blogger_id, date).'] {
+  user_blogger_id uuid
+  date Date
+  followers UInt64
+  updated_at DateTime
+}
+
+Table client_ch.parsing_accepted_items [headercolor: #a45b20, note: 'Idempotency receipt for accepted content; logical identity (job_id, platform, external_content_id).'] {
+  job_id uuid
+  platform String
+  external_content_id String
+}
+
+Table client_ch.wb_sales_daily [headercolor: #a45b20, note: 'WB sales funnel; ORDER BY (workspace_id, nm_id, date), TTL 2 years. nm_id matching to product articles is application logic.'] {
+  workspace_id uuid
+  nm_id Int64
+  date Date
+  card_opens UInt64
+  carts UInt64
+  orders UInt64
+  buyouts UInt64
+  order_sum Float64
+  buyout_sum Float64
+  synced_at DateTime
+}
+
+Table parser_pg.parser_jobs [headercolor: #587451, note: 'Technical lease, fingerprint and terminal event. job_id mirrors client parsing_jobs.id by value, not FK.'] {
+  job_id uuid [pk]
+  user_blogger_id uuid
+  status varchar
+  owner_id uuid
+  lease_expires_at timestamptz
+  request_fingerprint varchar
+  terminal_event jsonb
+}
+
+Table parser_pg.parser_batches [headercolor: #587451, note: 'Durable JSONB batch payload, delivery and client decision; composite PK.'] {
+  job_id uuid
+  sequence integer
+  batch_id uuid
+  payload jsonb
+  decision jsonb
+  decision_received_at timestamptz
+  indexes {
+    (job_id, sequence) [pk]
+  }
+}
+
+Table parser_pg.parser_platform_accounts [headercolor: #587451, note: 'Platform internal account IDs cached for one client user_blogger binding; cross-DB link is logical.'] {
+  user_blogger_id uuid
+  platform varchar
+  account_id varchar
+  indexes {
+    (user_blogger_id, platform) [pk]
+  }
+}
+
+Table parser_pg.external_api_quotas [headercolor: #587451, note: 'Provider daily canary attempt counter; no creator or job FK.'] {
+  provider varchar
+  quota_date date
+  attempts integer
+  indexes {
+    (provider, quota_date) [pk]
+  }
+}
+
+TableGroup client_postgres [color: #dceff4, note: '22 domain tables in client PostgreSQL'] {
+  client_pg.workspaces
+  client_pg.users
+  client_pg.user_profiles
+  client_pg.refresh_sessions
+  client_pg.team_invites
+  client_pg.user_api_tokens
+  client_pg.bloggers
+  client_pg.user_bloggers
+  client_pg.blogger_parsing_info
+  client_pg.content_keys
+  client_pg.parsing_schedules
+  client_pg.parsing_jobs
+  client_pg.outbox_events
+  client_pg.parsing_job_batches
+  client_pg.parsing_job_items
+  client_pg.products
+  client_pg.product_articles
+  client_pg.product_assignments
+  client_pg.workspace_wb_credentials
+  client_pg.plan_categories
+  client_pg.plan_assignments
+  client_pg.creator_commerce_attributions
+}
+
+TableGroup client_clickhouse [color: #fff1df, note: '6 analytical tables in client ClickHouse'] {
+  client_ch.parsed_content
+  client_ch.parsed_content_versions
+  client_ch.content_metrics_daily
+  client_ch.followers_daily
+  client_ch.parsing_accepted_items
+  client_ch.wb_sales_daily
+}
+
+TableGroup parser_postgres [color: #edf4e9, note: '4 technical tables in parser PostgreSQL'] {
+  parser_pg.parser_jobs
+  parser_pg.parser_batches
+  parser_pg.parser_platform_accounts
+  parser_pg.external_api_quotas
+}
+
+// Actual FK constraints WITHIN client PostgreSQL.
+Ref: client_pg.users.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.workspaces.owner_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.users.id - client_pg.user_profiles.user_id [color: #256986]
+Ref: client_pg.user_profiles.curator_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.user_profiles.manager_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.refresh_sessions.user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.refresh_sessions.replaced_by_session_id > client_pg.refresh_sessions.id [color: #256986]
+Ref: client_pg.users.id - client_pg.user_api_tokens.user_id [color: #256986]
+Ref: client_pg.team_invites.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.team_invites.invited_by_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.team_invites.curator_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.team_invites.target_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.user_bloggers.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.user_bloggers.blogger_id > client_pg.bloggers.id [color: #256986]
+Ref: client_pg.user_bloggers.creator_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.user_bloggers.created_by_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.user_bloggers.id - client_pg.blogger_parsing_info.user_blogger_id [color: #256986]
+Ref: client_pg.content_keys.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.content_keys.creator_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.parsing_schedules.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.parsing_schedules.user_blogger_id > client_pg.user_bloggers.id [color: #256986]
+Ref: client_pg.parsing_jobs.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.parsing_jobs.user_blogger_id > client_pg.user_bloggers.id [color: #256986]
+Ref: client_pg.parsing_jobs.requested_by_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.parsing_jobs.billing_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.parsing_jobs.id - client_pg.outbox_events.job_id [color: #256986]
+Ref: client_pg.parsing_job_batches.job_id > client_pg.parsing_jobs.id [color: #256986]
+Ref: client_pg.parsing_job_items.job_id > client_pg.parsing_jobs.id [color: #256986]
+Ref: client_pg.products.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.product_articles.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.product_articles.product_id > client_pg.products.id [color: #256986]
+Ref: client_pg.product_assignments.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.product_assignments.product_article_id > client_pg.product_articles.id [color: #256986]
+Ref: client_pg.product_assignments.user_blogger_id > client_pg.user_bloggers.id [color: #256986]
+Ref: client_pg.workspaces.id - client_pg.workspace_wb_credentials.workspace_id [color: #256986]
+Ref: client_pg.plan_categories.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.plan_assignments.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.plan_assignments.creator_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.plan_assignments.category_id > client_pg.plan_categories.id [color: #256986]
+Ref: client_pg.plan_assignments.assigned_by_user_id > client_pg.users.id [color: #256986]
+Ref: client_pg.creator_commerce_attributions.workspace_id > client_pg.workspaces.id [color: #256986]
+Ref: client_pg.creator_commerce_attributions.creator_user_id > client_pg.users.id [color: #256986]
+
+// The ONE actual FK within parser PostgreSQL.
+Ref: parser_pg.parser_batches.job_id > parser_pg.parser_jobs.job_id [color: #587451]
+
+// Cross-DATABASE relationships: conceptual/lookup only; no FK is enforced.
+// Dotted/orange inactive lines are not a substitute for SQL referential integrity.
+Ref: parser_pg.parser_jobs.job_id > client_pg.parsing_jobs.id [color: #d99032, inactive]
+Ref: parser_pg.parser_jobs.user_blogger_id > client_pg.user_bloggers.id [color: #d99032, inactive]
+Ref: parser_pg.parser_platform_accounts.user_blogger_id > client_pg.user_bloggers.id [color: #d99032, inactive]
+Ref: client_ch.parsed_content.user_blogger_id > client_pg.user_bloggers.id [color: #d99032, inactive]
+Ref: client_ch.parsed_content_versions.user_blogger_id > client_pg.user_bloggers.id [color: #d99032, inactive]
+Ref: client_ch.content_metrics_daily.user_blogger_id > client_pg.user_bloggers.id [color: #d99032, inactive]
+Ref: client_ch.followers_daily.user_blogger_id > client_pg.user_bloggers.id [color: #d99032, inactive]
+Ref: client_ch.parsed_content.job_id > client_pg.parsing_jobs.id [color: #d99032, inactive]
+Ref: client_ch.parsed_content_versions.job_id > client_pg.parsing_jobs.id [color: #d99032, inactive]
+Ref: client_ch.parsing_accepted_items.job_id > client_pg.parsing_jobs.id [color: #d99032, inactive]
+Ref: client_ch.wb_sales_daily.workspace_id > client_pg.workspaces.id [color: #d99032, inactive]
+
+Note messaging [color: #f3edf7] {
+  'RabbitMQ is a message broker, not a database table: client outbox_events -> parse_requested -> parser parser_jobs; parser content_parsed/finished/failed -> client persistence; batch_decision -> parser. No RabbitMQ table or FK exists.'
+}
+
+Note external_kpi [color: #fcf0ee] {
+  'Optional external KPI ClickHouse is a separate read-only source. It requires workspace-to-tenant mapping and credentials; its blogger_articles, product_ads_metrics and wb_sales_funnel_metrics are NOT part of client_ch. No table-level FK is claimed here.'
+}

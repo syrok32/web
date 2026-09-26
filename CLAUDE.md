@@ -50,6 +50,8 @@
   верить карте. `parser-capabilities-vs-site-2026-07-22.md` помечен как устаревший.
 - `docs/pages/` — описание экранов.
 - `docs/superpowers/specs`, `docs/superpowers/plans` — спеки и планы задач.
+- `docs/handbook/` — справочник проекта по коду трёх репозиториев (архитектура, роли, парсинг, площадки,
+  разделы, эксплуатация, глоссарий, расхождения); начинать с `docs/handbook/00-index.md`.
 
 Документация соседних репозиториев (читать там, а не пересказывать здесь):
 `parser/docs/RABBITMQ_CONTRACT.md` — контракт очередей, `parser/docs/PARSING_CAPABILITIES.md` —

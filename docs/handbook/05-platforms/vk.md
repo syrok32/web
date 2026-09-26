@@ -2,7 +2,7 @@
 
 Как SMIP собирает публикации со стены VK (человека или сообщества) и их метрики.
 
-Проверено: 25.09.2026 по коду web 40fddfa, client 4969741, parser 2ab86e5.
+Проверено: 25.09.2026 по коду web 40fddfa, client d392279, parser d7d865f.
 Номера строк сверены с рабочими копиями client `d392279` и parser `d7d865f`. Файлы VK с `2ab86e5` не менялись.
 
 ## 1. Кратко
@@ -139,7 +139,7 @@ flowchart TD
 
 **Важное следствие (выведено из кода, отдельного теста для VK нет).** Короткое имя вроде `millasha666` никогда не равно числовому `owner_id`. Значит, ссылка на пост пройдёт проверку автора, только если в этом же прогоне лента отдала хотя бы один пост этого владельца. Если лента пустая или упала (например, все посты старше `after_date`), каждая ссылка получит issue `author_mismatch` «Материал принадлежит другому аккаунту». Даже для ссылок вида `id…` и `club…` строка `id744012181` ≠ `744012181`, а `club123` ≠ `-123`.
 
-Если материал удалён или не найден, `get_content_info` выбрасывает `RuntimeError("content not found: …")` (`parserByUsernameServices.py:72`). Классификатор видит маркер «not found» и ставит issue `account_not_found` с текстом «Юзернейм не был найден», хотя речь о посте.
+Если материал удалён или не найден, `get_content_info` выбрасывает `RuntimeError("content not found: …")` (`parserByUsernameServices.py:72`). Классификатор видит маркер «not found» и ставит issue `account_not_found` с текстом parser «Юзернейм не был найден», хотя речь о посте (в web это превращается в общий «Не удалось обработать часть данных площадки», `web:src/lib/safe-errors.ts:26-28`).
 
 **Риск дублей.** Для клипа по ссылке `clip<owner>_<video_id>` `external_content_id` равен id видео, а для поста в ленте — id поста. Один и тот же клип может попасть в данные дважды: как пост со стены и как клип по ссылке. Кроме того, id постов и id видео — разные пространства номеров, и в теории они могут совпасть внутри одного аккаунта.
 
@@ -173,7 +173,7 @@ HTTP-статус не проверяется: сразу вызывается `
 
 VK возвращает ошибку в теле ответа `{"error": {"error_code": N, "error_msg": …}}`. Код превращает её в `VKAPIError` с полем `error_code` (`parser:app/messengers/errors/baseErrors.py:26-33`). Классификатор смотрит на код (`parser:app/workers/errors.py:21-24`, `:71-80`), а если код ничего не дал — на текст.
 
-| Код VK | Повторяется в ленте? | `error_code` задачи | Что видит пользователь |
+| Код VK | Повторяется в ленте? | `error_code` задачи | Текст parser (`message`; web его не показывает) |
 | --- | --- | --- | --- |
 | 15, 30, 200, 203 | нет | `account_private` | «Аккаунт закрыт — контент доступен только участникам» |
 | 18 | нет | `account_banned` | «Аккаунт удалён или заблокирован» |
@@ -185,6 +185,9 @@ VK возвращает ошибку в теле ответа `{"error": {"error
 | canary-лимит | — | `rate_limited` | то же, что для 6 |
 | `EXTERNAL_API_MODE=disabled` | — | `provider_unavailable` | «Нет доступа к площадке…» |
 | пост нельзя разобрать (нет `likes` и т. п.) | — | `parser_error` | «Ошибка при парсинге аккаунта» |
+
+> Поправка по коду web: колонка «Текст parser» — это `message` из `ERROR_MESSAGES` (`parser:app/workers/errors.py:9-19`). Web его не показывает: `last_error_code` аккаунта идёт через `safeAccountErrorMessage`, код задачи и issues — через `safeProviderIssueMessage` (`web:src/api/client.ts:435`, `:1430`, `:1439`). Для `account_not_found`, `account_private`, `parser_error`, `platform_unavailable`, `provider_unavailable` в карточке аккаунта будет общий текст «Последний сбор завершился с ошибкой», в issue — «Не удалось обработать часть данных площадки» (кроме `platform_unavailable`/`provider_unavailable`/`rate_limited`, у которых свои тексты, `web:src/lib/safe-errors.ts:1-13`).
+
 
 Проверено тестом `parser:tests/test_rabbitmq/test_errors.py:15-21`, `:35`. Сквозной пример «закрытая стена → `account_private`» — `parser:tests/test_rabbitmq/test_parse_worker.py:793`.
 
